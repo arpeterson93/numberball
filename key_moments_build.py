@@ -33,6 +33,9 @@ from datetime import datetime, timezone
 
 import utils
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
+import push_format  # noqa: E402  (the alert titles: situation_repeat is worked out here so every renderer agrees)
+
 # ── configuration ─────────────────────────────────────────────────────────────
 
 MLN_SHEET_ID = "1NQ4l0EjwFYVdIjlYIkycYfuWw_jdZKiWsNURTcTy4AA"
@@ -1614,6 +1617,7 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
             moment = build_moment(ref, state, game, moment_tags(state), defense, runners_on_base)
             rows.append(moment)
             occupants = _advance_base_occupants(occupants, moment)
+        push_format.mark_situation_repeats(rows[game_rows_start:])   # the same tying / go-ahead / winning run as the play before
 
         # On-deck placeholder for an in-progress game's live edge (Alex's
         # ask, ideas-and-opinions conversation) - never for a completed game

@@ -31,8 +31,16 @@ def main() -> int:
     presets = json.loads(ctx.eval("JSON.stringify(window.MLNPushFmt.PRESETS)"))
     samples = json.loads(ctx.eval("JSON.stringify(window.MLNPushFmt.SAMPLES.map(function (s) { return s.m; }))"))
     plays = []
-    for f in sorted(glob.glob(os.path.join(ROOT, "docs", "data", "plays_*.json")))[-3:]:
+    for f in sorted(glob.glob(os.path.join(ROOT, "docs", "data", "s*", "plays_*.json")))[-12:]:
         plays += [m for m in json.load(open(f, encoding="utf-8")) if m.get("result") is not None]
+    games, seen = {}, set()
+    for m in sorted(plays, key=lambda r: (str(r.get("game_code")), r.get("play_num") or 0)):   # rows from before these flags existed
+        k = (m.get("game_code"), m.get("inning"), m.get("half"))
+        m.setdefault("is_half_inning_start", k not in seen)
+        seen.add(k)
+        games.setdefault(m.get("game_code"), []).append(m)
+    for g in games.values():
+        pf.mark_situation_repeats(g)
     random.seed(7)
     plays = samples + random.sample(plays, min(1500, len(plays)))
     for m in plays:   # rows from a build before leverage_after existed: borrow the old field so the component is exercised

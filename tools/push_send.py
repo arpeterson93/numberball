@@ -463,6 +463,11 @@ def example_events(titles: list[str]) -> list[dict]:
             k = (m.get("game_code"), m.get("inning"), m.get("half"))
             m.setdefault("is_half_inning_start", k not in seen)
             seen.add(k)
+        games: dict = {}
+        for m in sorted(rows, key=lambda r: (str(r.get("game_code")), r.get("play_num") or 0)):
+            games.setdefault(m.get("game_code"), []).append(m)
+        for g in games.values():
+            push_format.mark_situation_repeats(g)   # rows from before situation_repeat existed
         for m in sorted(rows, key=lambda r: (r["timestamp"], r["play_num"]), reverse=True):   # the newest play with each title
             t = push_format.title(m) if m.get("is_key_moment") else ""
             if t in titles and t not in found:

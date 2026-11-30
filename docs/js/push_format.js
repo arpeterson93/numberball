@@ -187,12 +187,12 @@
   function homer(m, count) {
     if (m.obc_before === "111") return "GRAND SLAM";
     if (count === false) return "HOME RUN";
-    return { 1: "SOLO HOME RUN", 2: "2-RUN HOMER", 3: "3-RUN HOMER" }[m.runs] || "HOME RUN";
+    return { 1: "SOLO HOMER", 2: "2-RUN HOMER", 3: "3-RUN HOMER" }[m.runs] || "HOME RUN";
   }
   // WALK-OFF / GO-AHEAD / GAME-TYING plus what the play was; a result with no phrase gets "GO-AHEAD RUN" (a walk-off just "WALK-OFF")
   function prefixed(prefix, m, count) {
     var what = m.result === "HR" ? homer(m, count) : (has(SCORE_PHRASE, m.result) ? SCORE_PHRASE[m.result] : null);
-    if (what) return prefix + " " + what;
+    if (what) return prefix + " " + what.replace(/^RBI /, "");   // the prefix already says a run scored (iOS cuts a title at about 23 characters)
     return prefix === "WALK-OFF" ? prefix : prefix + " RUN";
   }
   // The run that matters, for a batting team that is tied or trailing after the play: [WINNING RUN / GO-AHEAD RUN / TYING RUN, where] with where =
@@ -214,12 +214,17 @@
     if (d > 0 && r === d - 1) return ["TYING RUN", "PLATE"];
     return null;
   }
+  function heldOutTitle(m) {   // STRIKEOUT, RUNNER HELD / GROUNDOUT, RUNNERS HELD, or just the out with nobody on
+    var out = OUT_WORD[m.result], n = (m.obc_before || "000").split("1").length - 1;
+    return n === 0 ? out[1] : out[0] + ", RUNNER" + (n > 1 ? "S" : "") + " HELD";
+  }
+
   function situationTitle(m) {
     var note = runnerOfNote(m);
     if (!note) return "";
     var ending = m.outs_after === 3;
-    if (note[1] === "PLATE") return ending ? "" : note[0] + " AT THE PLATE";
-    return ending ? note[0] + " STRANDED ON " + note[1] : note[0] + " ON " + note[1];
+    if (note[1] === "PLATE") return ending ? "" : note[0] + " AT PLATE";
+    return ending ? note[0] + " STRANDED" : note[0] + " ON " + note[1];
   }
   // the alert's headline, "" when nothing applies; the first rule that fits wins (see title() in push_format.py)
   function title(m) {
@@ -263,6 +268,10 @@
         }
       }
       var situation = situationTitle(m);   // the tying / go-ahead / winning run: on base, at the plate, or stranded
+      if (situation && m.situation_repeat) {   // the same run of note as the play before: say what happened instead
+        if (has(OUT_WORD, result) && m.obc_after === m.obc_before) return heldOutTitle(m);
+        situation = "";
+      }
       if (situation) return situation;
       if (has(OUT_WORD, result) && m.outs_after === 3) return "INNING-ENDING " + OUT_WORD[result][1];
       if (has(OUT_WORD, result) && (m.obc_before || "000").slice(0, 2) !== "00") return OUT_WORD[result][0] + " W/RISP";

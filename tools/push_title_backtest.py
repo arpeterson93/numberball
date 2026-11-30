@@ -47,6 +47,11 @@ def main() -> int:
         k = (m.get("game_code"), m.get("inning"), m.get("half"))
         m.setdefault("is_half_inning_start", k not in seen)
         seen.add(k)
+    by_game = collections.defaultdict(list)
+    for m in sorted(rows, key=lambda r: (str(r.get("game_code")), r.get("play_num") or 0)):
+        by_game[m.get("game_code")].append(m)
+    for g in by_game.values():
+        pf.mark_situation_repeats(g)   # rows built before situation_repeat existed
     km = [m for m in rows if m.get("is_key_moment")]
     old = collections.Counter(old_title(m, labels) or "(blank)" for m in km)
     new = collections.Counter(pf.title(m) or "(blank)" for m in km)

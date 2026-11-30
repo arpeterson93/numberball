@@ -138,7 +138,7 @@ def _people(m: dict, style: str) -> tuple[str, str]:
 def _homer(m: dict, count: bool = True) -> str:
     if m.get("obc_before") == "111":
         return "GRAND SLAM"
-    return {1: "SOLO HOME RUN", 2: "2-RUN HOMER", 3: "3-RUN HOMER"}.get(m.get("runs"), "HOME RUN") if count else "HOME RUN"
+    return {1: "SOLO HOMER", 2: "2-RUN HOMER", 3: "3-RUN HOMER"}.get(m.get("runs"), "HOME RUN") if count else "HOME RUN"
 
 
 def _prefixed(prefix: str, m: dict, count: bool = True) -> str:
@@ -146,7 +146,7 @@ def _prefixed(prefix: str, m: dict, count: bool = True) -> str:
     result = m.get("result")
     what = _homer(m, count) if result == "HR" else SCORE_PHRASE.get(result)
     if what:
-        return f"{prefix} {what}"
+        return f"{prefix} {what.removeprefix('RBI ')}"   # the prefix already says a run scored, and iOS cuts a title at about 23 characters
     return prefix if prefix == "WALK-OFF" else f"{prefix} RUN"
 
 
@@ -179,16 +179,40 @@ def _runner_of_note(m: dict) -> tuple[str, str] | None:
     return None
 
 
+def mark_situation_repeats(game_rows: list[dict]) -> None:
+    """Sets situation_repeat on each play of one game, in play order: true when the run of note (tying / go-ahead / winning run, and where) is
+    the same as the one the last alert in this half inning already announced, so the alert should not say it a second time. A stake that
+    no alert announced (the play before was not a key moment, or its title said something else) is not a repeat. The play that ends the
+    inning is never a repeat (a stranded runner is news)."""
+    announced, half = None, None
+    for m in game_rows:
+        if (m.get("inning"), m.get("half")) != half:
+            announced, half = None, (m.get("inning"), m.get("half"))
+        note = None if m.get("outs_after") == 3 else _runner_of_note(m)
+        m["situation_repeat"] = bool(note and note == announced)
+        if note and title(m) == _situation_title(m):
+            announced = note
+        elif note != announced:
+            announced = None
+
+
+def _held_out_title(m: dict) -> str:
+    """What replaces a repeated situation title on an out: STRIKEOUT, RUNNER HELD / GROUNDOUT, RUNNERS HELD, or just the out with nobody on."""
+    out = OUT_WORD[m["result"]]
+    n = (m.get("obc_before") or "000").count("1")
+    return out[1] if n == 0 else f"{out[0]}, RUNNER{'S' if n > 1 else ''} HELD"
+
+
 def _situation_title(m: dict) -> str:
-    """TYING RUN ON 3RD / GO-AHEAD RUN ON 1ST / WINNING RUN AT THE PLATE, or TYING RUN STRANDED ON 2ND when the inning ends with it on base."""
+    """TYING RUN ON 3RD / GO-AHEAD RUN ON 1ST / WINNING RUN AT PLATE, or TYING RUN STRANDED when the inning ends with it on base."""
     note = _runner_of_note(m)
     if not note:
         return ""
     kind, where = note
     ending = m.get("outs_after") == 3
     if where == "PLATE":
-        return "" if ending else f"{kind} AT THE PLATE"
-    return f"{kind} STRANDED ON {where}" if ending else f"{kind} ON {where}"
+        return "" if ending else f"{kind} AT PLATE"
+    return f"{kind} STRANDED" if ending else f"{kind} ON {where}"   # iOS cuts a title at about 23 characters, so no base once stranded
 
 
 def title(m: dict) -> str:
@@ -251,6 +275,10 @@ def title(m: dict) -> str:
             elif risp and m.get("obc_after") == m.get("obc_before"):
                 return f"{OUT_WORD[result][0]} W/RISP"   # the runners did not move, so the change is the out, not the situation
         situation = _situation_title(m)   # the tying / go-ahead / winning run: on base, at the plate, or stranded
+        if situation and m.get("situation_repeat"):   # the same run of note as the play before: say what happened instead
+            if result in OUT_WORD and m.get("obc_after") == m.get("obc_before"):
+                return _held_out_title(m)
+            situation = ""
         if situation:
             return situation
         if result in OUT_WORD and m.get("outs_after") == 3:
