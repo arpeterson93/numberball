@@ -12905,7 +12905,18 @@ def read_mln_games_from_sheet(sheet_id: str) -> list[dict]:
 # Ids the play logs use for a player the Rosters tab knows under a different id: {logged id: roster id}. Every
 # game, play and career row for the logged id belongs to the roster id, so the alias is applied as the plays are
 # read and nothing downstream (stats, career files, awards) ever sees the stray id.
-PLAYER_ID_ALIASES = {6006: 3072}
+PLAYER_ID_ALIASES = {
+    6006: 3072,
+    # One person under two ids (same Discord id): the older id folds into the newer one. Pairs confirmed by hand.
+    1018: 6013,    # Lane Drew
+    12050: 12040,  # Paul / Pual Crews
+}
+
+
+def alias_roster_ids(players: list[dict]) -> list[dict]:
+    """Roster rows with an aliased player_id (PLAYER_ID_ALIASES) moved to the id the plays are rewritten to, so the player lookup
+    finds them in every season. The row keeps its own name, team and s_id."""
+    return [{**p, "player_id": PLAYER_ID_ALIASES[p["player_id"]]} if p.get("player_id") in PLAYER_ID_ALIASES else p for p in players]
 
 # Plays-tab columns whose cells hold a bare player id (0/"-" for an empty base).
 _PLAY_ID_COLUMNS = ("Pitcher", "Catcher", "Batter", "Runner", "OnFirst", "OnSecond", "OnThird",

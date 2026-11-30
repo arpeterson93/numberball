@@ -127,7 +127,7 @@ STEAL_SUCCESS_CODES = {"SB", "SB2", "SB3", "SB4"}
 # steal codes for multi-runner credit today.
 STEAL_SUCCESS_MULTI_CODES = {"SB32", "SB42", "SB43", "SB432"}
 CAUGHT_STEALING_CODES = {"CS", "CS2", "CS3", "CS4"}
-DOUBLE_PLAY_CODES = {"DP", "DP21", "DP31", "DPH1", "DPRun", "LODP"}
+DOUBLE_PLAY_CODES = {"DP", "DP21", "DP31", "DPH1", "DPRun", "LODP", "DP32"}
 TRIPLE_PLAY_CODES = {"TP", "LOTP"}
 
 # ── session stats (Stats tab) ─────────────────────────────────────────────────
@@ -207,6 +207,12 @@ RESULT_LABELS = {
     "SacB": "Sacrifice Bunt",
     "bAuto": "Auto (Batter)",
     "pAuto": "Auto (Pitcher)",
+    "AutoK": "Strikeout",
+    "AutoBB": "Walk",
+    "AutoSB": "Stolen Base",
+    "cAuto": "Stolen Base",
+    "DP32": "Double Play",
+    "FCLead": "Fielder's Choice",
 }
 
 # Terse on-field marker labels for the ball-flight landing point (C2) -
@@ -221,6 +227,7 @@ RESULT_SHORT = {
     "FC3rd": "FC3", "FCH": "FCH", "FCLead": "FCL",
     "SacF": "SF", "DSacF": "SF", "SacB": "SH",
     "LOTP": "TP", "LCO": "LO",
+    "AutoK": "K", "AutoBB": "BB", "AutoSB": "SB", "cAuto": "SB", "DP32": "DP",
 }
 
 # The complete, closed set of tag slugs. The page renders one filter chip per
@@ -438,10 +445,12 @@ def load_reference(sheet_id: str, archive_season: int | None = None,
         teams = [t for t in teams if t.get("season") == archive_season]
         players = players_raw if players_raw is not None else utils.read_mln_players_from_sheet(sheet_id, tab="Rosters")
         players = [p for p in players if p.get("season") == archive_season]
+        players = utils.alias_roster_ids(players)
     else:
         teams = teams_raw if teams_raw is not None else utils.read_mln_teams_from_sheet(sheet_id)
         players = players_raw if players_raw is not None else utils.read_mln_players_from_sheet(
             sheet_id, tab="Players", season=CURRENT_SEASON)
+        players = utils.alias_roster_ids(players)
     if not teams:
         raise RuntimeError("No teams found in the MLN Teams tab.")
     if not players:
@@ -773,6 +782,7 @@ def replay_game(plays: list[dict], game: dict | None, archive_mode: bool = False
             "half": half,
             "outs_before": outs_before,
             "outs_after": outs_after,
+            "first_of_half": prev is None or (prev.get("inning"), prev.get("half")) != (play.get("inning"), play.get("half")),   # the first batter of the half inning (a LEADOFF title in the push alerts)
             "obc_before": obc_before,
             "obc_after": obc_after,
             "runs": runs,
@@ -1087,6 +1097,7 @@ def build_moment(ref: dict, state: dict, game: dict | None, tags: list[str],
         "is_key_moment": any(t not in FILTER_ONLY_TAGS for t in tags),
         "tags": tags,
         "is_half_inning_final": state["outs_after"] == 3,
+        "is_half_inning_start": bool(state.get("first_of_half")),
         "is_game_final": is_final_moment,
 
         # Who's playing each defensive position, as {"SS": [full, last, spd], ...} -

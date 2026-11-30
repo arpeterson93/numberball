@@ -640,20 +640,25 @@
       '<path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"></path></svg></button>';
   }
 
-  // A "Now Batting" placeholder that follows a pitching change (key_moments_build.py's pitching_change): the matchup already shows the new
-  // pitcher, this says who he replaced.
+  // A "Now Batting" placeholder that follows a pitching change (key_moments_build.py's pitching_change): the new pitcher is the featured
+  // player, this says who he replaced.
   function pcNote(m) {
     var pc = m.is_on_deck && m.pitching_change;
-    return pc ? '<span class="pc-note">' + (pc.from_name ? escapeHtml(pc.from_name) + " &rarr; " : "") + escapeHtml(pc.to_name) + "</span>" : "";
+    return pc && pc.from_name ? '<span class="pc-note">replaces ' + escapeHtml(pc.from_name) + "</span>" : "";
   }
 
   // noProfile: the Stats tab's expanded player row already carries the profile button for the whole list.
   function card(m, noProfile) {
     var labels = data.meta.tag_labels || {};
-    var isFav = window.KMFavorites && m.featured_id && window.KMFavorites.has(m.featured_id);
-    var star = m.featured_id
+    // A pitching change row features the pitcher who came in (his team's logo and color), against the batter now up; every other row
+    // features its own featured_* player.
+    var pc = m.is_on_deck && m.pitching_change && m.pitching_change.to_id ? m.pitching_change : null;
+    var fId = pc ? pc.to_id : m.featured_id, fName = pc ? pc.to_name : m.featured_name, fTeam = pc ? pc.team : m.featured_team_abbr;
+    var cId = pc ? m.batter_id : m.counterpart_id, cName = pc ? m.batter_name : m.counterpart_name;
+    var isFav = window.KMFavorites && fId && window.KMFavorites.has(fId);
+    var star = fId
       ? '<button type="button" class="star-btn ' + (isFav ? "on" : "") +
-        '" data-fav-id="' + m.featured_id + '" title="Favorite this player">' +
+        '" data-fav-id="' + fId + '" title="Favorite this player">' +
         (isFav ? "★" : "☆") + "</button>"
       : "";
     var levText = m.leverage != null ? "<span>Leverage " + m.leverage.toFixed(1) + "</span>" : "";
@@ -665,13 +670,13 @@
     var resultLabel = m.is_on_deck ? (m.pitching_change ? "Pitching Change" : "Now Batting") : ((data.meta.result_labels || {})[m.result] || m.result);
     var resultCat = m.is_on_deck ? "hitting" : m.result_category;
     var pillTone = m.is_on_deck ? "offense" : resultPillTone(m);
-    var counterpart = (m.counterpart_id && m.counterpart_id !== m.featured_id)
+    var counterpart = (cId && cId !== fId)
       ? '<span class="counterpart">vs ' +
-        (isFavoritedId(m.counterpart_id)
+        (isFavoritedId(cId)
           ? '<span class="counterpart-fav" title="On your favorites list">★</span> '
           : "") +
-        '<a class="counterpart-name" href="' + PLAYER_LINK_BASE + encodeURIComponent(m.counterpart_id) +
-        '" target="_blank" rel="noopener noreferrer">' + escapeHtml(m.counterpart_name) + "</a></span>"
+        '<a class="counterpart-name" href="' + PLAYER_LINK_BASE + encodeURIComponent(cId) +
+        '" target="_blank" rel="noopener noreferrer">' + escapeHtml(cName) + "</a></span>"
       : "";
     // Jumps straight into Game Replay at this exact play. Needs the same
     // three fields Game Replay's own scoreboard-tile replay button uses
@@ -688,10 +693,10 @@
       : "";
     // Head-and-shoulders silhouette: opens the featured player's player modal
     // (handled with the play-jump button in handleMomentCardClick).
-    var profileBtn = (m.featured_id && !noProfile) ? profileBtnHtml(m.featured_id, m.featured_name) : "";
-    var inlineLogo = teamLogoImg(m.featured_team_abbr, "team-logo-inline-img");
+    var profileBtn = (fId && !noProfile) ? profileBtnHtml(fId, fName) : "";
+    var inlineLogo = teamLogoImg(fTeam, "team-logo-inline-img");
 
-    var levBarHex = teamColor(m.featured_team_abbr);
+    var levBarHex = teamColor(fTeam);
 
     return '<div class="moment">' +
       '<div class="corner-actions">' + profileBtn + jumpBtn + "</div>" +
@@ -700,10 +705,10 @@
       '<div class="moment-left">' +
         '<div class="timestamp">' + escapeHtml(formatMomentTime(m.timestamp)) + "</div>" +
         '<div class="play-line">' + star +
-          (m.featured_id
-            ? '<a class="player-name" href="' + PLAYER_LINK_BASE + encodeURIComponent(m.featured_id) +
-              '" target="_blank" rel="noopener noreferrer">' + escapeHtml(m.featured_name) + "</a>"
-            : '<span class="player-name">' + escapeHtml(m.featured_name) + "</span>") +
+          (fId
+            ? '<a class="player-name" href="' + PLAYER_LINK_BASE + encodeURIComponent(fId) +
+              '" target="_blank" rel="noopener noreferrer">' + escapeHtml(fName) + "</a>"
+            : '<span class="player-name">' + escapeHtml(fName) + "</span>") +
           '<span class="result-pill ' + pillTone + '">' +
             escapeHtml(resultLabel) + "</span>" +
           diffPill(m) +
@@ -3704,25 +3709,34 @@
   // all approaches were equally hard, so a shallow fly or rollout between
   // an infielder and outfielder always split exactly down the middle
   // regardless of which direction each was actually running (Alex's
-  // report). `retreatPenalty` scales a retreating fielder's effective
-  // distance up before comparing - CATCH_RETREAT_PENALTY/
-  // PICKUP_RETREAT_PENALTY below are each anchored to an explicit ground-
-  // coverage-share anecdote (Alex's calls: 70/30 RF/2B on a fly ball, 80/20
-  // chasing a rolling one), not an arbitrary tuned number: penalty =
-  // deeperShare/shallowerShare is exactly the multiplier that makes the two
-  // fielders score equal at the real boundary point that share split
-  // describes.
-  var CATCH_RETREAT_PENALTY = 0.7 / 0.3;    // 70/30 RF/2B ground share on a fly ball
-  var PICKUP_RETREAT_PENALTY = 0.8 / 0.2;   // 80/20 RF/2B ground share chasing a rolling ball
-  function nearestFielder(x, y, retreatPenalty, obcBefore) {
-    var penalty = retreatPenalty || CATCH_RETREAT_PENALTY;
+  // report). It is a SPEED difference, not a distance one: with equal
+  // character speeds a fielder running out to the ball covers ground at
+  // `retreatSpeed` x the pace of one coming in, so the nearer-in-time
+  // fielder takes it and the math works out the rest. Only the part of the
+  // run that actually goes away from home is slowed: a fielder going
+  // straight out is slowed fully, one running across the field not at all.
+  // On top of the slower pace, a fielder who has to turn and run out loses a fixed beat to the turn itself (the
+  // same for a ball in the air or on the ground - they are just turning around). Scaled by how much of the run
+  // actually goes out, so crossing the field costs nothing. Statcast's own catch-probability work finds only about
+  // 1 ft/s of lost speed straight back, so most of the 60/40 outfielder-over-infielder share this targets is the
+  // turn and the priority of the fielder coming in, which is why it is a beat and not a slower pace.
+  var CATCH_RETREAT_SPEED = 0.8;     // running out to a ball in the air (eyes up, tracking it over the shoulder), relative to a fielder coming in
+  var PICKUP_RETREAT_SPEED = 0.9;    // running out after a rolling ball: head down and run to a spot, so a smaller slowdown
+  var RETREAT_TURN_S = 0.8;
+  var RETREAT_REF_FT_PER_S = 24;     // equal-speed pace the comparison runs at (only its size relative to the turn beat matters)
+  // `retreat`: { speed, turnS }, or just a speed factor (no turn beat).
+  function nearestFielder(x, y, retreat, obcBefore, onlyPositions) {
+    var r = retreat == null ? { speed: CATCH_RETREAT_SPEED, turnS: RETREAT_TURN_S }
+      : (typeof retreat === "number" ? { speed: retreat, turnS: 0 } : retreat);
     var ballDist = Math.hypot(x, y);
     var best = null, bestScore = Infinity;
     for (var key in FIELDER_ANCHORS_FT) {
+      if (onlyPositions && !onlyPositions[key]) continue;
       var a = obcFielderAnchorFt(key, obcBefore || "000");
       var d = Math.hypot(a.x - x, a.y - y);
       var anchorDist = Math.hypot(a.x, a.y);
-      var score = anchorDist >= ballDist ? d : d * penalty;
+      var outward = d > 0 ? clamp((ballDist - anchorDist) / d, 0, 1) : 0;
+      var score = d / (RETREAT_REF_FT_PER_S * (1 - (1 - r.speed) * outward)) + r.turnS * outward;
       if (score < bestScore) { bestScore = score; best = key; }
     }
     return best;
@@ -4152,6 +4166,11 @@
   // instead of a real fielder-closing chase. Set close to a real sprint
   // (RUNNER_SPRINT_FT_PER_S) rather than reusing the infield number.
   var OF_CHARGE_FT_PER_S = 24;
+  // An outfielder's read of a single before breaking on it (seconds after contact); null turns the hang-time credit off.
+  var OF_SINGLE_READ_S = 0.4;
+  // Same idea for ground balls: an infielder reads the ball off the bat and is moving after this long, so the
+  // (usually short) hang time before the first bounce is credited to their run. null turns it off.
+  var INFIELD_GROUND_READ_S = 0.15;
   // Retired (Alex's call): used to be a flat "recognize-it's-a-roller-and-
   // break" beat charged on top of the accelerating charge-in run. With a
   // real acceleration model already in place (FIELDER_ACCEL_FT_S2/
@@ -4366,9 +4385,12 @@
   // every fielder's distance to the ball's full, un-intercepted ~225ft
   // natural roll instead - a wildly wrong "who fields it" answer for what
   // should have been an instant comebacker out.
-  function fielderInterceptS(anchor, flight, gp, maxAlongFt, knownAlongFt, ftPerS, reactionS, accelFtPerS2, reachFt) {
+  // leadS (optional, outfield singles only): seconds the fielder was already moving when the ball landed (gp's clock
+  // starts at landing, the fielder's run starts at contact), subtracted from their arrival time.
+  function fielderInterceptS(anchor, flight, gp, maxAlongFt, knownAlongFt, ftPerS, reactionS, accelFtPerS2, reachFt, leadS) {
     var restFt = maxAlongFt != null ? Math.min(maxAlongFt, gp.restFt) : gp.restFt;
-    function h(alongFt) { return chargeFielderArriveS(anchor, flight, alongFt, ftPerS, reactionS, accelFtPerS2, reachFt) - gp.timeAt(alongFt); }
+    if (leadS == null) leadS = flight.raceLeadS || 0;   // grounders: set once per play so every knob re-races on the same clock
+    function h(alongFt) { return chargeFielderArriveS(anchor, flight, alongFt, ftPerS, reactionS, accelFtPerS2, reachFt) - leadS - gp.timeAt(alongFt); }
     if (h(0) <= 0) return { alongFt: 0, atS: gp.timeAt(0) };
     if (knownAlongFt != null && knownAlongFt > 0 && knownAlongFt <= restFt && h(knownAlongFt) <= 0) {
       var lo0 = 0, hi0 = knownAlongFt;
@@ -4394,7 +4416,7 @@
       }
       prevAlong = along;
     }
-    return { alongFt: restFt, atS: chargeFielderArriveS(anchor, flight, restFt, ftPerS, reactionS, accelFtPerS2, reachFt) };
+    return { alongFt: restFt, atS: chargeFielderArriveS(anchor, flight, restFt, ftPerS, reactionS, accelFtPerS2, reachFt) - leadS };
   }
   // Races every plausible infielder's own charge-in (above) and returns
   // whichever actually gets there first - "who fields it" and "how long does
@@ -4428,7 +4450,7 @@
   // candidates (optional): defaults to the infield roster
   // (CHARGE_CANDIDATE_POSITIONS) - resolveSinglePickup passes
   // OF_CHARGE_CANDIDATE_POSITIONS instead to race outfielders on a single.
-  function chargeInIntercept(flight, gp, maxAlongFt, candidates, m) {
+  function chargeInIntercept(flight, gp, maxAlongFt, candidates, m, leadS) {
     var best = null;
     var obcBefore = String((m && m.obc_before) || "000");
     (candidates || CHARGE_CANDIDATE_POSITIONS).forEach(function (pos) {
@@ -4450,7 +4472,7 @@
       // the old reprojected camped anchor, at distFt=0) - every candidate
       // now races the general coarse-grid scan.
       var reachFt = OUTFIELD_POSITIONS[pos] ? 0 : INFIELD_GLOVE_REACH_FT;
-      var result = fielderInterceptS(anchor, flight, gp, maxAlongFt, null, ftPerS, reactionS, null, reachFt);
+      var result = fielderInterceptS(anchor, flight, gp, maxAlongFt, null, ftPerS, reactionS, null, reachFt, leadS);
       if (!best || result.atS < best.atS) best = { pos: pos, alongFt: result.alongFt, atS: result.atS, anchorFt: anchor };
     });
     return best;
@@ -4724,7 +4746,8 @@
     // slowThrow/holdRelease are what explain the timing for a close pitcher
     // play instead - the honest position, never moved.
     var retreatAnchorFt = null, retreatDepthPct = null, retreatApplied = false;
-    if (pos !== "P" && triggeredAt(bestFieldedFt, bestGroundTimeS)) {
+    // C excluded for the same reason: the catcher's start is the plate, never a pulled-back setup.
+    if (pos !== "P" && pos !== "C" && triggeredAt(bestFieldedFt, bestGroundTimeS)) {
       retreatApplied = true;
       var trueDepthFt = Math.hypot(anchorFt.x, anchorFt.y);
       var fieldedPtForBearing = groundDirPoint(flight, bestFieldedFt);
@@ -4865,6 +4888,7 @@
       // the same way a comparable groundout does; nobody winning the race
       // in time before maxAlongFt is exactly what "safe" already means.
       var candidates = pitcherExcluded ? CHARGE_CANDIDATES_NO_PITCHER : null;
+      flight.raceLeadS = INFIELD_GROUND_READ_S == null ? 0 : Math.max(0, (flight.hangS || 0) - INFIELD_GROUND_READ_S);
       var intercept = chargeInIntercept(flight, gp, maxAlongFt, candidates, m);
       pos = intercept.pos;
       fieldedFt = intercept.alongFt;
@@ -4971,7 +4995,7 @@
         // true default anchor. Only attempted when the caller actually knows
         // that base (targetBaseFt) - the "no genuine crossing" case has no
         // such base to aim at and never reaches this branch.
-        var baseShift = (forceFieldingRetry && targetBaseFt)
+        var baseShift = (forceFieldingRetry && targetBaseFt && pos !== "C")
           ? fielderInterceptS(anchorShiftedTowardBaseFt(intercept.anchorFt, targetBaseFt, ANCHOR_SHIFT_TOWARD_BASE_MAX_FRAC),
               flight, gp, maxAlongFt, null, null, null, null, winnerReachFt)
           : null;
@@ -5019,6 +5043,9 @@
           fieldedFt = sprint.alongFt;
           groundTimeS = sprint.atS;
           flight.fieldingAdjust.sprintCapped = true;
+        } else if (pos === "C") {
+          // The catcher always starts at the plate (FIELDER_ANCHORS_FT.C) - no deep setup, so the honest race's own
+          // arrival stands and the glove's pace / downstream throw knobs close whatever gap is left, same as P.
         } else {
           var deepSetup = applyGrounderDeepSetup(m, flight, intercept, gp, maxAlongFt, raceRestFt);
           fieldedFt = deepSetup.fieldedFt;
@@ -5120,7 +5147,15 @@
       if (third) applyAngleOverride(flight, clamp(flight.angle, third[0], third[1]), hand, false);
     }
     var gp = KMTraj.groundPath(Math.hypot(flight.contactVel.vx, flight.contactVel.vy), flight.contactVel.vz);
-    var intercept = chargeInIntercept(flight, gp, null, OF_CHARGE_CANDIDATE_POSITIONS, m);
+    // Outfielders track the ball for its whole hang time, so they are already moving (after a short read) when it
+    // lands - without this credit a fielder standing deeper than the landing spot is raced from a dead stop at
+    // touchdown, the ball rolls past, and they back up to chase it down near its rest point.
+    var leadS = OF_SINGLE_READ_S == null ? 0 : Math.max(0, (flight.hangS || 0) - OF_SINGLE_READ_S);
+    // Race to where the ball can actually end up: a roll into the foul corner is cut at the boundary below, and
+    // racing to the uncut rest point let a fast, far-off outfielder "win" a ball that stops 100+ ft closer to
+    // somebody else.
+    var maxRollFt = capRollToBoundary(flight, Math.max(0, Math.min(gp.restFt, fenceAt(flight.angle) - 2 - flight.distance)));
+    var intercept = chargeInIntercept(flight, gp, maxRollFt, OF_CHARGE_CANDIDATE_POSITIONS, m, leadS);
     // intercept.atS already correctly times rawPickupFt in both of
     // fielderInterceptS's own cases - either the ball's own gp.timeAt at the
     // crossing point (the ball and the charging fielder arrive together by
@@ -6154,7 +6189,11 @@
     // (involvedPositions/"Fielded by", fielderTokensHtml's convergence
     // point) reads this same corrected value.
     var restPt = groundDirPoint(flight, pickupFt);
-    flight.fielder = nearestFielder(restPt.x, restPt.y, PICKUP_RETREAT_PENALTY, String((m && m.obc_before) || "000"));
+    // A double or triple got past the infield by definition (and the BRC only gives throw orders for LF/CF/RF on
+    // them), so only an outfielder can be the one who fields it.
+    var extraBases = flight.archetype === "double" || flight.archetype === "triple";
+    flight.fielder = nearestFielder(restPt.x, restPt.y, { speed: PICKUP_RETREAT_SPEED, turnS: RETREAT_TURN_S },
+      String((m && m.obc_before) || "000"), extraBases ? OUTFIELD_POSITIONS : null);
   }
 
   // A physically low trajectory reads as "ground" for CSS purposes - the old
@@ -6922,6 +6961,214 @@
     return { toSvg: ftToSvg(pt.x, pt.y), distFt: step };
   }
 
+  /* Alex's ask: fielders who don't make the play should move like fielders who might. One rule for every
+     uninvolved fielder, read off the WHOLE ball trajectory (not just the landing or pickup spot):
+       - the ball's path is the air samples plus the ground roll (a caught ball stops at the catch, a home run
+         at the wall);
+       - for every point on it within glove reach (PURSUIT_REACH_FT, a jump with the glove up), `slack` =
+         ball time - the time this fielder needs to get within their stand-off of it at a normal (not sprint)
+         pace. Their attempt point is the best-slack point (earliest on a tie);
+       - a fielder engages only if that slack is at least -PURSUIT_ENGAGE_SLACK_S (they could just about play
+         it); everyone else keeps the small background drift. How many fielders engage falls out of the
+         geometry: a high pop up draws most of the infield, a single up the middle draws the 2B and SS as the
+         ball goes by, a deep fly draws only the outfielder;
+       - an engaged fielder runs toward the attempt point and stops at the first of: reaching their stand-off,
+         the ball having passed (or, for a hit that drops, being fielded), or the credited fielder being
+         obviously there (within PURSUIT_NEAR_FT of their own attempt point, or PURSUIT_OBVIOUS_LEAD_S before
+         the ball arrives). A ball that drops in front of an engaged fielder is chased on toward the pickup
+         point, so a CF can end up beside a double the RF picks up; one that is far from the landing spot has
+         its best-slack point down the roll, so the run goes straight to the fielded spot;
+       - a home run is a single point on the wall (PURSUIT_WALL_MARGIN_FT in from it) at the crossing time;
+         outfielders who could get to it run there, the best-placed one leads and the rest ease up.
+     Base coverage, the throw chain and the credited fielder keep their own movement; this only fills in the
+     fielders left over. It reads the flight alone (never the throw schedule), so it can't loop back. */
+  var PURSUIT_REACH_FT = 10;            // glove-up jump
+  var PURSUIT_ENGAGE_SLACK_S = 0.75;    // could just about play it
+  var PURSUIT_HR_ENGAGE_SLACK_S = 3.0;  // a home run: outfielders drift back toward the wall even when they could never get there
+  var PURSUIT_OF_HIT_ENGAGE_SLACK_S = 3.0; // a hit to the outfield: the other outfielders go after it too, even when they could not get there first
+  var PURSUIT_NEAR_FT = 12;             // "obviously there"
+  var PURSUIT_OBVIOUS_LEAD_S = 0.9;     // ...or this long before the ball arrives
+  var PURSUIT_PACE = 0.9;               // normal, not sprint
+  var PURSUIT_STANDOFF_OF_FT = 8;
+  var PURSUIT_STANDOFF_IF_FT = 6;
+  var PURSUIT_REACT_IF_S = 0.3;
+  var PURSUIT_WALL_MARGIN_FT = 3;
+  var PURSUIT_MIN_MOVE_FT = 1.5;
+  var PURSUIT_COMPETE_S = 0.5;          // still in it if within this much slack of the credited fielder
+  var PURSUIT_COMFORT_S = 0.5;          // ...or in it anyway if they get there with this much to spare (a high pop up draws the infield)
+  var PURSUIT_SAME_PLAY_FT = 50;        // ...when going for the same part of the ball's path (a ball passing the 2B isn't a rival to the OF who fields it)
+  var PURSUIT_PEEL_S = 0.6;             // a fielder clearly not in it takes only this long past their reaction beat
+  var PURSUIT_SEPARATION_FT = 5;        // a pursuer never finishes closer than this to anyone else
+  var PURSUIT_BATTERY_MAX_FT = 40;      // C and P only join for balls this close to them
+
+  function pursuitApplies(m, flight) {
+    if (!flight || flight.archetype === "bunt") return false;
+    if (CAUGHT_IN_AIR[flight.archetype] || flight.clearedFence) return true;
+    return !(Number(m.outs_after) > Number(m.outs_before));   // a hit (or error); a ground out keeps coverage + drift
+  }
+  function pursuitProfile(m, pos) {
+    var of = !!OUTFIELD_POSITIONS[pos];
+    var prof = fielderProfile(m, pos, of ? "pursuit" : "run", PURSUIT_PACE);
+    if (!of) prof.reactionS = PURSUIT_REACT_IF_S;
+    return prof;
+  }
+  // The ball's path as [{t (s since contact), x, y, z}].
+  function pursuitPoints(flight) {
+    if (flight.clearedFence) {
+      var samples = flight.samples || [];
+      if (!samples.length) return [];
+      var ang = 45 + Math.atan2(flight.x, flight.y) * 180 / Math.PI;
+      var fence = fenceAt(ang), cross = null;
+      for (var i = 0; i < samples.length; i++) {
+        var r = Math.hypot(samples[i].x, samples[i].y);
+        if (r >= fence) {
+          var prev = samples[Math.max(0, i - 1)], prevR = Math.hypot(prev.x, prev.y);
+          var frac = r === prevR ? 0 : (fence - prevR) / (r - prevR);
+          cross = { t: prev.t + (samples[i].t - prev.t) * frac, bearing: Math.atan2(samples[i].x, samples[i].y) };
+          break;
+        }
+      }
+      if (!cross) { var last = samples[samples.length - 1]; cross = { t: last.t, bearing: Math.atan2(last.x, last.y) }; }
+      var wallR = fence - PURSUIT_WALL_MARGIN_FT;
+      return [{ t: cross.t, x: Math.sin(cross.bearing) * wallR, y: Math.cos(cross.bearing) * wallR, z: 0 }];
+    }
+    return flightSampleSeries(flight).samples.map(function (q) { return { t: q.t, x: q.x, y: q.y, z: q.z }; });
+  }
+  // positions: the fielders available to pursue (not moving already, not covering a base); startFts: pos -> start spot.
+  // Returns pos -> legs (SVG waypoints with explicit durations) for the ones that engage.
+  function pursuitPlan(m, flight, startFts, positions) {
+    var out = {};
+    var hr = !!flight.clearedFence;
+    var pts = pursuitPoints(flight);
+    if (!pts.length) return out;
+    var hasGround = !hr && flight.fieldedDistFt != null;
+    var pick = hasGround ? fieldedPoint(flight) : null;
+    var hangS = ballTravelMs(flight) / 1000, fieldedS = fieldedMs(flight) / 1000;
+    if (hasGround) {
+      // a hit sits at its rest point until somebody gets there, so a fielder who arrives before the credited one
+      // did is still "in" the play
+      var ownerArriveS = flight.fielder ? (fielderBallArrivalMs(m, flight) || 0) / 1000 : 0;
+      var rest = pts[pts.length - 1];
+      if (ownerArriveS > rest.t + 0.05) pts.push({ t: ownerArriveS, x: rest.x, y: rest.y, z: 0 });
+    }
+
+    function best(pos, anchor) {
+      var prof = pursuitProfile(m, pos), so = hr ? 0 : (OUTFIELD_POSITIONS[pos] ? PURSUIT_STANDOFF_OF_FT : PURSUIT_STANDOFF_IF_FT);
+      var found = null;
+      pts.forEach(function (p) {
+        if (!hr && p.z > PURSUIT_REACH_FT) return;
+        var d = Math.hypot(p.x - anchor.x, p.y - anchor.y);
+        var slack = p.t - arrivalTimeS(Math.max(0, d - so), prof);
+        if (!found || slack > found.slack + 1e-9) found = { pos: pos, anchor: anchor, prof: prof, so: so, p: p, d: d, slack: slack };
+      });
+      return found;
+    }
+    var cands = [];
+    positions.forEach(function (pos) {
+      var anchor = startFts[pos];
+      if (!anchor) return;
+      var b = best(pos, anchor);
+      var ofHit = hasGround && !!OUTFIELD_POSITIONS[pos];
+      if (!b || b.slack < -(hr ? PURSUIT_HR_ENGAGE_SLACK_S : (ofHit ? PURSUIT_OF_HIT_ENGAGE_SLACK_S : PURSUIT_ENGAGE_SLACK_S))) return;
+      b.ofHit = ofHit;
+      if (hr && !OUTFIELD_POSITIONS[pos]) return;
+      if ((pos === "C" || pos === "P") && b.d > PURSUIT_BATTERY_MAX_FT) return;
+      cands.push(b);
+    });
+    if (!cands.length) return out;
+    cands.sort(function (a, b) { return b.slack - a.slack; });
+
+    // who everyone else defers to: the credited fielder, or for a home run the best-placed outfielder
+    var ownerPos = null, ownerB = null;
+    if (hr) {
+      ownerB = cands.filter(function (c) { return OUTFIELD_POSITIONS[c.pos]; })[0] || null;
+      ownerPos = ownerB && ownerB.pos;
+    } else if (flight.fielder) {
+      ownerPos = flight.fielder;
+      var oa = fielderStartAnchorFt(ownerPos, flight, m);
+      ownerB = oa ? best(ownerPos, oa) : null;
+    }
+    var ownerNearS = Infinity;
+    if (ownerB) {
+      ownerNearS = Math.min(ownerB.p.t - PURSUIT_OBVIOUS_LEAD_S,
+        arrivalTimeS(Math.max(0, ownerB.d - PURSUIT_NEAR_FT), ownerB.prof));
+    }
+
+    function coveredBy(prof, tS, maxFt) {
+      if (arrivalTimeS(maxFt, prof) <= tS) return maxFt;
+      var lo = 0, hi = maxFt;
+      for (var i = 0; i < 24; i++) {
+        var mid = (lo + hi) / 2;
+        if (arrivalTimeS(mid, prof) <= tS) lo = mid; else hi = mid;
+      }
+      return lo;
+    }
+    var placed = hr ? [] : [fieldedPoint(flight)];
+    cands.forEach(function (c) {
+      var A = c.anchor, P = c.p;
+      // the ball drops in front of them and rolls on: chase it past the landing spot (not for a ball that is
+      // already past them by then - that fielder's best point is down the roll and the run is already direct)
+      var poly = hasGround && OUTFIELD_POSITIONS[c.pos] && P.t <= hangS + 0.25 && Math.hypot(pick.x - P.x, pick.y - P.y) > c.so + 2;
+      var segs = [];
+      if (poly) {
+        segs.push({ from: A, to: { x: P.x, y: P.y } });
+        var toPick = Math.hypot(pick.x - P.x, pick.y - P.y), keep = Math.max(0, toPick - c.so);
+        segs.push({ from: { x: P.x, y: P.y }, to: { x: P.x + (pick.x - P.x) / toPick * keep, y: P.y + (pick.y - P.y) / toPick * keep } });
+      } else {
+        var keepD = Math.max(0, c.d - c.so);
+        segs.push({ from: A, to: c.d > 0 ? { x: A.x + (P.x - A.x) / c.d * keepD, y: A.y + (P.y - A.y) / c.d * keepD } : A });
+      }
+      segs.forEach(function (sg) { sg.len = Math.hypot(sg.to.x - sg.from.x, sg.to.y - sg.from.y); });
+      var total = segs.reduce(function (a, sg) { return a + sg.len; }, 0);
+      if (total < PURSUIT_MIN_MOVE_FT) return;
+      var tStop = Math.min(arrivalTimeS(total, c.prof), poly ? pts[pts.length - 1].t : P.t, c.pos === ownerPos ? Infinity : ownerNearS);
+      // clearly not in it (well behind the credited fielder): a first move off the reaction beat, then stand
+      // (an outfielder on a hit is not peeled off: a ball in the gap draws both of them, however far behind the
+      // second is, until the first is obviously there)
+      if (ownerB && c.pos !== ownerPos && !c.ofHit && c.slack < ownerB.slack - PURSUIT_COMPETE_S && c.slack < PURSUIT_COMFORT_S &&
+          Math.hypot(c.p.x - ownerB.p.x, c.p.y - ownerB.p.y) < PURSUIT_SAME_PLAY_FT) {
+        tStop = Math.min(tStop, c.prof.reactionS + PURSUIT_PEEL_S);
+      }
+      var covered = coveredBy(c.prof, tStop, total);
+      function endAt(dist) {
+        var left = dist, at = A;
+        for (var k = 0; k < segs.length; k++) {
+          if (left <= segs[k].len || k === segs.length - 1) {
+            var f = segs[k].len > 0 ? Math.min(1, left / segs[k].len) : 0;
+            return { x: segs[k].from.x + (segs[k].to.x - segs[k].from.x) * f, y: segs[k].from.y + (segs[k].to.y - segs[k].from.y) * f };
+          }
+          left -= segs[k].len;
+        }
+        return at;
+      }
+      var guard = 0;
+      while (covered >= PURSUIT_MIN_MOVE_FT && guard++ < 80) {
+        var e = endAt(covered);
+        if (!placed.some(function (q) { return Math.hypot(e.x - q.x, e.y - q.y) < PURSUIT_SEPARATION_FT; })) break;
+        covered -= 1;
+      }
+      if (covered < PURSUIT_MIN_MOVE_FT) return;
+      // waypoints up to `covered` feet along the path
+      var legs = [], left2 = covered, from = A;
+      for (var j = 0; j < segs.length && left2 > 0.01; j++) {
+        var take = Math.min(segs[j].len, left2);
+        if (take <= 0.01) continue;
+        var f2 = take / segs[j].len;
+        var to = { x: segs[j].from.x + (segs[j].to.x - segs[j].from.x) * f2, y: segs[j].from.y + (segs[j].to.y - segs[j].from.y) * f2 };
+        legs.push({ toFt: to, distFt: take });
+        left2 -= take; from = to;
+      }
+      if (!legs.length) return;
+      var durs = legDurationsMs(legs, c.prof);
+      var timed = legs.map(function (lg, idx) { return { toFt: lg.toFt, distFt: lg.distFt, durMs: durs[idx] }; });
+      out[c.pos] = ofEaseOutLegs(ofSmoothLegs(timed, A, c.prof), A).map(function (lg) {
+        return { toSvg: ftToSvg(lg.toFt.x, lg.toFt.y), distFt: lg.distFt, durMs: lg.durMs };
+      });
+      placed.push(from);
+    });
+    return out;
+  }
+
   // Real outfielders read the ball off the bat before they break, and (per
   // Alex's report) don't cover the ground at a flat-out baserunner sprint
   // either - both of those are simplified here into one flat reaction beat
@@ -6930,81 +7177,99 @@
   // ball's on them too fast for either to read as anything but late.
   var OUTFIELD_POSITIONS = { LF: 1, CF: 1, RF: 1 };
 
-  // Honest outfield pursuit + a reaction-time sink (gameday reconciliation
-  // plan 5b), replacing the flat OF_SHIFT_DEG pre-shift prototype. A double/
-  // triple, or a well-hit single genuinely past the infield (1BWH/1BWH2 -
-  // archetype alone can't tell those from a routine infield-adjacent bloop,
-  // so this checks the real result code the same way the old shift did),
-  // needs the ball to visibly get past the credited outfielder - in real
-  // baseball because the defense wasn't standing right on top of the
-  // eventual landing spot. The honest question is a race, not a fixed
-  // degree: does this fielder's own real pursuit (true anchor, real
-  // accel+SPD, OUTFIELDER_REACT_MS) actually beat the ball to where it
-  // ends up? Measured against the real physics before landing this (per
-  // the plan's own "verify how often this already suffices" ask): out of
-  // 100 sampled double-shaped hits, only 3 - all shallow, borderline
-  // ~150ft flies - ever had the honest pursuit winning at all, and by at
-  // most ~1.1s; a deep double or triple passes through this completely
-  // untouched, no correction needed. applies()/qualifies below is the same
-  // archetype/result membership the old OF_SHIFT_ARCHETYPES/
-  // OF_SHIFT_WH_SINGLE_RESULTS tables named, just not a separate constant
-  // anymore.
+  // Which hits get the read-and-react outfield route (ofHitRoute below): a
+  // double/triple, or a well-hit single genuinely past the infield (1BWH/
+  // 1BWH2 - archetype alone can't tell those from a routine infield-adjacent
+  // bloop, so this checks the real result code).
   function ofPursuitApplies(m, flight) {
     return !!(flight && OUTFIELD_POSITIONS[flight.fielder] &&
       ((flight.archetype === "double" || flight.archetype === "triple") ||
        (flight.archetype === "single" && m && (m.result === "1BWH" || m.result === "1BWH2"))));
   }
-  // Bounded "late break" (Task 5b point 3) - a real, if unlucky, defensive
-  // read; visibly hesitates, breaks late, arrives just after the ball. 0
-  // when the honest pursuit already loses the race on its own (the common
-  // case, confirmed above).
+
+  /* Alex's report: outfielders ran one straight line to wherever a hit came to
+     rest, after standing still for a read delay (or starting from a shaded
+     spot) so they wouldn't "beat" the ball. A real outfielder breaks on the
+     ball toward where it is going to land, because they think they have a
+     chance at it, and only turns to chase it down once it drops.
+     So the route is anchor -> a point on the line toward the LANDING spot ->
+     the pickup point, one continuous run at the honest pursuit pace (reaction
+     beat included) with no read delay and no shaded start.
+       - The bend is wherever the honest run has got to by touchdown. They do
+         not have to arrive: a double that drops 30 ft in front of the fielder
+         leaves them 30 ft short, and they carry on from there.
+       - A fielder who would reach the spot before the ball lands (the recorded
+         result says it wasn't caught) jogs instead, arriving within
+         OF_ROUTE_VICINITY_FT short of the landing spot as the ball comes down.
+       - A ball clearly out of reach (more than OF_ROUTE_FAR_FT short at
+         touchdown) is not worth running to the landing spot for: straight to
+         the pickup point, the old shape.
+       - The run is stretched, never squeezed, to arrive no earlier than the
+         ball is at rest (fieldedMs); a late arrival stays late and the throw
+         waits for it (fielderBallArrivalMs, throwSchedule).
+     Single-sourced: the token, fielderBallArrivalMs and chainMoverPlan all read
+     this, so the picture and the race can't disagree. Returns { legs:
+     [{distFt, durMs}], viaFt (null for a straight run), arrivalMs } in the
+     same ms-since-contact space as fieldedMs. */
+  var OF_ROUTE_VICINITY_FT = 3;    // how short of the landing spot a "could have had it" fielder stops (0 = right at it; 3 = a near miss a few feet off the glove)
+  var OF_ROUTE_MAX_HOLD_MS = 300;  // longest extra late break before the jog takes up what is left of the slack
+  var OF_ROUTE_FAR_FT = 50;        // farther than this short of the landing spot at touchdown: don't bother
+  // Bounded "late break" - a real, if unlucky, defensive read; visibly hesitates, then runs at the normal
+  // pace. Sized by ofRouteSlackMs, capped here; whatever it can't cover is closed by the shaded start
+  // (ofDerivedShadeAnchorFt) and, last, by a slower approach.
   var OF_READ_DELAY_MAX_MS = 1500;
-  // Positive: the fielder's own honest pursuit would beat the ball to the
-  // fielded point by this many ms (visually wrong - needs correction, the
-  // exact ms a knob below must close). Zero or negative: the ball already
-  // beats (or ties) him there on its own - no correction needed.
-  function ofPursuitDeficitMs(m, flight, anchorFt) {
-    var fieldedFt = fieldedPoint(flight);
-    var distFt = Math.hypot(fieldedFt.x - anchorFt.x, fieldedFt.y - anchorFt.y);
-    // "pursuit" kind's own profile already carries OUTFIELDER_REACT_MS as
-    // its reactionS (fielderProfile, below) plus the Statcast-fit OF
-    // pursuit top speed/accel - no longer the generic "run" kind's
-    // fielderLegDurationsMs with OUTFIELDER_REACT_MS bolted on separately.
-    var honestArrivalMs = Math.round(arrivalTimeS(distFt, fielderProfile(m, flight.fielder, "pursuit")) * 1000);
-    return fieldedMs(flight) - honestArrivalMs;
+
+  // The shape of this fielder's honest run from `anchor` (no delay, no stretching): null for a straight run
+  // to the pickup point, else the bent run via a point on the line to the landing spot. `early` marks a
+  // fielder who would reach the 15 ft stand-off before the ball lands.
+  function ofRoutePlan(flight, prof, anchor) {
+    var pick = fieldedPoint(flight);
+    var landMs = ballTravelMs(flight);
+    var dLand = Math.hypot(flight.x - anchor.x, flight.y - anchor.y);
+    if (dLand < 1) return null;
+    // farthest point along the line to the landing spot the honest run reaches by touchdown
+    var reachedFt = dLand;
+    if (arrivalTimeS(dLand, prof) * 1000 > landMs) {
+      var lo = 0, hi = dLand;
+      for (var i = 0; i < 24; i++) {
+        var mid = (lo + hi) / 2;
+        if (arrivalTimeS(mid, prof) * 1000 <= landMs) lo = mid; else hi = mid;
+      }
+      reachedFt = lo;
+    }
+    if (dLand - reachedFt > OF_ROUTE_FAR_FT) return null;
+    var viaDistFt = Math.min(reachedFt, Math.max(0, dLand - OF_ROUTE_VICINITY_FT));
+    if (viaDistFt < 3) return null;
+    var via = { x: anchor.x + (flight.x - anchor.x) / dLand * viaDistFt, y: anchor.y + (flight.y - anchor.y) / dLand * viaDistFt };
+    var legB = Math.hypot(pick.x - via.x, pick.y - via.y);
+    var durs = legDurationsMs([{ distFt: viaDistFt }, { distFt: legB }], prof);
+    // early: the honest run is at the bend before the ball lands (with a 0 ft stand-off that includes
+    // reaching the landing spot itself early - running through it and on would read as a missed catch)
+    return { via: via, viaDistFt: viaDistFt, legB: legB, early: durs[0] < landMs, durs: durs };
   }
-  // anchorFt: whichever anchor the fielder is actually being rendered from
-  // (their real one, or the rare ofDerivedShadeAnchorFt fallback below) -
-  // the read delay is always sized against the SAME anchor the token
-  // actually starts at, not recomputed against a different one.
-  function ofReadDelayMs(m, flight, anchorFt) {
+  // How much sooner than the ball this fielder's honest run gets where it is going (ms, 0 if it doesn't):
+  // to the stand-off point before the ball lands, or to the pickup point before the ball is at rest.
+  // The late break and the shaded start are both sized to close exactly this.
+  function ofRouteSlackMs(m, flight, anchor) {
+    var prof = fielderProfile(m, flight.fielder, "pursuit");
+    var plan = ofRoutePlan(flight, prof, anchor);
+    var fieldedT = fieldedMs(flight);
+    if (!plan) {
+      var pick = fieldedPoint(flight);
+      return Math.max(0, fieldedT - Math.round(arrivalTimeS(Math.hypot(pick.x - anchor.x, pick.y - anchor.y), prof) * 1000));
+    }
+    var landSlack = plan.early ? ballTravelMs(flight) - plan.durs[0] : 0;
+    return Math.max(0, landSlack, fieldedT - (plan.durs[0] + plan.durs[1]));
+  }
+  function ofReadDelayMs(m, flight, anchor) {
     if (!ofPursuitApplies(m, flight)) return 0;
-    var deficit = ofPursuitDeficitMs(m, flight, anchorFt);
-    return deficit > 0 ? Math.min(deficit, OF_READ_DELAY_MAX_MS) : 0;
+    return Math.min(ofRouteSlackMs(m, flight, anchor), OF_READ_DELAY_MAX_MS);
   }
-  // Fallback (Task 5b point 4) - only reached when even the full read-delay
-  // bound can't honestly close the gap: a derived positional shade, same
-  // direction the old flat shift used (away from the ball's own TRUE
-  // simulated bearing, relative to the credited fielder's own canonical
-  // angle - not flight.angle's coarse lattice, which can land exactly on a
-  // tie a real bearing never does), sized to the SMALLEST offset that
-  // actually closes it for THIS play's own real geometry/pace, not a fixed
-  // 5deg for every play regardless of need. Bisects out to a 45deg cap - a
-  // pre-pitch defensive shade, which is what this actually represents once
-  // physics forces it, not a magic per-play number.
-  // Direction relative to the fielder who actually ends up credited
-  // (flight.fielder), not the whole field's own dead-center (45) - a real
-  // bug report caught this originally: a double left of RF (e.g. angle 60,
-  // left of RF's own 72) needs RF shaded further right/deeper into the
-  // corner (away from 60, toward 77+) so RF has farther to close, not
-  // shaded left toward the hit. Compares against the ball's own TRUE
-  // simulated bearing (atan2 off its real x/y), not flight.angle - a
-  // second real bug report caught this: flight.angle is the coarse
-  // 11-point HZ lattice (8deg apart), which a real play can land exactly
-  // ON a tie (a Calvin Huff double: pitch/swing's last digits both landed
-  // on the same bucket, so flight.angle read exactly 45) even though the
-  // real simulated landing point clearly wasn't a tie at all. The true
-  // bearing has no such lattice-quantization gap.
+  // Fallback - only reached when even the full read-delay bound can't close the slack: a derived positional
+  // shade, away from the ball's own TRUE simulated bearing relative to the credited fielder's canonical angle
+  // (not flight.angle's coarse lattice, which can land exactly on a tie a real bearing never does), sized to
+  // the SMALLEST offset that actually closes it for THIS play's own geometry/pace. Bisects out to a 45deg cap
+  // - a pre-pitch defensive shade, which is what this represents once physics forces it.
   function ofShadeDirection(flight) {
     var refAngle = OF_CANONICAL_ANGLE[flight.fielder];
     var trueAngle = 45 + Math.atan2(flight.x, flight.y) * 180 / Math.PI;
@@ -7015,9 +7280,7 @@
     function anchorAtDeg(deg) {
       return landingPoint(OUTFIELDER_DEPTH_FT[pos], clamp(OF_CANONICAL_ANGLE[pos] + direction * deg, 3, 87));
     }
-    // "Closes" once the remaining deficit at this shade no longer exceeds
-    // what the full read-delay bound can still cover on top of it.
-    function closesAtDeg(deg) { return ofPursuitDeficitMs(m, flight, anchorAtDeg(deg)) <= OF_READ_DELAY_MAX_MS; }
+    function closesAtDeg(deg) { return ofRouteSlackMs(m, flight, anchorAtDeg(deg)) <= OF_READ_DELAY_MAX_MS; }
     if (!closesAtDeg(45)) return anchorAtDeg(45); // even the full cap can't close it - shade as far as this model allows
     var lo = 0, hi = 45; // lo: not yet confirmed to close; hi: confirmed to close (45, checked above)
     for (var i = 0; i < 20; i++) {
@@ -7026,9 +7289,149 @@
     }
     return anchorAtDeg(hi);
   }
+
+  function ofHitRoute(m, flight, anchor, paceScaleOverride) {
+    var pick = fieldedPoint(flight);
+    var prof = fielderProfile(m, flight.fielder, "pursuit", paceScaleOverride);
+    // the late break stands the fielder still first; everything below is timed from when they set off
+    var delayMs = ofReadDelayMs(m, flight, anchor);
+    var landMs = ballTravelMs(flight) - delayMs, fieldedT = fieldedMs(flight) - delayMs;
+    var plan = ofRoutePlan(flight, prof, anchor);
+    function withDelay(legs, runMs, viaFt, viaArriveMs) {
+      var rawLegs = legs.map(function (l) { return { distFt: l.distFt, durMs: l.durMs }; });
+      legs = ofSmoothLegs(legs, anchor, prof);
+      if (delayMs > 0) legs.unshift({ toFt: anchor, distFt: 0, durMs: delayMs });
+      return { legs: legs, rawLegs: rawLegs, viaFt: viaFt, arrivalMs: delayMs + runMs, viaArriveMs: delayMs + viaArriveMs };
+    }
+    if (!plan || !(landMs > 0)) {
+      var dPick = Math.hypot(pick.x - anchor.x, pick.y - anchor.y);
+      var ms = Math.max(fieldedT, Math.round(arrivalTimeS(dPick, prof) * 1000));
+      return withDelay([{ toFt: pick, distFt: dPick, durMs: ms }], ms, null, ms);
+    }
+    var t1 = plan.durs[0], t2 = plan.durs[1], holdMs = 0;
+    if (plan.early && landMs > t1) {
+      // Still early after the late break and shaded start (they hit their caps): arrive as it lands. A bit
+      // more late break takes up part of the slack, the jog the rest, and the second leg picks up from the
+      // jog's pace rather than from a standing sprint.
+      holdMs = Math.min(landMs - t1, OF_ROUTE_MAX_HOLD_MS);
+      t1 = landMs - holdMs;
+      var v0 = Math.min(prof.topSpeedFtPerS, plan.viaDistFt / Math.max(0.3, (t1 / 1000) - prof.reactionS));
+      t2 = Math.round(rampTimeS(plan.legB, v0, prof.topSpeedFtPerS, prof.accelFtPerS2) * 1000);
+    }
+    var runMs = Math.max(holdMs + t1 + t2, fieldedT);
+    var legs = [{ toFt: plan.via, distFt: plan.viaDistFt, durMs: t1 }, { toFt: pick, distFt: plan.legB, durMs: runMs - holdMs - t1 }];
+    if (holdMs > 0) legs.unshift({ toFt: anchor, distFt: 0, durMs: holdMs });
+    return withDelay(legs, runMs, plan.via, holdMs + t1);
+  }
+  // A fielder's run builds speed gradually, but the token is drawn at one steady pace per leg, so a long
+  // slow-to-fast ramp read as a jog followed by a sudden sprint. Split each moving leg into short pieces
+  // whose durations follow the run's own acceleration curve (taken across the whole path, so speed carries
+  // through the bend), rescaled so each leg still takes exactly the time the route gave it. A zero-distance
+  // leg (a hold) passes through untouched.
+  // The reaction beat is split off the first moving leg as its own standing pause (a zero-distance leg), so it
+  // doesn't get lumped into the first few feet and read as a crawl followed by a lunge; the first feet from a
+  // standstill are cut finer than the rest because that is where the speed changes fastest.
+  var OF_ROUTE_PIECE_FT = 5;
+  var OF_ROUTE_START_PIECE_FT = 2.5;
+  var EASE_OUT_S = 0.4;   // a fielder who stops short of the ball slows over this long rather than stopping at full speed
+  function ofSmoothLegs(legs, startFt, prof) {
+    var pieces = [], from = startFt, restStart = true;
+    var runProf = Object.assign({}, prof, { reactionS: 0 });
+    legs.forEach(function (leg) {
+      var sizes = [];
+      if (leg.distFt > 0) {
+        var left = leg.distFt;
+        if (restStart && left > 2 * OF_ROUTE_START_PIECE_FT) {
+          sizes.push(OF_ROUTE_START_PIECE_FT, OF_ROUTE_START_PIECE_FT);
+          left -= 2 * OF_ROUTE_START_PIECE_FT;
+        }
+        if (left > 0.001) {
+          var n = Math.max(1, Math.min(60, Math.ceil(left / OF_ROUTE_PIECE_FT)));
+          for (var q = 0; q < n; q++) sizes.push(left / n);
+        }
+      } else {
+        sizes.push(0);
+      }
+      var holdMs = 0, runMs = leg.durMs;
+      if (restStart && leg.distFt > 0) {
+        holdMs = Math.min(Math.round(((prof && prof.reactionS) || 0) * 1000), Math.round(leg.durMs * 0.6));
+        runMs = leg.durMs - holdMs;
+      }
+      var pts = [], cum = 0;
+      sizes.forEach(function (s) {
+        cum += s;
+        var f = leg.distFt > 0 ? cum / leg.distFt : 1;
+        pts.push({ x: from.x + (leg.toFt.x - from.x) * f, y: from.y + (leg.toFt.y - from.y) * f });
+      });
+      pieces.push({ leg: leg, pts: pts, sizes: sizes, from: from, holdMs: holdMs, runMs: runMs });
+      if (leg.distFt > 0) restStart = false;
+      from = leg.toFt;
+    });
+    var shape = legDurationsMs(pieces.reduce(function (acc, pc) {
+      return acc.concat(pc.sizes.map(function (s) { return { distFt: s }; }));
+    }, []), runProf);
+    var out = [], idx = 0;
+    pieces.forEach(function (pc) {
+      var raw = shape.slice(idx, idx + pc.pts.length);
+      idx += pc.pts.length;
+      var rawSum = raw.reduce(function (a, b) { return a + b; }, 0);
+      if (pc.holdMs > 0) out.push({ toFt: pc.from, distFt: 0, durMs: pc.holdMs });
+      var acc = 0;
+      pc.pts.forEach(function (pt, k) {
+        var last = k === pc.pts.length - 1;
+        var dur = last ? pc.runMs - acc
+          : (rawSum > 0 ? Math.round(raw[k] * pc.runMs / rawSum) : Math.round(pc.runMs / pc.pts.length));
+        acc += dur;
+        out.push({ toFt: pt, distFt: pc.sizes[k], durMs: Math.max(0, dur) });
+      });
+    });
+    return out;
+  }
+  // The last stretch of a run that ends short of the ball: slow to a stop over EASE_OUT_S (linear slowdown, so it
+  // covers half of speed x time) instead of stopping at full pace. Leaves a path that is too short or was never at
+  // a run alone.
+  function ofEaseOutLegs(legs, startFt) {
+    var n = legs.length;
+    if (!n) return legs;
+    var last = legs[n - 1];
+    if (!(last.distFt > 0 && last.durMs > 0)) return legs;
+    var v = last.distFt / (last.durMs / 1000);
+    var dDec = v * EASE_OUT_S / 2;
+    if (v < 12 || last.distFt < dDec) return legs;
+    var prevPt = n >= 2 ? legs[n - 2].toFt : startFt, E = last.toFt;
+    var len = Math.hypot(E.x - prevPt.x, E.y - prevPt.y);
+    if (len < 0.01) return legs;
+    var ux = (E.x - prevPt.x) / len, uy = (E.y - prevPt.y) / len;
+    var steadyFt = last.distFt - dDec;
+    var out = legs.slice(0, n - 1);
+    var pos = { x: E.x - ux * dDec, y: E.y - uy * dDec };
+    out.push({ toFt: pos, distFt: steadyFt, durMs: Math.round(steadyFt / v * 1000) });
+    var stepMs = Math.round(EASE_OUT_S * 1000 / 4);
+    [0.21875, 0.15625, 0.09375, 0.03125].forEach(function (frac) {
+      var d = frac * v * EASE_OUT_S;
+      pos = { x: pos.x + ux * d, y: pos.y + uy * d };
+      out.push({ toFt: pos, distFt: d, durMs: stepMs });
+    });
+    return out;
+  }
+  // Seconds to cover distFt starting at v0 and accelerating to topSpeed.
+  function rampTimeS(distFt, v0, topSpeed, accel) {
+    if (distFt <= 0) return 0;
+    if (v0 >= topSpeed) return distFt / topSpeed;
+    var accelDistFt = (topSpeed * topSpeed - v0 * v0) / (2 * accel);
+    if (distFt <= accelDistFt) return (-v0 + Math.sqrt(v0 * v0 + 2 * accel * distFt)) / accel;
+    return (topSpeed - v0) / accel + (distFt - accelDistFt) / topSpeed;
+  }
+  // The route's legs as movingFielderTokenHtml wants them (waypoints in SVG space).
+  function ofHitRouteLegs(route, pick) {
+    return route.legs.map(function (leg) {
+      return { toSvg: ftToSvg(leg.toFt.x, leg.toFt.y), distFt: leg.distFt, durMs: leg.durMs };
+    });
+  }
+
   // The anchor a fielder is actually DRAWN starting from - real anchor
   // unconditionally now (1B's own PFP depth fudge is gone too, per 5a:
-  // firstBaseCoverage decides that off a real race, not a render trick),
+  // unconditionally, except the rare ofDerivedShadeAnchorFt fallback above.
   // except the rare ofDerivedShadeAnchorFt fallback above.
   function fielderStartAnchorFt(pos, flight, m) {
     // The charge race and the rendered token share one anchor by
@@ -7073,8 +7476,8 @@
     }
     var obcAnchor = obcFielderAnchorFt(pos, String((m && m.obc_before) || "000"));
     if (!ofPursuitApplies(m, flight) || pos !== flight.fielder) return obcAnchor;
-    if (ofPursuitDeficitMs(m, flight, obcAnchor) <= OF_READ_DELAY_MAX_MS) {
-      return obcAnchor; // the read delay alone already covers it - no shade needed
+    if (ofRouteSlackMs(m, flight, obcAnchor) <= OF_READ_DELAY_MAX_MS) {
+      return obcAnchor; // the late break alone already covers it - no shade needed
     }
     return ofDerivedShadeAnchorFt(m, flight, pos);
   }
@@ -7119,11 +7522,10 @@
     if (!anchor) return null;
     var fieldedFt = fieldedPoint(flight);
     var distFt = Math.hypot(fieldedFt.x - anchor.x, fieldedFt.y - anchor.y);
-    var kind = ofPursuitApplies(m, flight) ? "pursuit" : "run";
-    var readDelayMs = ofReadDelayMs(m, flight, anchor);
-    var reactionMs = (kind === "run" && OUTFIELD_POSITIONS[flight.fielder]) ? OUTFIELDER_REACT_MS : 0;
-    var travelMs = Math.round(arrivalTimeS(distFt, fielderProfile(m, flight.fielder, kind, paceScaleOverride)) * 1000);
-    return readDelayMs + reactionMs + travelMs;
+    if (ofPursuitApplies(m, flight)) return ofHitRoute(m, flight, anchor, paceScaleOverride).arrivalMs;
+    var reactionMs = OUTFIELD_POSITIONS[flight.fielder] ? OUTFIELDER_REACT_MS : 0;
+    var travelMs = Math.round(arrivalTimeS(distFt, fielderProfile(m, flight.fielder, "run", paceScaleOverride)) * 1000);
+    return reactionMs + travelMs;
   }
   // Real fielders build up to their top pace rather than moving at a flat
   // rate from frame one (Alex's ask, two related reports pointing at the
@@ -7224,15 +7626,15 @@
     var reactionS = (profile && profile.reactionS) || 0;
     var accel = profile && profile.accelFtPerS2;
     var topSpeed = profile && profile.topSpeedFtPerS;
-    var cumDistFt = 0, prevTimeS = 0, reactionApplied = false;
+    var cumDistFt = 0, prevTimeS = 0;
     return legs.map(function (leg) {
       var distFt = (leg && leg.distFt != null) ? leg.distFt : leg;
       cumDistFt += distFt;
       var moveTimeS = (accel == null || !isFinite(accel))
         ? cumDistFt / topSpeed
         : accelTimeS(cumDistFt, topSpeed, accel);
-      var timeS = moveTimeS + (!reactionApplied && cumDistFt > 0 ? reactionS : 0);
-      if (cumDistFt > 0) reactionApplied = true;
+      // the one-time reaction is part of the elapsed time at EVERY later waypoint too, not just the first
+      var timeS = moveTimeS + (cumDistFt > 0 ? reactionS : 0);
       var ms = (timeS - prevTimeS) * 1000;
       prevTimeS = timeS;
       return Math.round(ms);
@@ -7696,7 +8098,9 @@
         if (!destFt || !destSvg) return;
         legs = (e.pos === "P" && e.base === "1B")
           ? pitcherCover1BLegs(anchor, destFt, destSvg)
-          : [{ toSvg: destSvg, distFt: Math.hypot(destFt.x - anchor.x, destFt.y - anchor.y) }];
+          : (e.pos === flight.fielder && e.base === null && ofPursuitApplies(m, flight))
+            ? ofHitRouteLegs(ofHitRoute(m, flight, anchor, flight.fielderPickupAdjust && flight.fielderPickupAdjust.paceScale), pickupFt)
+            : [{ toSvg: destSvg, distFt: Math.hypot(destFt.x - anchor.x, destFt.y - anchor.y) }];
       }
       seen[e.pos] = 1;
       // Deadline only applies to the ball-toucher's own single-leg entry
@@ -7727,7 +8131,6 @@
               flight.fielderPickupAdjust && flight.fielderPickupAdjust.paceScale) || 0)
           : fieldedMs(flight))
         : null;
-      var entryReadDelayMs = (e.pos === flight.fielder) ? ofReadDelayMs(m, flight, anchor) : 0;
       // "charge" for the ball-toucher on a ground-archetype play (Alex's
       // ask) - resolveGrounderInterception's own race decided WHO fields it
       // and how long it takes using this exact same controlled-charge pace
@@ -7760,7 +8163,7 @@
       // radial ballPassesDepthMs read entirely and give them a flat, small
       // reaction beat instead. Non-ground archetypes (fly balls, etc.) keep
       // the original depth-read gate - genuine positional ambiguity there.
-      var startMs = (e.pos === flight.fielder) ? entryReadDelayMs
+      var startMs = (e.pos === flight.fielder) ? 0
         : GROUND_ARCHETYPES[flight.archetype] ? Math.min(INFIELD_COVER_BREAK_MS, fieldedMs(flight))
         : Math.min(ballPassesDepthMs(flight, Math.hypot(anchor.x, anchor.y)) || 0, fieldedMs(flight));
       // easePickup (reconcileLeg, Task 3 outfield-hit sibling): baked onto
@@ -8161,36 +8564,43 @@
         if (soloAnchor) {
           moving[flight.fielder] = 1;
           var soloDistFt = Math.hypot(fieldedFt.x - soloAnchor.x, fieldedFt.y - soloAnchor.y);
-          // The honest pursuit's own read-delay knob (Task 5b point 3) - a
-          // bounded late break, applied on top of the play's own shared
-          // startDelay, only when the honest race (from wherever this
-          // fielder actually starts, real or shaded) would otherwise beat
-          // the ball. 0 for every out-of-the-outfield/non-qualifying play.
-          var readDelayMs = ofReadDelayMs(m, flight, soloAnchor);
           // Task 5 point 2: a ground-archetype hit charge race also
           // compresses to fieldedMs here - the bunt/infield-single hit
           // charge, never an OF pursuit hit (that late arrival is intended,
           // fact 11; Task 3 owns its throw side, not this token deadline).
           var soloDeadlineMs = GROUND_ARCHETYPES[archetype] ? startDelay + fieldedMs(flight) : null;
-          // Task 3 point 1: same profile the race (ofPursuitDeficitMs) and
+          // Task 3 point 1: same profile the race and
           // fielderBallArrivalMs already use - this is the main path a
           // pursuit-qualifying double/triple/1BWH single actually renders
           // through (no explicit ThrowOrder to route it into the chain
           // branch above).
           var soloKind = ofPursuitApplies(m, flight) ? "pursuit" : "run";
-          moversHtml += movingFielderTokenHtml(m, flight.fielder,
-            [{ toSvg: ftToSvg(fieldedFt.x, fieldedFt.y), distFt: soloDistFt }], startDelay + readDelayMs, soloAnchor, soloDeadlineMs, soloKind);
+          var soloLegs = soloKind === "pursuit"
+            ? ofHitRouteLegs(ofHitRoute(m, flight, soloAnchor), fieldedFt)
+            : [{ toSvg: ftToSvg(fieldedFt.x, fieldedFt.y), distFt: soloDistFt }];
+          moversHtml += movingFielderTokenHtml(m, flight.fielder, soloLegs, startDelay, soloAnchor, soloDeadlineMs, soloKind);
         }
       }
     }
     var driftTargetFt = (flight && !flight.clearedFence) ? fieldedPoint(flight) : null;
-    var idleHtml = allPositions.filter(function (pos) { return !moving[pos]; }).map(function (pos) {
-      var startFt = fielderStartAnchorFt(pos, flight, m);
+    var idlePositions = allPositions.filter(function (pos) { return !moving[pos]; });
+    var idleStarts = {}, idleCover = {};
+    idlePositions.forEach(function (pos) {
+      idleStarts[pos] = fielderStartAnchorFt(pos, flight, m);
+      idleCover[pos] = coverageLeg(pos, m, flight, idleStarts[pos]);
+    });
+    // Everyone left over (no base to cover, not in the throw chain) pursues the ball if they could have played it
+    var pursuit = pursuitApplies(m, flight)
+      ? pursuitPlan(m, flight, idleStarts, idlePositions.filter(function (pos) { return !idleCover[pos]; })) : {};
+    var idleHtml = idlePositions.map(function (pos) {
+      var startFt = idleStarts[pos];
       // Resp_* coverage (Alex's ask) takes priority over the generic
       // drift-toward-the-ball nudge below - an explicit per-situation
       // assignment is more specific than that generic heuristic.
-      var coverLeg = coverageLeg(pos, m, flight, startFt);
+      var coverLeg = idleCover[pos];
       if (coverLeg) return movingFielderTokenHtml(m, pos, [coverLeg], startDelay + coverStartMs(flight, startFt), startFt);
+      // "pursuit" kind: the legs carry their own reaction beat and durations, so no extra start delay is added
+      if (pursuit[pos]) return movingFielderTokenHtml(m, pos, pursuit[pos], startDelay, startFt, null, "pursuit");
       var leg = (driftTargetFt && !IDLE_DRIFT_EXCLUDED_POSITIONS[pos]) ? idleDriftLeg(pos, driftTargetFt, startFt, m, flight) : null;
       return leg ? movingFielderTokenHtml(m, pos, [leg], startDelay, startFt) : idleFielderTokenHtml(pos, startFt);
     }).join("");
@@ -9129,7 +9539,7 @@
   // bound can't cover renders anyway (verdicts are never at risk, only
   // positions) with a console.warn, same "say so instead of hiding it"
   // policy reconcileThrowSchedule's own unresolved case uses. Bisection
-  // (same idiom ofDerivedShadeAnchorFt already uses above) finds the
+  // (same idiom this file uses elsewhere) finds the
   // smallest correction that closes the gap, not just the bound itself.
   function resolvePassing(leadT, trailT) {
     if (minPassingGap(leadT, trailT, 0, 1) >= RUNNER_MIN_GAP_ORD) return null;
@@ -9415,6 +9825,7 @@
      the same runners; two separately-computed arrival lookups would
      eventually disagree). null/omitted = uncapped, today's contestedSafe-
      final behavior unchanged. */
+  var COVER_SET_MS = 120;   // receiver's set-and-show-target beat before the throw is released (null = landing floor only)
   function applyReceiverFloors(schedule, plan, capByIdx) {
     if (!plan || !schedule || !schedule.length) return [];
     var adjustments = [];
@@ -9424,6 +9835,13 @@
       var receiver = receiverForLeg(plan, leg);
       if (!receiver || receiver.arrivalMs == null) continue;
       var need = receiver.arrivalMs - leg.endMs;
+      // Alex's report: infielders let go of the throw to first before the
+      // first baseman was even at the bag. A base receiver should be there
+      // (plus a beat to set up and show a target) when the ball is RELEASED,
+      // not merely before it lands. Same bounded shift as the landing floor
+      // below: the out-margin cap (capByIdx) still wins, so a tight play keeps
+      // today's timing and only a play with slack waits for its receiver.
+      if (leg.kind === "base" && COVER_SET_MS != null) need = Math.max(need, receiver.arrivalMs + COVER_SET_MS - leg.startMs);
       if (need <= 0) continue;
       var shift = need;
       if (capByIdx) {
@@ -9444,7 +9862,7 @@
       for (var jShift = i; jShift <= lastIdx; jShift++) { schedule[jShift].startMs += shift; schedule[jShift].endMs += shift; }
       adjustments.push({
         knob: "holdRelease", who: leg.base || leg.pos, ms: Math.round(shift),
-        reason: "ball must not beat the covering fielder's own token",
+        reason: "ball must not leave early or land before the covering fielder's own token is set",
       });
     }
     return adjustments;
@@ -10199,7 +10617,7 @@
     resolvePlayFlight: resolvePlayFlight,
     resolvePlayFlightReconciled: resolvePlayFlightReconciled, fielderChainShortfallMs: fielderChainShortfallMs,
     targetBaseFtForFielder: targetBaseFtForFielder,
-    CATCH_RETREAT_PENALTY: CATCH_RETREAT_PENALTY, PICKUP_RETREAT_PENALTY: PICKUP_RETREAT_PENALTY,
+    CATCH_RETREAT_SPEED: CATCH_RETREAT_SPEED, PICKUP_RETREAT_SPEED: PICKUP_RETREAT_SPEED, RETREAT_TURN_S: RETREAT_TURN_S,
     launchAngleFor: launchAngleFor,
     stationsLookup: stationsLookup,
     classifySprayBucket: classifySprayBucket, SPRAY_BUCKETS: SPRAY_BUCKETS,
@@ -10267,6 +10685,9 @@
     // lets the probe script re-run chargeInIntercept at several candidate
     // reaction values without editing source per value. Not read by the
     // page itself.
+    setOfSingleReadS: function (v) { OF_SINGLE_READ_S = v; },
+    setCoverSetMs: function (v) { COVER_SET_MS = v; },
+    setInfieldGroundReadS: function (v) { INFIELD_GROUND_READ_S = v; },
     setPitcherChargeReactionS: function (v) { PITCHER_CHARGE_REACTION_S = v; },
     // Probe-only (Stage 0's corpus sweep, tools/reconciliation_corpus_probe.py) -
     // resolvePlayFlight(m) reads data.meta.flight off this module's own
@@ -10318,7 +10739,8 @@
     chainMoverPlan: chainMoverPlan, ballPassesDepthMs: ballPassesDepthMs,
     unassistedLegTiming: unassistedLegTiming, returnCoverLegTiming: returnCoverLegTiming,
     fielderStartAnchorFt: fielderStartAnchorFt,
-    ofPursuitApplies: ofPursuitApplies, ofPursuitDeficitMs: ofPursuitDeficitMs,
+    ofPursuitApplies: ofPursuitApplies, ofHitRoute: ofHitRoute, ofRouteSlackMs: ofRouteSlackMs,
+    pursuitApplies: pursuitApplies, pursuitPlan: pursuitPlan,
     ofReadDelayMs: ofReadDelayMs, ofDerivedShadeAnchorFt: ofDerivedShadeAnchorFt,
     ofShadeDirection: ofShadeDirection,
     OF_READ_DELAY_MAX_MS: OF_READ_DELAY_MAX_MS,
@@ -17941,7 +18363,7 @@
       }
       var pid = Number(params.get("player"));
       if (pid) {
-        window.MLNExtras.openPlayer(pid, null, { side: params.get("side"), view: params.get("pview"), season: params.get("season"), gt: params.get("gt") });
+        window.MLNExtras.openPlayer(pid, null, { side: params.get("side"), view: params.get("pview"), season: params.get("season"), gt: params.get("gt"), feat: params.get("feat") });
         return;
       }
     }

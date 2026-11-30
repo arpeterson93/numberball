@@ -111,6 +111,8 @@ def diamond(m: dict) -> str:
     obc = m.get("obc_after") or "000"
     dots = " ".join("\u25c6" if obc[i] == "1" else "\u25c7" for i in (0, 1, 2))
     outs = m.get("outs_after")
+    if outs == 3:   # the third out clears the bases: an empty diamond says nothing
+        return "3 outs"
     return dots if outs is None else f"{dots} · {outs} out" + ("" if outs == 1 else "s")
 
 

@@ -18,14 +18,20 @@
   var CHOICES = { pv: ["hit", "feat"] };
   var OPTION_KEYS = ["pv"];
   var SWAPS = [["bs", "words", "bases", "bases_words"], ["nb", "last", "batter", "batter_last"], ["np", "last", "pitcher", "pitcher_last"], ["wm", "change", "wp", "wp_change"]];
-  // most notable first; with one tag shown (the default) a play with several gets the first one found here
-  var TAG_ORDER = ["walk_off", "game_winning", "triple_play", "noble_tiger", "zero_diff", "five_hundred_diff", "lead_change", "bases_loaded", "double_play", "steal", "high_leverage", "wpa"];
-  var TAG_TEXT = {
-    walk_off: "WALK-OFF", game_winning: "GAME-WINNING", triple_play: "TRIPLE PLAY", noble_tiger: "NOBLETIGER",
-    zero_diff: "0 DIFF", five_hundred_diff: "500 DIFF", lead_change: "LEAD CHANGE",
-    bases_loaded: "BASES LOADED", double_play: "DOUBLE PLAY", steal: "STEAL",
-    high_leverage: "HIGH LEVERAGE", wpa: "BIG WPA"
+  // the title of an alert: see title() below and tools/push_format.py (SCORE_PHRASE, BARE_PHRASE, OUT_WORD, title) - keep them the same
+  var SCORE_PHRASE = {
+    "1B": "SINGLE", "1BWH": "SINGLE", "1BWH2": "SINGLE", "IF1B": "SINGLE", "B1B": "SINGLE", "2B": "DOUBLE", "2BWH": "DOUBLE", "3B": "TRIPLE",
+    "SacF": "SAC FLY", "DSacF": "SAC FLY", "BB": "WALK", "IBB": "WALK", "AutoBB": "WALK",
+    "GO": "RBI GROUNDOUT", "GORA": "RBI GROUNDOUT", "FO": "RBI FLYOUT", "DFO": "RBI FLYOUT",
+    "FC": "RBI FIELDER'S CHOICE", "FC3rd": "RBI FIELDER'S CHOICE", "FCH": "RBI FIELDER'S CHOICE", "BFC": "RBI FIELDER'S CHOICE",
+    "DP": "RBI DOUBLE PLAY", "DP21": "RBI DOUBLE PLAY", "DP31": "RBI DOUBLE PLAY", "DPRun": "RBI DOUBLE PLAY", "DPH1": "RBI DOUBLE PLAY",
+    "LODP": "RBI DOUBLE PLAY", "cAuto": "STOLEN BASE"
   };
+  var BARE_PHRASE = ["SINGLE", "DOUBLE", "TRIPLE"];
+  var LAST_INNING = 6;   // MLN games are six innings; the home team batting in the last inning or later is playing for the win
+  var STEAL_TITLE = { SB3: "STEAL OF THIRD", SB4: "STEAL OF HOME" };   // any other stolen base is STOLEN BASE
+  var BASE_NAME = ["3RD", "2ND", "1ST"];   // the obc string is 3rd, 2nd, 1st
+  var OUT_WORD = { K: ["K", "STRIKEOUT"], GO: ["GROUNDOUT", "GROUNDOUT"], FO: ["FLYOUT", "FLYOUT"], DFO: ["FLYOUT", "FLYOUT"], PO: ["POPOUT", "POPOUT"] };
   var CLASSIC = { l: [["score", "inning"], ["batter"], ["pitcher"], ["scoring", "or", "diff_short"], ["result", "bases", "outs"]] };   // line 4: who scored, else P · S · D
   var SPOTLIGHT = { l: [["tags"], ["score", "inning"], ["batter_last", "pitcher_last"], ["scoring", "or", "diff_short"], ["result_full", "bases", "outs"]] };   // the default for key moments (tools/push_format.py SPOTLIGHT)
 
@@ -94,7 +100,46 @@
       batter_name: "Orb Hayes", batter_last: "Hayes", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: ["Hel"], scoring_full: ["Copernicus Hel"],
       obc_after: "000", outs_after: 2, featured_name: "Orb Hayes", featured_last: "Hayes", featured_side: "batting", featured_team_abbr: "RLY", off_team_abbr: "RLY",
       wpa: 0.512, win_prob_before: 0.488, win_prob_after: 1, featured_wpa: 0.512, featured_wp_after: 1,
-      leverage_after: null, pitch: 500, swing: 500, diff: 0, tags: ["run_scored", "walk_off", "game_winning", "zero_diff"] } }
+      leverage_after: null, pitch: 500, swing: 500, diff: 0, tags: ["run_scored", "walk_off", "game_winning", "zero_diff"] } },
+    { name: "Grand slam", m: { result: "HR", half: "top", inning: 4, away_team_abbr: "SUN", home_team_abbr: "RLY", away_score: 6, home_score: 2, runs: 4,
+      batter_name: "Orb Hayes", batter_last: "Hayes", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: ["Hel", "Kerrigan", "Banner", "Hayes"],
+      scoring_full: ["Copernicus Hel", "Milo Kerrigan", "Glorp Banner", "Orb Hayes"], obc_before: "111", obc_after: "000", outs_after: 1,
+      featured_name: "Orb Hayes", featured_last: "Hayes", featured_side: "batting", featured_team_abbr: "SUN", off_team_abbr: "SUN",
+      wpa: 0.31, win_prob_before: 0.46, win_prob_after: 0.77, featured_wpa: 0.31, featured_wp_after: 0.77,
+      leverage_after: 1.4, pitch: 733, swing: 702, diff: 31, tags: ["risp", "run_scored", "bases_loaded", "high_leverage", "wpa"] } },
+    { name: "Bases-loaded K", m: { result: "K", half: "bottom", inning: 6, away_team_abbr: "SUN", home_team_abbr: "RLY", away_score: 3, home_score: 2, runs: 0, is_key_moment: true,
+      batter_name: "Copernicus Hel", batter_last: "Hel", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [],
+      obc_before: "111", obc_after: "000", outs_after: 3, featured_name: "Eldritch Dancer", featured_last: "Dancer", featured_side: "fielding", featured_team_abbr: "SUN", off_team_abbr: "RLY",
+      counterpart_name: "Copernicus Hel", counterpart_last: "Hel",
+      wpa: -0.21, win_prob_before: 0.3, win_prob_after: 0.09, featured_wpa: 0.21, featured_wp_after: 0.91,
+      leverage_after: null, pitch: 410, swing: 112, diff: 298, tags: ["risp", "bases_loaded", "high_leverage", "wpa"] } },
+    { name: "Stranded", m: { result: "GO", half: "top", inning: 6, away_team_abbr: "SUN", home_team_abbr: "RLY", away_score: 2, home_score: 2, runs: 0,
+      batter_name: "Orb Hayes", batter_last: "Hayes", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [],
+      obc_before: "011", obc_after: "000", outs_after: 3, featured_name: "Eldritch Dancer", featured_last: "Dancer", featured_side: "fielding", featured_team_abbr: "RLY", off_team_abbr: "SUN",
+      counterpart_name: "Orb Hayes", counterpart_last: "Hayes",
+      wpa: -0.12, win_prob_before: 0.55, win_prob_after: 0.43, featured_wpa: 0.12, featured_wp_after: 0.57,
+      leverage_after: 2.1, pitch: 388, swing: 244, diff: 144, tags: ["risp", "high_leverage"] } },
+    { name: "Tying run on 3rd", m: { result: "1B", half: "top", inning: 5, away_team_abbr: "SUN", home_team_abbr: "RLY", away_score: 2, home_score: 3, runs: 0,
+      batter_name: "Orb Hayes", batter_last: "Hayes", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [],
+      obc_before: "010", obc_after: "101", outs_after: 1, featured_name: "Orb Hayes", featured_last: "Hayes", featured_side: "batting", featured_team_abbr: "SUN", off_team_abbr: "SUN",
+      wpa: 0.07, win_prob_before: 0.31, win_prob_after: 0.38, featured_wpa: 0.07, featured_wp_after: 0.38,
+      leverage_after: 2.2, pitch: 640, swing: 512, diff: 128, tags: ["risp", "high_leverage"] } },
+    { name: "Winning run at the plate", m: { result: "BB", half: "bottom", inning: 6, away_team_abbr: "SUN", home_team_abbr: "RLY", away_score: 4, home_score: 3, runs: 0,
+      batter_name: "Copernicus Hel", batter_last: "Hel", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [],
+      obc_before: "010", obc_after: "011", outs_after: 1, featured_name: "Copernicus Hel", featured_last: "Hel", featured_side: "batting", featured_team_abbr: "RLY", off_team_abbr: "RLY",
+      wpa: 0.05, win_prob_before: 0.4, win_prob_after: 0.45, featured_wpa: 0.05, featured_wp_after: 0.45,
+      leverage_after: 3.4, pitch: 300, swing: null, diff: null, tags: ["risp", "high_leverage"] } },
+    { name: "Stranded tying run", m: { result: "K", half: "bottom", inning: 6, away_team_abbr: "SUN", home_team_abbr: "RLY", away_score: 3, home_score: 2, runs: 0,
+      batter_name: "Copernicus Hel", batter_last: "Hel", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [],
+      obc_before: "101", obc_after: "000", outs_after: 3, featured_name: "Eldritch Dancer", featured_last: "Dancer", featured_side: "fielding", featured_team_abbr: "SUN", off_team_abbr: "RLY",
+      counterpart_name: "Copernicus Hel", counterpart_last: "Hel",
+      wpa: -0.3, win_prob_before: 0.4, win_prob_after: 0.0, featured_wpa: 0.3, featured_wp_after: 1,
+      leverage_after: null, pitch: 410, swing: 112, diff: 298, tags: ["risp", "high_leverage", "wpa"] } },
+    { name: "Leadoff double", m: { result: "2B", half: "bottom", inning: 6, away_team_abbr: "SUN", home_team_abbr: "RLY", away_score: 4, home_score: 4, runs: 0, is_half_inning_start: true,
+      batter_name: "Copernicus Hel", batter_last: "Hel", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [],
+      obc_before: "000", obc_after: "010", outs_after: 0, featured_name: "Copernicus Hel", featured_last: "Hel", featured_side: "batting", featured_team_abbr: "RLY", off_team_abbr: "RLY",
+      wpa: 0.16, win_prob_before: 0.5, win_prob_after: 0.66, featured_wpa: 0.16, featured_wp_after: 0.66,
+      leverage_after: 3.2, pitch: 520, swing: 441, diff: 79, tags: ["wpa", "high_leverage"] } }
   ];
 
   function tenths(x) {
@@ -139,14 +184,98 @@
     return [name(m, m.batter_name ? "batter" : "featured", style), m.pitcher_name ? "vs " + name(m, "pitcher", style) : ""];
   }
 
+  function homer(m, count) {
+    if (m.obc_before === "111") return "GRAND SLAM";
+    if (count === false) return "HOME RUN";
+    return { 1: "SOLO HOME RUN", 2: "2-RUN HOMER", 3: "3-RUN HOMER" }[m.runs] || "HOME RUN";
+  }
+  // WALK-OFF / GO-AHEAD / GAME-TYING plus what the play was; a result with no phrase gets "GO-AHEAD RUN" (a walk-off just "WALK-OFF")
+  function prefixed(prefix, m, count) {
+    var what = m.result === "HR" ? homer(m, count) : (has(SCORE_PHRASE, m.result) ? SCORE_PHRASE[m.result] : null);
+    if (what) return prefix + " " + what;
+    return prefix === "WALK-OFF" ? prefix : prefix + " RUN";
+  }
+  // The run that matters, for a batting team that is tied or trailing after the play: [WINNING RUN / GO-AHEAD RUN / TYING RUN, where] with where =
+  // "3RD" / "2ND" / "1ST" for a runner on base or "PLATE" for the batter to come, else null (see _runner_of_note in push_format.py)
+  function runnerOfNote(m) {
+    if (nul(m.home_score) || nul(m.away_score)) return null;
+    var bottom = m.half === "bottom";
+    var d = bottom ? m.away_score - m.home_score : m.home_score - m.away_score;   // runs the batting team needs to tie (negative: it leads)
+    if (d < 0) return null;
+    var ending = m.outs_after === 3;
+    var obc = (ending ? m.obc_before : m.obc_after) || "000";
+    var runners = [0, 1, 2].filter(function (i) { return obc.charAt(i) === "1"; });
+    var r = runners.length;
+    var last = bottom && (m.inning || 0) >= LAST_INNING;
+    var go = last ? "WINNING RUN" : "GO-AHEAD RUN";
+    if (r >= d + 1) return [go, BASE_NAME[runners[d]]];
+    if (last && r === d) return !ending ? [go, "PLATE"] : (d > 0 ? ["TYING RUN", BASE_NAME[runners[d - 1]]] : null);
+    if (d > 0 && r === d) return ["TYING RUN", BASE_NAME[runners[d - 1]]];
+    if (d > 0 && r === d - 1) return ["TYING RUN", "PLATE"];
+    return null;
+  }
+  function situationTitle(m) {
+    var note = runnerOfNote(m);
+    if (!note) return "";
+    var ending = m.outs_after === 3;
+    if (note[1] === "PLATE") return ending ? "" : note[0] + " AT THE PLATE";
+    return ending ? note[0] + " STRANDED ON " + note[1] : note[0] + " ON " + note[1];
+  }
+  // the alert's headline, "" when nothing applies; the first rule that fits wins (see title() in push_format.py)
+  function title(m) {
+    var tags = m.tags || [];
+    function tag(t) { return tags.indexOf(t) !== -1; }
+    var result = String(m.result || "");
+    var scored = (m.runs || 0) > 0 || tag("run_scored");
+    if (tag("walk_off")) return prefixed("WALK-OFF", m, false);   // the run count is left off: WALK-OFF 3-RUN HOMER is long for a title
+    if (tag("triple_play")) return "TRIPLE PLAY";
+    if (tag("noble_tiger")) return "NOBLETIGER";
+    if (result === "HR" && m.obc_before === "111") return "GRAND SLAM";
+    if (tag("zero_diff")) return "0 DIFF";
+    if (tag("five_hundred_diff")) return "500 DIFF";
+    if (tag("lead_change")) {
+      var tie = m.home_score === m.away_score;   // the score after the play: level means the batting team tied it
+      if (scored) return prefixed(tie ? "GAME-TYING" : "GO-AHEAD", m);
+      return tie ? "TIED UP" : "LEAD CHANGE";
+    }
+    if (result === "K" && m.obc_before === "111" && m.is_key_moment) return "BASES-LOADED K";
+    if (tag("bases_loaded")) return "BASES LOADED";
+    if (tag("double_play")) return "DOUBLE PLAY";
+    if (result.slice(0, 2) === "SB" && tag("steal")) return has(STEAL_TITLE, result) ? STEAL_TITLE[result] : "STOLEN BASE";
+    if (result.slice(0, 2) === "CS" && tag("steal")) return "CAUGHT STEALING";
+    if (tag("steal")) return "STEAL";
+    if (scored) {
+      if (result === "HR") return homer(m);
+      var what = has(SCORE_PHRASE, result) ? SCORE_PHRASE[result] : null;
+      if (!what) return "RUN SCORES";
+      return BARE_PHRASE.indexOf(what) !== -1 ? "RBI " + what : what === "WALK" ? "WALK-IN RUN" : what;
+    }
+    var hl = tag("high_leverage"), wp = tag("wpa");
+    if (hl || wp) {
+      if (m.is_half_inning_start && (result === "2B" || result === "2BWH" || result === "3B")) return "LEADOFF " + SCORE_PHRASE[result];   // the first batter of the half inning
+      if (has(OUT_WORD, result)) {
+        var risp = (m.obc_before || "000").slice(0, 2) !== "00";   // a runner on 2nd or 3rd
+        if (m.outs_after === 3) {
+          var gameOver = !!m.batting_is_home && (m.inning || 0) >= LAST_INNING && (m.home_score || 0) <= (m.away_score || 0);
+          if (risp && !gameOver) return OUT_WORD[result][1] + " STRANDS " + ((m.obc_before || "").split("1").length - 1);   // the inning ends with them on base
+        } else if (risp && m.obc_after === m.obc_before) {
+          return OUT_WORD[result][0] + " W/RISP";   // the runners did not move, so the change is the out, not the situation
+        }
+      }
+      var situation = situationTitle(m);   // the tying / go-ahead / winning run: on base, at the plate, or stranded
+      if (situation) return situation;
+      if (has(OUT_WORD, result) && m.outs_after === 3) return "INNING-ENDING " + OUT_WORD[result][1];
+      if (has(OUT_WORD, result) && (m.obc_before || "000").slice(0, 2) !== "00") return OUT_WORD[result][0] + " W/RISP";
+    }
+    if (hl) return "HIGH LEVERAGE";
+    if (wp) return "BIG WPA";
+    return "";
+  }
+
   function parts(m, labels, short, f) {
     var full = people(m, "full"), last = people(m, "last");
     var nm = m.scoring_names || [];
     var scoring = !nm.length ? "" : (nm.length === 1 ? nm[0] + " scores" : nm.join(", ") + " score");
-    var tags = TAG_ORDER.filter(function (t) { return (m.tags || []).indexOf(t) !== -1; }).map(function (t) { return TAG_TEXT[t]; }).slice(0, 1);   // one tag, the most notable
-    if (!tags.length && m.result === "HR" && (m.tags || []).indexOf("run_scored") !== -1) tags = ["HOME RUN"];   // a home run with nothing more notable on it: it is the headline
-    if (tags.length === 1 && tags[0] === TAG_TEXT.steal && /^(SB|CS)/.test(m.result || "")) tags = [String(labels[m.result] || tags[0]).toUpperCase()];   // a steal names what happened: STOLEN BASE / CAUGHT STEALING
-    else if (tags.length === 1 && tags[0] === TAG_TEXT.lead_change && m.home_score === m.away_score) tags = ["TIED UP"];   // the "lead change" that evens the score is a tie: TIED UP
     var lev = m.leverage_after;   // leverage of the situation the play leaves behind
     var abbr, wpa, after, before;
     if (f.pv === "feat") {
@@ -167,8 +296,8 @@
       pitcher: full[1],
       pitcher_last: last[1],
       scoring: scoring,
-      bases: bases(m, "glyph"),
-      bases_words: bases(m, "words"),
+      bases: m.outs_after === 3 ? "" : bases(m, "glyph"),   // the third out clears the bases: an empty diamond says nothing
+      bases_words: m.outs_after === 3 ? "" : bases(m, "words"),
       outs: outs(m),
       wpa: nul(wpa) ? "" : "WPA " + signedPct(wpa),
       lev: nul(lev) ? "" : "LI " + tenths(lev),
@@ -178,8 +307,20 @@
         m.throw_num && m.steal_num && !nul(m.diff) ? "Throw " + m.throw_num + " · Steal " + m.steal_num + " · Diff " + m.diff : "",   // a steal's diff is the throw against the steal roll
       diff_short: m.pitch && m.swing && !nul(m.diff) ? "P " + m.pitch + " · S " + m.swing + " · D " + m.diff :
         m.throw_num && m.steal_num && !nul(m.diff) ? "T " + m.throw_num + " · S " + m.steal_num + " · D " + m.diff : "",
-      tags: tags.join(" · ")
+      tags: title(m)
     };
+  }
+  var ALIASES = [["GRAND SLAM", "HOME RUN"], ["HOMER", "HOME RUN"], ["SAC", "SACRIFICE"], ["K", "STRIKEOUT"]];
+  function words(text) {
+    text = text.toUpperCase().replace(/\([^)]*\)/g, " ");   // "Double Play (Run Scores)" is a double play
+    ALIASES.forEach(function (a) { text = text.replace(new RegExp("\\b" + a[0] + "\\b", "g"), a[1]); });
+    return text.match(/[A-Z0-9]+/g) || [];
+  }
+  // whether the title already tells what the result label does, so a layout that shows the title can leave the result out (see title_says_result)
+  function titleSaysResult(t, label) {
+    if (!t || !label) return false;
+    var tw = words(t);
+    return words(label).every(function (w) { return tw.indexOf(w) !== -1; });
   }
   function sep(prev, cur) {
     if (prev === "score" && cur === "inning") return " ";
@@ -188,6 +329,7 @@
   }
   function render(m, fmt, labels, short) {
     var f = normalize(fmt), p = parts(m, labels, short, f), lines = [];
+    if (p.tags && f.l.some(function (line) { return line.indexOf("tags") !== -1; }) && titleSaysResult(p.tags, p.result_full)) { p.result = ""; p.result_full = ""; }   // the layout shows the title and the title already says the result
     f.l.forEach(function (line) {
       var groups = [[]];   // an "or" splits the line into alternatives
       line.forEach(function (cid) { if (cid === "or") groups.push([]); else groups[groups.length - 1].push(cid); });

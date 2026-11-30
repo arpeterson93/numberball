@@ -15,6 +15,8 @@ upgrade() turns those into the current form: an option value becomes the matchin
 """
 from __future__ import annotations
 
+import re
+
 COMPONENTS = ["score", "inning", "batter", "batter_last", "result", "result_full", "pitcher", "pitcher_last", "scoring", "bases", "bases_words", "outs",
               "wpa", "lev", "wp", "wp_change", "diff", "diff_short", "tags", "or"]
 OR = "or"   # not a component: it splits a line into alternatives, and the first alternative that has any text is the one shown
@@ -40,6 +42,9 @@ SCORE_PHRASE = {
 }
 # With no prefix a hit is an "RBI SINGLE", a scoring walk a "WALK-IN RUN"; the phrases that already say RBI are kept as they are
 BARE_PHRASE = {"SINGLE", "DOUBLE", "TRIPLE"}
+LAST_INNING = 6   # MLN games are six innings; the home team batting in the last inning or later is playing for the win
+STEAL_TITLE = {"SB3": "STEAL OF THIRD", "SB4": "STEAL OF HOME"}   # any other stolen base is STOLEN BASE
+BASE_NAME = ("3RD", "2ND", "1ST")   # the obc string is 3rd, 2nd, 1st
 # plain outs that can be named in a situation title: result -> (short, long)
 OUT_WORD = {"K": ("K", "STRIKEOUT"), "GO": ("GROUNDOUT", "GROUNDOUT"), "FO": ("FLYOUT", "FLYOUT"), "DFO": ("FLYOUT", "FLYOUT"), "PO": ("POPOUT", "POPOUT")}
 
@@ -145,13 +150,55 @@ def _prefixed(prefix: str, m: dict, count: bool = True) -> str:
     return prefix if prefix == "WALK-OFF" else f"{prefix} RUN"
 
 
+def _runner_of_note(m: dict) -> tuple[str, str] | None:
+    """The run that matters, for a batting team that is tied or trailing after the play: (WINNING RUN / GO-AHEAD RUN / TYING RUN, where) with
+    where = "3RD" / "2ND" / "1ST" for a runner on base or "PLATE" for the batter to come. d is the runs needed to tie, r the runners on base,
+    counted from the front: the d-th is the tying run, the (d+1)-th the go-ahead run (the winning run for the home team in the last inning).
+    On an inning-ending out the runners left on base (obc_before) are the ones that matter, and "at the plate" does not apply."""
+    home, away = m.get("home_score"), m.get("away_score")
+    if home is None or away is None:
+        return None
+    bottom = m.get("half") == "bottom"
+    d = (away - home) if bottom else (home - away)   # runs the batting team needs to tie (negative: it leads)
+    if d < 0:
+        return None
+    ending = m.get("outs_after") == 3
+    obc = (m.get("obc_before") if ending else m.get("obc_after")) or "000"
+    runners = [i for i in (0, 1, 2) if obc[i] == "1"]
+    r = len(runners)
+    last = bottom and (m.get("inning") or 0) >= LAST_INNING
+    go = "WINNING RUN" if last else "GO-AHEAD RUN"
+    if r >= d + 1:
+        return go, BASE_NAME[runners[d]]
+    if last and r == d:
+        return (go, "PLATE") if not ending else (("TYING RUN", BASE_NAME[runners[d - 1]]) if d > 0 else None)
+    if d > 0 and r == d:
+        return "TYING RUN", BASE_NAME[runners[d - 1]]
+    if d > 0 and r == d - 1:
+        return "TYING RUN", "PLATE"
+    return None
+
+
+def _situation_title(m: dict) -> str:
+    """TYING RUN ON 3RD / GO-AHEAD RUN ON 1ST / WINNING RUN AT THE PLATE, or TYING RUN STRANDED ON 2ND when the inning ends with it on base."""
+    note = _runner_of_note(m)
+    if not note:
+        return ""
+    kind, where = note
+    ending = m.get("outs_after") == 3
+    if where == "PLATE":
+        return "" if ending else f"{kind} AT THE PLATE"
+    return f"{kind} STRANDED ON {where}" if ending else f"{kind} ON {where}"
+
+
 def title(m: dict) -> str:
     """The alert's headline, "" when nothing applies. What happened comes first and the situation tags (HIGH LEVERAGE, BIG WPA) only fill in
     when nothing more specific does; the first rule that fits wins:
     walk-off, triple play, NOBLETIGER, grand slam, 0 diff, 500 diff, lead change (GO-AHEAD / GAME-TYING + the play, else LEAD CHANGE / TIED UP),
     bases-loaded strikeout (key moments only), bases loaded, double play, steal, a scoring play (home runs by run count, RBI hits, RUN SCORES),
-    then for a play tagged high leverage or big WPA: a leadoff double or triple, an out with a runner in scoring position (K W/RISP, or
-    STRIKEOUT STRANDS 3 when it ends the inning), HIGH LEVERAGE and BIG WPA."""
+    then for a play tagged high leverage or big WPA: a leadoff double or triple, the runner of note (TYING RUN ON 3RD, WINNING RUN AT THE
+    PLATE, see _runner_of_note), an out with a runner in scoring position (K W/RISP, or STRIKEOUT STRANDS 3 when it ends the inning;
+    only when the batting team leads or no run of note applies), HIGH LEVERAGE and BIG WPA."""
     tags = set(m.get("tags") or [])
     result = str(m.get("result") or "")
     scored = (m.get("runs") or 0) > 0 or "run_scored" in tags
@@ -179,7 +226,7 @@ def title(m: dict) -> str:
     if "double_play" in tags:
         return "DOUBLE PLAY"
     if result[:2] == "SB" and "steal" in tags:
-        return "STOLEN BASE"
+        return STEAL_TITLE.get(result, "STOLEN BASE")
     if result[:2] == "CS" and "steal" in tags:
         return "CAUGHT STEALING"
     if "steal" in tags:
@@ -195,9 +242,20 @@ def title(m: dict) -> str:
     if hl or wpa:
         if m.get("is_half_inning_start") and result in ("2B", "2BWH", "3B"):   # the first batter of the half inning
             return "LEADOFF " + SCORE_PHRASE[result]
-        if result in OUT_WORD and (m.get("obc_before") or "000")[:2] != "00":   # a runner on 2nd or 3rd
+        if result in OUT_WORD:
+            risp = (m.get("obc_before") or "000")[:2] != "00"   # a runner on 2nd or 3rd
             if m.get("outs_after") == 3:
-                return f"{OUT_WORD[result][1]} STRANDS {(m.get('obc_before') or '').count('1')}"   # the inning ends with them on base
+                game_over = bool(m.get("batting_is_home")) and (m.get("inning") or 0) >= LAST_INNING and (m.get("home_score") or 0) <= (m.get("away_score") or 0)
+                if risp and not game_over:
+                    return f"{OUT_WORD[result][1]} STRANDS {(m.get('obc_before') or '').count('1')}"   # the inning ends with them on base
+            elif risp and m.get("obc_after") == m.get("obc_before"):
+                return f"{OUT_WORD[result][0]} W/RISP"   # the runners did not move, so the change is the out, not the situation
+        situation = _situation_title(m)   # the tying / go-ahead / winning run: on base, at the plate, or stranded
+        if situation:
+            return situation
+        if result in OUT_WORD and m.get("outs_after") == 3:
+            return "INNING-ENDING " + OUT_WORD[result][1]
+        if result in OUT_WORD and (m.get("obc_before") or "000")[:2] != "00":
             return f"{OUT_WORD[result][0]} W/RISP"
     if hl:
         return "HIGH LEVERAGE"
@@ -229,8 +287,8 @@ def parts(m: dict, labels: dict, short: dict, f: dict) -> dict[str, str]:
         "pitcher": full[1],
         "pitcher_last": last[1],
         "scoring": scoring,
-        "bases": _bases(m, "glyph"),
-        "bases_words": _bases(m, "words"),
+        "bases": "" if m.get("outs_after") == 3 else _bases(m, "glyph"),   # the third out clears the bases: an empty diamond says nothing
+        "bases_words": "" if m.get("outs_after") == 3 else _bases(m, "words"),
         "outs": _outs(m),
         "wpa": "" if wpa is None else f"WPA {_signed_pct(wpa)}",
         "lev": "" if lev is None else f"LI {_tenths(lev)}",
@@ -242,6 +300,23 @@ def parts(m: dict, labels: dict, short: dict, f: dict) -> dict[str, str]:
                        else f'T {m["throw_num"]} · S {m["steal_num"]} · D {diff}' if m.get("throw_num") and m.get("steal_num") and diff is not None else ""),
         "tags": title(m),
     }
+
+
+_ALIASES = (("GRAND SLAM", "HOME RUN"), ("HOMER", "HOME RUN"), ("SAC", "SACRIFICE"), ("K", "STRIKEOUT"))
+
+
+def _words(text: str) -> set[str]:
+    text = re.sub(r"\([^)]*\)", " ", text.upper())   # "Double Play (Run Scores)" is a double play
+    for short, full in _ALIASES:
+        text = re.sub(r"\b" + short + r"\b", full, text)
+    return set(re.findall(r"[A-Z0-9]+", text))
+
+
+def title_says_result(title: str, label: str) -> bool:
+    """Whether the title already tells what the result label does (STOLEN BASE and Stolen Base, RBI SINGLE and Single, K W/RISP and
+    Strikeout), so a layout that shows the title can leave the result out. A label that adds something (Infield Single under RBI SINGLE,
+    Groundout, Runner Advances under RBI GROUNDOUT) is not covered: every word of the label must be in the title."""
+    return bool(title and label and _words(label) <= _words(title))
 
 
 def _sep(prev: str, cur: str) -> str:
@@ -256,6 +331,8 @@ def render(m: dict, fmt: dict, labels: dict, short: dict) -> tuple[str, str] | N
     """(title, body) for this play in the subscriber's layout, or None when nothing is left to show (the caller then uses the default)."""
     f = normalize(fmt)
     p = parts(m, labels, short, f)
+    if p["tags"] and any("tags" in line for line in f["l"]) and title_says_result(p["tags"], p["result_full"]):
+        p["result"] = p["result_full"] = ""   # the layout shows the title and the title already says the result
     lines = []
     for line in f["l"]:
         groups: list[list] = [[]]   # an "or" splits the line into alternatives
