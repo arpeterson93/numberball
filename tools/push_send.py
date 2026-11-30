@@ -437,6 +437,75 @@ def who(sub: dict) -> str:
     return f'{hashlib.sha1(sub["endpoint"].encode()).hexdigest()[:6]}@{".".join(host)}'
 
 
+EXAMPLE_TITLES = ["WALK-OFF HOME RUN", "GRAND SLAM", "GO-AHEAD 2-RUN HOMER", "GAME-TYING SINGLE", "BASES-LOADED K", "STRIKEOUT STRANDS 2", "K W/RISP",
+                  "LEADOFF DOUBLE", "RBI SINGLE", "3-RUN HOMER", "SAC FLY", "STOLEN BASE", "HIGH LEVERAGE", "BIG WPA"]
+
+
+def example_events(titles: list[str]) -> list[dict]:
+    """One real key moment per wanted alert title, the newest on the live site that has it, as the events the sender builds. For checking
+    how a title reads on a phone. A row from before is_half_inning_start existed gets it worked out from the play order."""
+    global LABELS, SHORT
+    meta = read(LIVE_DATA, "meta.json")
+    LABELS, SHORT = meta.get("result_labels") or {}, meta.get("result_short") or {}
+    logos = {abbr: f"{SITE}data/push_icons/{abbr}.png" for abbr, t in (meta.get("teams") or {}).items() if t.get("logo_url")}
+    found: dict[str, dict] = {}
+    for sess in meta.get("sessions") or []:   # newest session first
+        if len(found) == len(titles):
+            break
+        try:
+            rows = [m for m in read(LIVE_DATA, f"plays_{sess:02d}.json") if m.get("result") is not None]
+        except urllib.error.HTTPError:
+            continue
+        seen = set()
+        for m in sorted(rows, key=lambda r: (str(r.get("game_code")), r.get("play_num") or 0)):
+            k = (m.get("game_code"), m.get("inning"), m.get("half"))
+            m.setdefault("is_half_inning_start", k not in seen)
+            seen.add(k)
+        for m in sorted(rows, key=lambda r: (r["timestamp"], r["play_num"]), reverse=True):   # the newest play with each title
+            t = push_format.title(m) if m.get("is_key_moment") else ""
+            if t in titles and t not in found:
+                found[t] = m
+    missing = [t for t in titles if t not in found]
+    if missing:
+        print("push test: no play found for", missing)
+    return [moment_event(found[t], logos) for t in titles if t in found]
+
+
+def send_examples(key_name: str, titles: list[str], dry_run: bool = False) -> int:
+    """The example alerts (one per title in `titles`) to every subscription saved under `key_name`, each in that subscription's own layout
+    exactly as a real alert is built. With dry_run nothing is sent (and no secrets are needed): the alerts are printed in the Spotlight
+    layout, the default for key moments."""
+    events = example_events(titles)
+    if dry_run:
+        for ev in events:
+            msg = payload_for({"prefs": {"fmt": push_format.SPOTLIGHT, "fmtk": push_format.SPOTLIGHT}}, ev)
+            print(f"--- {msg['title']}\n{msg['body']}")
+        return 0
+    endpoint, secret = os.environ.get("PUSH_ENDPOINT", ""), os.environ.get("PUSH_SECRET", "")
+    vkey, subject = os.environ.get("VAPID_PRIVATE_KEY", ""), os.environ.get("VAPID_SUBJECT", "")
+    if not (endpoint and secret and vkey and subject):
+        print("push test: PUSH_ENDPOINT / PUSH_SECRET / VAPID_PRIVATE_KEY / VAPID_SUBJECT not all set")
+        return 1
+    res = api(endpoint, params={"action": "push_list", "secret": secret})
+    if "error" in res:
+        print("push test: could not list subscriptions:", res["error"])
+        return 1
+    mine = [s for s in res["subs"] if s.get("key") == key_name]
+    print(f"push test: {len(mine)} subscriptions under that name, {len(events)} example alerts each")
+    from pywebpush import WebPushException, webpush
+    for ev in events:
+        for s in mine:
+            msg = payload_for(s, ev)
+            try:
+                resp = webpush(subscription_info=s["subscription"], data=json.dumps(wire(s, msg)), vapid_private_key=vkey, vapid_claims={"sub": subject}, ttl=3600,
+                               headers={"Urgency": "high"})
+                print(f"push test: {who(s)} {getattr(resp, 'status_code', '?')} {msg['title']}")
+            except WebPushException as exc:
+                print(f"push test: {who(s)} FAILED {getattr(exc.response, 'status_code', None)} {exc}"[:240])
+        time.sleep(SEND_GAP * 3)   # a few seconds apart so they arrive in order and none is collapsed
+    return 0
+
+
 def send_test(key_name: str, icon_abbr: str = "", sample: bool = False) -> int:
     """One labelled test alert to each subscription saved under `key_name`, naming the device id in the body so the person can
     see which of their phones is which (the same id the phones' delivery receipts and this log carry)."""
@@ -490,9 +559,13 @@ def main() -> int:
     ap.add_argument("--test", metavar="KEY", help="send one labelled test alert to every subscription saved under this name (the key column) and exit")
     ap.add_argument("--test-icon", metavar="ABBR", default="", help="with --test: give the alert that team's logo as its icon, as the real play alerts do")
     ap.add_argument("--test-sample", action="store_true", help="with --test: send the newest real play as a real-format alert instead of the labelled test text")
+    ap.add_argument("--test-examples", metavar="TITLES", nargs="?", const="", help="with --test (or --dry-run alone): send one real example alert per title (comma separated, default the EXAMPLE_TITLES list) to the subscriptions under that name; with --dry-run just print them")
     ap.add_argument("--replay", type=int, metavar="N", help="testing: pretend the latest N plays and the latest finished game are new (no previous build needed)")
     args = ap.parse_args()
 
+    if args.test_examples is not None:
+        titles = [t.strip().upper() for t in args.test_examples.split(",") if t.strip()] or EXAMPLE_TITLES
+        return send_examples(args.test or "", titles, args.dry_run)
     if args.test:
         return send_test(args.test, args.test_icon.upper(), args.test_sample)
     if args.snapshot:

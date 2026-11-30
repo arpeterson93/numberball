@@ -9,7 +9,7 @@ Option (anything missing or unknown falls back to the default, see DEFAULTS):
   pv  whose side WPA and win probability are from: "hit" (the team batting) or "feat" (the team of the player the play is credited to)
 Components: batter = the batter's name (the runner's, on a steal), batter_last the last name only; pitcher / pitcher_last the same for "vs Pitcher"
 (the catcher, on a steal); bases = diamonds, bases_words = "Runner on 1st"; wp = win probability after the play, wp_change = before -> after;
-result = the short code (1B); result_full = the full label (Single). (One key moment tag is shown, the first in TAG_ORDER; who scored is always last names.)
+result = the short code (1B); result_full = the full label (Single). (tags = the one-line title from title(); who scored is always last names.)
 Older saves had the options bs nb np wm (bases / name / win probability wording), "b" (bases and outs together) and "r" with a combined "result";
 upgrade() turns those into the current form: an option value becomes the matching component.
 """
@@ -26,16 +26,22 @@ CHOICES = {"pv": ("hit", "feat")}
 SWAPS = (("bs", "words", "bases", "bases_words"), ("nb", "last", "batter", "batter_last"),
          ("np", "last", "pitcher", "pitcher_last"), ("wm", "change", "wp", "wp_change"))
 
-# The key moment tags worth naming in an alert, most notable first: with one tag shown (the default) a play with several gets the first
-# one found here. risp and run_scored say little on their own and are never shown.
-TAG_ORDER = ["walk_off", "game_winning", "triple_play", "noble_tiger", "zero_diff", "five_hundred_diff", "lead_change", "bases_loaded", "double_play",
-             "steal", "high_leverage", "wpa"]
-TAG_TEXT = {
-    "walk_off": "WALK-OFF", "game_winning": "GAME-WINNING", "triple_play": "TRIPLE PLAY", "noble_tiger": "NOBLETIGER",
-    "zero_diff": "0 DIFF", "five_hundred_diff": "500 DIFF", "lead_change": "LEAD CHANGE",
-    "bases_loaded": "BASES LOADED", "double_play": "DOUBLE PLAY", "steal": "STEAL",
-    "high_leverage": "HIGH LEVERAGE", "wpa": "BIG WPA",
+# The title of an alert (the "tags" component) says what happened; see title() for the order. The first rule that fits the play wins.
+# Situation tags (HIGH LEVERAGE, BIG WPA) only fill in when nothing more specific applies. The game_winning tag is never used: it is only
+# set once a game is decided, so a live alert never has it except on a walk-off, which has its own title.
+# What a scoring play is called after a prefix (WALK-OFF / GO-AHEAD / GAME-TYING). A result missing here gets "<prefix> RUN" instead.
+SCORE_PHRASE = {
+    "1B": "SINGLE", "1BWH": "SINGLE", "1BWH2": "SINGLE", "IF1B": "SINGLE", "B1B": "SINGLE", "2B": "DOUBLE", "2BWH": "DOUBLE", "3B": "TRIPLE",
+    "SacF": "SAC FLY", "DSacF": "SAC FLY", "BB": "WALK", "IBB": "WALK", "AutoBB": "WALK",
+    "GO": "RBI GROUNDOUT", "GORA": "RBI GROUNDOUT", "FO": "RBI FLYOUT", "DFO": "RBI FLYOUT",
+    "FC": "RBI FIELDER'S CHOICE", "FC3rd": "RBI FIELDER'S CHOICE", "FCH": "RBI FIELDER'S CHOICE", "BFC": "RBI FIELDER'S CHOICE",
+    "DP": "RBI DOUBLE PLAY", "DP21": "RBI DOUBLE PLAY", "DP31": "RBI DOUBLE PLAY", "DPRun": "RBI DOUBLE PLAY", "DPH1": "RBI DOUBLE PLAY",
+    "LODP": "RBI DOUBLE PLAY", "cAuto": "STOLEN BASE",
 }
+# With no prefix a hit is an "RBI SINGLE", a scoring walk a "WALK-IN RUN"; the phrases that already say RBI are kept as they are
+BARE_PHRASE = {"SINGLE", "DOUBLE", "TRIPLE"}
+# plain outs that can be named in a situation title: result -> (short, long)
+OUT_WORD = {"K": ("K", "STRIKEOUT"), "GO": ("GROUNDOUT", "GROUNDOUT"), "FO": ("FLYOUT", "FLYOUT"), "DFO": ("FLYOUT", "FLYOUT"), "PO": ("POPOUT", "POPOUT")}
 
 CLASSIC = {"l": [["score", "inning"], ["batter"], ["pitcher"], ["scoring", "or", "diff_short"], ["result", "bases", "outs"]]}   # line 4: who scored, else P · S · D
 SPOTLIGHT = {"l": [["tags"], ["score", "inning"], ["batter_last", "pitcher_last"], ["scoring", "or", "diff_short"], ["result_full", "bases", "outs"]]}   # the default for key moments (the Spotlight preset in push_format.js)
@@ -124,17 +130,86 @@ def _people(m: dict, style: str) -> tuple[str, str]:
             f"vs {_name(m, 'pitcher', style)}" if m.get("pitcher_name") else "")
 
 
+def _homer(m: dict, count: bool = True) -> str:
+    if m.get("obc_before") == "111":
+        return "GRAND SLAM"
+    return {1: "SOLO HOME RUN", 2: "2-RUN HOMER", 3: "3-RUN HOMER"}.get(m.get("runs"), "HOME RUN") if count else "HOME RUN"
+
+
+def _prefixed(prefix: str, m: dict, count: bool = True) -> str:
+    """WALK-OFF / GO-AHEAD / GAME-TYING plus what the play was; a result with no phrase gets "GO-AHEAD RUN" (a walk-off just "WALK-OFF")."""
+    result = m.get("result")
+    what = _homer(m, count) if result == "HR" else SCORE_PHRASE.get(result)
+    if what:
+        return f"{prefix} {what}"
+    return prefix if prefix == "WALK-OFF" else f"{prefix} RUN"
+
+
+def title(m: dict) -> str:
+    """The alert's headline, "" when nothing applies. What happened comes first and the situation tags (HIGH LEVERAGE, BIG WPA) only fill in
+    when nothing more specific does; the first rule that fits wins:
+    walk-off, triple play, NOBLETIGER, grand slam, 0 diff, 500 diff, lead change (GO-AHEAD / GAME-TYING + the play, else LEAD CHANGE / TIED UP),
+    bases-loaded strikeout (key moments only), bases loaded, double play, steal, a scoring play (home runs by run count, RBI hits, RUN SCORES),
+    then for a play tagged high leverage or big WPA: a leadoff double or triple, an out with a runner in scoring position (K W/RISP, or
+    STRIKEOUT STRANDS 3 when it ends the inning), HIGH LEVERAGE and BIG WPA."""
+    tags = set(m.get("tags") or [])
+    result = str(m.get("result") or "")
+    scored = (m.get("runs") or 0) > 0 or "run_scored" in tags
+    if "walk_off" in tags:
+        return _prefixed("WALK-OFF", m, False)   # the run count is left off: WALK-OFF 3-RUN HOMER is long for a title
+    if "triple_play" in tags:
+        return "TRIPLE PLAY"
+    if "noble_tiger" in tags:
+        return "NOBLETIGER"
+    if result == "HR" and m.get("obc_before") == "111":
+        return "GRAND SLAM"
+    if "zero_diff" in tags:
+        return "0 DIFF"
+    if "five_hundred_diff" in tags:
+        return "500 DIFF"
+    if "lead_change" in tags:
+        tie = m.get("home_score") == m.get("away_score")   # the score after the play: level means the batting team tied it
+        if scored:
+            return _prefixed("GAME-TYING" if tie else "GO-AHEAD", m)
+        return "TIED UP" if tie else "LEAD CHANGE"
+    if result == "K" and m.get("obc_before") == "111" and m.get("is_key_moment"):
+        return "BASES-LOADED K"
+    if "bases_loaded" in tags:
+        return "BASES LOADED"
+    if "double_play" in tags:
+        return "DOUBLE PLAY"
+    if result[:2] == "SB" and "steal" in tags:
+        return "STOLEN BASE"
+    if result[:2] == "CS" and "steal" in tags:
+        return "CAUGHT STEALING"
+    if "steal" in tags:
+        return "STEAL"
+    if scored:
+        if result == "HR":
+            return _homer(m)
+        what = SCORE_PHRASE.get(result)
+        if not what:
+            return "RUN SCORES"
+        return "RBI " + what if what in BARE_PHRASE else "WALK-IN RUN" if what == "WALK" else what
+    hl, wpa = "high_leverage" in tags, "wpa" in tags
+    if hl or wpa:
+        if m.get("is_half_inning_start") and result in ("2B", "2BWH", "3B"):   # the first batter of the half inning
+            return "LEADOFF " + SCORE_PHRASE[result]
+        if result in OUT_WORD and (m.get("obc_before") or "000")[:2] != "00":   # a runner on 2nd or 3rd
+            if m.get("outs_after") == 3:
+                return f"{OUT_WORD[result][1]} STRANDS {(m.get('obc_before') or '').count('1')}"   # the inning ends with them on base
+            return f"{OUT_WORD[result][0]} W/RISP"
+    if hl:
+        return "HIGH LEVERAGE"
+    if wpa:
+        return "BIG WPA"
+    return ""
+
+
 def parts(m: dict, labels: dict, short: dict, f: dict) -> dict[str, str]:
     full, last = _people(m, "full"), _people(m, "last")
     names = m.get("scoring_names") or []   # last names only, so a big inning stays short
     scoring = "" if not names else (f"{names[0]} scores" if len(names) == 1 else f"{', '.join(names)} score")
-    tags = [TAG_TEXT[t] for t in TAG_ORDER if t in (m.get("tags") or [])][:1]   # one tag, the most notable
-    if not tags and m.get("result") == "HR" and "run_scored" in (m.get("tags") or []):   # a home run with nothing more notable on it: it is the headline
-        tags = ["HOME RUN"]
-    if tags == [TAG_TEXT["steal"]] and str(m.get("result") or "")[:2] in ("SB", "CS"):   # a steal names what happened: STOLEN BASE / CAUGHT STEALING
-        tags = [str(labels.get(m["result"]) or tags[0]).upper()]
-    elif tags == [TAG_TEXT["lead_change"]] and m.get("home_score") == m.get("away_score"):   # the "lead change" that evens the score is a tie: TIED UP
-        tags = ["TIED UP"]
     pitch, swing, diff = m.get("pitch"), m.get("swing"), m.get("diff")
     lev = m.get("leverage_after")   # leverage of the situation the play leaves behind
     if f["pv"] == "feat":
@@ -165,7 +240,7 @@ def parts(m: dict, labels: dict, short: dict, f: dict) -> dict[str, str]:
                  else f'Throw {m["throw_num"]} · Steal {m["steal_num"]} · Diff {diff}' if m.get("throw_num") and m.get("steal_num") and diff is not None else ""),   # a steal's diff is the throw against the steal roll
         "diff_short": (f"P {pitch} · S {swing} · D {diff}" if pitch and swing and diff is not None
                        else f'T {m["throw_num"]} · S {m["steal_num"]} · D {diff}' if m.get("throw_num") and m.get("steal_num") and diff is not None else ""),
-        "tags": " · ".join(tags),
+        "tags": title(m),
     }
 
 
