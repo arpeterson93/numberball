@@ -2097,9 +2097,13 @@ with tab_p:
             _cf_delta_def_p  = _pf_delta_p[-1] if _pf_delta_p else 100
             _cf_delta_w_pre  = st.session_state.get("ctx_delta_w_p", 100)
             _cf_delta_v_pre  = int(st.session_state.get(f"ctx_delta_v_p_{tab_p_pitcher}", _cf_delta_def_p))
-            _cf_delta_lo_pre, _cf_delta_hi_pre = utils._centered_match_interval(
-                _cf_delta_v_pre, _cf_delta_w_pre, domain_hi=500, domain_lo=-500)
-            _cf_delta_lbl_p  = f"Prev Δ ({utils.fmt_bucket(_cf_delta_lo_pre, _cf_delta_hi_pre)})"
+            if st.session_state.get("ctx_delta_abs_p", False):
+                _cf_delta_lo_pre, _cf_delta_hi_pre = utils._abs_match_interval(_cf_delta_v_pre, _cf_delta_w_pre)
+                _cf_delta_lbl_p  = f"Prev |Δ| ({_cf_delta_lo_pre}-{_cf_delta_hi_pre})"
+            else:
+                _cf_delta_lo_pre, _cf_delta_hi_pre = utils._centered_match_interval(
+                    _cf_delta_v_pre, _cf_delta_w_pre, domain_hi=500, domain_lo=-500)
+                _cf_delta_lbl_p  = f"Prev Δ ({utils.fmt_bucket(_cf_delta_lo_pre, _cf_delta_hi_pre)})"
 
             _cf_delta2_def_p = _pf_delta2_p[-1] if _pf_delta2_p else 100
             _cf_delta2_w_pre = st.session_state.get("ctx_delta2_w_p", 100)
@@ -2191,6 +2195,7 @@ with tab_p:
                 _cf_delta_on_p = st.toggle(_cf_delta_lbl_p, key="ctx_delta_on_p", value=False)
                 _cf_delta_bucket_p = None
                 _cf_delta_bucket2_p = None
+                _cf_delta_abs_p = False
                 if _cf_delta_on_p:
                     _cf_delta_w_p = st.select_slider("Bucket size (Δ)", options=[25, 50, 100, 125, 250, 500],
                                                       value=100, key="ctx_delta_w_p")
@@ -2198,8 +2203,16 @@ with tab_p:
                         "Previous Δ value", min_value=-500, max_value=500, value=_cf_delta_def_p,
                         step=1, key=f"ctx_delta_v_p_{tab_p_pitcher}",
                     )
-                    _cf_delta_bucket_p = utils._centered_match_interval(
-                        int(_cf_delta_val_p), _cf_delta_w_p, domain_hi=500, domain_lo=-500)
+                    _cf_delta_abs_p = st.toggle(
+                        "Unsigned (±Δ)", key="ctx_delta_abs_p", value=False,
+                        help="Match the size of the previous Δ, not its direction: a +400 Δ "
+                             "with bucket 100 keeps history whose Δ was +350 to +450 OR "
+                             "-350 to -450. Near 0 and 500 the window is just narrower.")
+                    if _cf_delta_abs_p:
+                        _cf_delta_bucket_p = utils._abs_match_interval(int(_cf_delta_val_p), _cf_delta_w_p)
+                    else:
+                        _cf_delta_bucket_p = utils._centered_match_interval(
+                            int(_cf_delta_val_p), _cf_delta_w_p, domain_hi=500, domain_lo=-500)
                     _cf_delta_seq3_on_p = st.toggle(
                         "3-Δ pattern", key="ctx_delta_seq3_p", value=False,
                         help="Also require the Δ two pitches back to match a bucket "
@@ -2211,8 +2224,10 @@ with tab_p:
                             "Prev-2 Δ value", min_value=-500, max_value=500, value=_cf_delta_def2_p,
                             step=1, key=f"ctx_delta_v2_p_{tab_p_pitcher}",
                         )
-                        _cf_delta_bucket2_p = utils._centered_match_interval(
-                            int(_cf_delta_val2_p), _cf_delta_w_p, domain_hi=500, domain_lo=-500)
+                        _cf_delta_bucket2_p = (
+                            utils._abs_match_interval(int(_cf_delta_val2_p), _cf_delta_w_p) if _cf_delta_abs_p else
+                            utils._centered_match_interval(
+                                int(_cf_delta_val2_p), _cf_delta_w_p, domain_hi=500, domain_lo=-500))
 
                 _cf_delta2_on_p = st.toggle(_cf_delta2_lbl_p, key="ctx_delta2_on_p", value=False)
                 _cf_delta2_bucket_p = None
@@ -2515,6 +2530,7 @@ with tab_p:
                     _df_ctx_p,
                     prev_delta_bucket=_cf_delta_bucket_p,
                     prev_delta_bucket2=_cf_delta_bucket2_p,
+                    prev_delta_unsigned=_cf_delta_abs_p,
                     prev_team_swing_delta_bucket=_cf_team_swing_bucket_p,
                     prev_team_swing_delta_bucket2=_cf_team_swing_bucket2_p,
                     prev_est_delta_bucket=_cf_est_bucket_p,

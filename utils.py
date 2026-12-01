@@ -1075,6 +1075,7 @@ def filter_by_prior_context(
     prev_pitch_delta_dir: str | None = None,
     prev_delta_bucket: tuple[int, int] | None = None,
     prev_delta_bucket2: tuple[int, int] | None = None,
+    prev_delta_unsigned: bool = False,
     prev_delta2_bucket: tuple[int, int] | None = None,
     prev_delta2_bucket2: tuple[int, int] | None = None,
     prev_shadow_delta_bucket: tuple[int, int] | None = None,
@@ -1171,13 +1172,19 @@ def filter_by_prior_context(
         into_prev = pd.to_numeric(d[delta_col], errors="coerce").shift(1)
         keep &= (into_prev < 0) if prev_pitch_delta_dir == "neg" else (into_prev > 0)
 
+    # prev_delta_unsigned: prev_delta_bucket/bucket2 are (lo, hi) bounds on |delta| (see
+    # _abs_match_interval), so +400 and -400 both match a 350-450 window
+    _delta_num = pd.to_numeric(d[delta_col], errors="coerce")
+    if prev_delta_unsigned:
+        _delta_num = _delta_num.abs()
+
     if prev_delta_bucket is not None:
         lo, hi = prev_delta_bucket
-        keep &= _in_bucket(pd.to_numeric(d[delta_col], errors="coerce").shift(1), lo, hi)
+        keep &= _in_bucket(_delta_num.shift(1), lo, hi)
 
     if prev_delta_bucket2 is not None:
         lo, hi = prev_delta_bucket2
-        keep &= _in_bucket(pd.to_numeric(d[delta_col], errors="coerce").shift(2), lo, hi)
+        keep &= _in_bucket(_delta_num.shift(2), lo, hi)
 
     if prev_delta2_bucket is not None:
         lo, hi = prev_delta2_bucket
@@ -1598,6 +1605,16 @@ def _centered_match_interval(center, bucket_size, domain_hi=500, domain_lo=0):
         return int(lo), int(hi)
     lo, hi = _shift_to_domain(center - half, center + half, domain_lo, domain_hi)
     return int(lo), int(hi)
+
+
+def _abs_match_interval(center, bucket_size, domain_hi=500):
+    """Inclusive [lo, hi] on |value| for an unsigned centered filter: the same half-width as
+    _centered_match_interval, around |center|, clipped (not shifted) to 0..domain_hi - so near
+    0 or 500 the window is simply narrower. A signed delta of +400 and -400 both fall in
+    |delta| 350-450 for width 100."""
+    half = bucket_size // 2
+    c = abs(int(center))
+    return int(max(0, c - half)), int(min(domain_hi, c + half))
 
 
 def _in_bucket(series: pd.Series, lo: int, hi: int) -> pd.Series:
