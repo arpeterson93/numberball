@@ -2291,6 +2291,21 @@ with tab_p:
                         _cf_shadow_delta_bucket2_p = utils._centered_match_interval(
                             int(_cf_shadow_delta_val2_p), _cf_shadow_delta_w_p, domain_hi=500, domain_lo=-500)
 
+                # Always on: the "Next Pitch vs Prior Swing" radial only ever shows pitches that followed
+                # a swing near the opponent's previous swing, so there is no toggle - just the center and width.
+                _cf_pswing_def_p = _pf_swings_p[-1] if _pf_swings_p else 500
+                _cf_pswing_w_p = st.select_slider(
+                    "Bucket size (Prior swing)", options=[25, 50, 100, 125, 250, 500], value=100,
+                    key="ctx_pswing_w_p",
+                    help="Always applied to the Next Pitch vs Prior Swing radial: only pitches thrown right "
+                         "after an opponent swing inside this window around the value below.")
+                _cf_pswing_val_p = st.number_input(
+                    "Prior opponent swing", min_value=1, max_value=1000, value=max(1, min(1000, int(_cf_pswing_def_p))),
+                    step=1, key=f"ctx_pswing_v_p_{tab_p_pitcher}",
+                    help="Defaults to the opponent's most recent swing.")
+                _cf_pswing_bucket_p = utils._centered_match_interval(
+                    int(_cf_pswing_val_p), _cf_pswing_w_p, domain_hi=1000, domain_lo=1)
+
                 _cf_team_swing_on_p = st.toggle(
                     _cf_team_swing_lbl_p, key="ctx_team_swing_on_p", value=False,
                     help="Narrows the Deltas radial to pitches that followed a hitting-team swing change "
@@ -2506,8 +2521,7 @@ with tab_p:
                                         _cf_leverage_bucket_p, _cf_bo_bucket_p, _cf_fp_app_on_p, _cf_fp_inn_on_p])
             _cf_active_shadow_delta_p = any([_cf_shadow_delta_bucket_p, _cf_shadow_delta_bucket2_p, _cf_result_cat_p,
                                              _cf_leverage_bucket_p, _cf_bo_bucket_p, _cf_fp_app_on_p, _cf_fp_inn_on_p])
-            if (_cf_active_pitches_p or _cf_active_deltas_p or _cf_active_delta2_p
-                    or _cf_active_shadow_delta_p) and not df_p_pred.empty:
+            if not df_p_pred.empty:      # the prior-swing radial's window is always active
                 _df_ctx_p = _df_cf_base_p.copy()
                 if _cf_leverage_bucket_p is not None and "_leverage" not in _df_ctx_p.columns:
                     _df_ctx_p["_leverage"] = utils.compute_play_leverage(_df_ctx_p)
@@ -2567,14 +2581,27 @@ with tab_p:
                     first_pitch_appearance=_cf_fp_app_on_p,
                     first_pitch_inning=_cf_fp_inn_on_p,
                 ) if _cf_active_shadow_delta_p else _df_ctx_p
+                _df_radial_pswing_p = utils.filter_by_prior_context(
+                    _df_ctx_p,
+                    prev_swing_bucket=_cf_pswing_bucket_p,
+                    prev_result_cat=_cf_result_cat_p,
+                    prev_result_lag=_cf_result_lag_p,
+                    leverage_bucket=_cf_leverage_bucket_p,
+                    leverage_threshold=_cf_leverage_threshold_p,
+                    base_out_bucket=_cf_bo_bucket_p, base_out_threshold=_cf_bo_threshold_p,
+                    first_pitch_appearance=_cf_fp_app_on_p,
+                    first_pitch_inning=_cf_fp_inn_on_p,
+                )
                 st.caption(f"Pitches: {len(_df_radial_pitches_p)} · Deltas: {len(_df_radial_deltas_p)} · "
                           f"Delta²: {len(_df_radial_delta2_p)} · "
-                          f"Shadow Δ: {len(_df_radial_shadow_delta_p)} matching historical instance(s).")
+                          f"Shadow Δ: {len(_df_radial_shadow_delta_p)} · "
+                          f"Prior swing: {len(_df_radial_pswing_p)} matching historical instance(s).")
             else:
                 _df_radial_pitches_p = _df_cf_base_p
                 _df_radial_deltas_p  = _df_cf_base_p
                 _df_radial_delta2_p  = _df_cf_base_p
                 _df_radial_shadow_delta_p = _df_cf_base_p
+                _df_radial_pswing_p  = _df_cf_base_p
 
         # ── expected swing score rim band, shared by all 5 radials below ────────
         # Same combined-model density Combined Pitch Likelihood's own Expected
@@ -2708,6 +2735,23 @@ with tab_p:
             help="Shows each recent shadow delta applied to the batter's last actual swing, on "
                  "the 1-1000 pitch scale - swing + shadow delta is exactly how the upcoming "
                  "pitch is estimated.",
+        )
+        # Next Pitch vs Prior Swing: the pitches he threw right after an opponent swing near the opponent's
+        # previous swing (window from the Context Filters), plotted by pitch value like the Pitches radial.
+        _actual_pswing_radial_p = (len(_df_radial_pswing_p["pitch"].dropna().tail(n_pitches))
+                                   if not _df_radial_pswing_p.empty else 0)
+        _pswing_lo_p, _pswing_hi_p = _cf_pswing_bucket_p
+        st.plotly_chart(
+            _radial_fig_p(
+                lambda ds, cut: utils.radial_recent_pitches_chart(
+                    ds[0], n=n_pitches, value_col="pitch",
+                    title=f"Last {_actual_pswing_radial_p} Pitches After a Swing at "
+                          f"{utils.fmt_bucket(_pswing_lo_p, _pswing_hi_p)}",
+                    obr_lo=_ring_obr_lo_p, obr_hi=_ring_obr_hi_p, sacf_lo=_ring_sacf_lo_p, sacf_hi=_ring_sacf_hi_p,
+                    score_band_scores=_score_band_scores_p, color_by=_dot_color_by_p),
+                [_df_radial_pswing_p], _radial_ids_p(_df_radial_pswing_p, "pitch"),
+                pred=_pred_pitch_domain_p),
+            width="stretch", key="p_radial_prior_swing",
         )
         _actual_combined_radial_p = max(
             _actual_pitches_radial_p, _actual_deltas_radial_p,

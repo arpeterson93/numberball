@@ -1076,6 +1076,7 @@ def filter_by_prior_context(
     prev_delta_bucket: tuple[int, int] | None = None,
     prev_delta_bucket2: tuple[int, int] | None = None,
     prev_delta_unsigned: bool = False,
+    prev_swing_bucket: tuple[int, int] | None = None,
     prev_delta2_bucket: tuple[int, int] | None = None,
     prev_delta2_bucket2: tuple[int, int] | None = None,
     prev_shadow_delta_bucket: tuple[int, int] | None = None,
@@ -1101,8 +1102,13 @@ def filter_by_prior_context(
     fp_inn_col: str = "is_fp_inn",
     result_category_fn=None,
     prev_result_lag: int = 1,
+    swing_col: str = "swing",
 ) -> pd.DataFrame:
     """Keep only rows matching every active condition, id-sorted.
+
+    prev_swing_bucket keeps rows whose PREVIOUS row's swing (the opponent's last swing before
+    this pitch, within the same game when a game_id column exists) fell in the (lo, hi) bucket
+    (wraps like a pitch bucket). A row with no prior swing in its game is dropped.
 
     prev_result_lag: how many rows back prev_result_cat looks - 1 (default)
     is the immediately preceding row's result, 2 the one before that, and so
@@ -1174,9 +1180,11 @@ def filter_by_prior_context(
 
     # prev_delta_unsigned: prev_delta_bucket/bucket2 are (lo, hi) bounds on |delta| (see
     # _abs_match_interval), so +400 and -400 both match a 350-450 window
-    _delta_num = pd.to_numeric(d[delta_col], errors="coerce")
-    if prev_delta_unsigned:
-        _delta_num = _delta_num.abs()
+    _delta_num = None
+    if prev_delta_bucket is not None or prev_delta_bucket2 is not None:   # frames without the column must still pass
+        _delta_num = pd.to_numeric(d[delta_col], errors="coerce")
+        if prev_delta_unsigned:
+            _delta_num = _delta_num.abs()
 
     if prev_delta_bucket is not None:
         lo, hi = prev_delta_bucket
@@ -1185,6 +1193,12 @@ def filter_by_prior_context(
     if prev_delta_bucket2 is not None:
         lo, hi = prev_delta_bucket2
         keep &= _in_bucket(_delta_num.shift(2), lo, hi)
+
+    if prev_swing_bucket is not None:
+        lo, hi = prev_swing_bucket
+        _sw_num = pd.to_numeric(d[swing_col], errors="coerce")
+        _sw_prev = _sw_num.groupby(d["game_id"]).shift(1) if "game_id" in d.columns else _sw_num.shift(1)
+        keep &= _in_bucket(_sw_prev, lo, hi)
 
     if prev_delta2_bucket is not None:
         lo, hi = prev_delta2_bucket
