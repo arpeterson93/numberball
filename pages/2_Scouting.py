@@ -3802,6 +3802,25 @@ button[data-testid="stBaseButton-pills"] + button[data-testid="stBaseButton-pill
             )
 
             st.divider()
+            _perf_mark("Pitcher: Next Pitch vs Prior Swing")
+            st.subheader("Next Pitch vs Prior Swing")
+            st.caption("Where the pitcher goes next given where the opponent's previous swing landed. Each column "
+                       "(prior swing zone) sums to 100%; the counts along the top are how many pitches follow a "
+                       "swing in that zone.")
+            _nps_c1_p, _nps_c2_p = st.columns(2)
+            with _nps_c1_p:
+                _nps_x_bucket_p = st.select_slider("Prior swing bucket size", options=[50, 100, 125, 200, 250, 500],
+                                                   value=100, key="nps_x_bucket_p")
+            with _nps_c2_p:
+                _nps_y_bucket_p = st.select_slider("Next pitch bucket size", options=[50, 100, 125, 200, 250, 500],
+                                                   value=100, key="nps_y_bucket_p")
+            st.plotly_chart(
+                utils.hot_zone_matrix(df_p, value_col="pitch", group_cols=group_cols_p, prior_swing=True,
+                                      init_bucket_size=_nps_x_bucket_p, follow_bucket_size=_nps_y_bucket_p),
+                width="stretch", key="p_next_pitch_prior_swing",
+            )
+
+            st.divider()
             _perf_mark("Pitcher: Next Pitch Δ vs Prior Team Swing Δ")
             st.subheader("Next Pitch Δ vs Prior Team Swing Δ")
             st.caption("How much does the pitcher change up their next pitch given how much the hitting team "

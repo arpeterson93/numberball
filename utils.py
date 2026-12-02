@@ -12041,10 +12041,16 @@ def hot_zone_matrix(
     title: str = "Hot Zone Pitch Matrix",
     init_bucket_size: int = 100,
     follow_bucket_size: int = 100,
+    prior_swing: bool = False,
 ) -> go.Figure:
     """Heatmap of consecutive pitch/swing zone transitions.
     Initial pitch on x-axis (bottom); following pitch on y-axis (left).
     Both bucket sizes must divide 1000 evenly.
+
+    prior_swing=True: x is the opponent's PREVIOUS swing (the prior row's "swing" in the same
+    group) and y is the pitch (value_col) thrown next - how the pitcher pitches relative to
+    where the hitters just swung. Consecutive rows are paired before any NaN is dropped, so a
+    row with no swing never links two non-adjacent pitches.
     """
     if group_cols is None:
         group_cols = ["game_id", "pitcher_name"]
@@ -12055,10 +12061,17 @@ def hot_zone_matrix(
     follow_labels = [f"{i * follow_bucket_size + 1}-{min((i + 1) * follow_bucket_size, 1000)}" for i in range(n_follow)]
 
     df = df[df[value_col].notna()].sort_values(["game_id", "id"]).copy()
-    df["_next"] = df.groupby(group_cols)[value_col].shift(-1)
-    df = df.dropna(subset=["_next"])
+    if prior_swing:
+        df["_curr"] = df.groupby(group_cols)["swing"].shift(1)
+        df["_next"] = df[value_col]
+        df = df.dropna(subset=["_curr", "_next"])
+        _x_col = "_curr"
+    else:
+        df["_next"] = df.groupby(group_cols)[value_col].shift(-1)
+        df = df.dropna(subset=["_next"])
+        _x_col = value_col
 
-    df["_curr_b"] = ((df[value_col].astype(int) - 1) // init_bucket_size).clip(0, n_init - 1)
+    df["_curr_b"] = ((df[_x_col].astype(int) - 1) // init_bucket_size).clip(0, n_init - 1)
     df["_next_b"] = ((df["_next"].astype(int)   - 1) // follow_bucket_size).clip(0, n_follow - 1)
 
     # rows = following bucket, cols = initial bucket
@@ -12109,11 +12122,12 @@ def hot_zone_matrix(
         showscale=False,
         xgap=2,
         ygap=2,
-        hovertemplate="Initial %{x} → Following %{y}<br>%{z:.1f}% of col (%{customdata} pitches)<extra></extra>",
+        hovertemplate=("Prior swing %{x} → Next pitch %{y}" if prior_swing else "Initial %{x} → Following %{y}")
+                      + "<br>%{z:.1f}% of col (%{customdata} pitches)<extra></extra>",
     ))
     fig.update_layout(
-        xaxis=dict(title="Initial Pitch", side="bottom"),
-        yaxis=dict(title="Following Pitch"),
+        xaxis=dict(title="Prior Swing" if prior_swing else "Initial Pitch", side="bottom"),
+        yaxis=dict(title="Next Pitch" if prior_swing else "Following Pitch"),
         annotations=annotations,
         height=max(400, n_follow * 42 + 120),
         margin=dict(l=90, r=65, t=50, b=80),
