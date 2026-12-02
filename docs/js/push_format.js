@@ -32,6 +32,18 @@
   var STEAL_TITLE = { SB3: "STEAL OF THIRD", SB4: "STEAL OF HOME" };   // any other stolen base is STOLEN BASE
   var BASE_NAME = ["3RD", "2ND", "1ST"];   // the obc string is 3rd, 2nd, 1st
   var OUT_WORD = { K: ["K", "STRIKEOUT"], GO: ["GROUNDOUT", "GROUNDOUT"], FO: ["FLYOUT", "FLYOUT"], DFO: ["FLYOUT", "FLYOUT"], PO: ["POPOUT", "POPOUT"] };
+  // custom calls: famous broadcast lines that replace the title of a few important plays (see callTitle and call_title in tools/push_format.py - keep them the same)
+  var TITLE_MAX = 23;   // iOS cuts a title at about 23 characters
+  var HOMER_CALLS = ["PUT IT ON THE BOARD!", "IT IS OUTTA HERE!", "GOING, GOING, GONE!", "BACK, BACK, BACK!", "ADIÓS, BÉISBOL!", "SANTA MARIA!", "BYE BYE BABY!",
+    "SEE YA!", "SWUNG ON AND BELTED", "HOLY TOLEDO!", "[NAME] GOES YARD", "GOT A CHANCE... GONE!", "TOUCH 'EM ALL!", "KISS IT GOODBYE!"];
+  var WALK_OFF_CALLS = ["GO CRAZY, FOLKS!"];
+  var GRAND_SLAM_CALL = "GRAND SALAMI";
+  var DAGGER_CALL = "IS THIS THE DAGGER?";
+  var STRIKEOUT_CALLS = ["HE GONE!", "GRAB SOME PINE, MEAT", "STRIIIIKE THREE!", "RUNG 'EM UP", "PUNCHED OUT"];
+  var DOUBLE_PLAY_CALLS = ["2 FOR THE PRICE OF 1", "PITCHER'S BEST FRIEND", "[TEAM] TURN 2"];
+  var PLAIN_HOMERS = ["SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER"];
+  var HIGH_PERIOD = 3, MEANINGFUL_PERIOD = 10, STRIKEOUT_PERIOD = 3, STRIKEOUT_LEVERAGE = 2.0, DOUBLE_PLAY_PERIOD = 2, DOUBLE_PLAY_LEVERAGE = 1.5;
+  var TEAMS = {};   // abbreviation -> nickname, set by setTeams() for [TEAM]
   var CLASSIC = { l: [["score", "inning"], ["batter"], ["pitcher"], ["scoring", "or", "diff_short"], ["result", "bases", "outs"]] };   // line 4: who scored, else P · S · D
   var SPOTLIGHT = { l: [["tags"], ["score", "inning"], ["batter_last", "pitcher_last"], ["scoring", "or", "diff_short"], ["result_full", "bases", "outs"]] };   // the default for key moments (tools/push_format.py SPOTLIGHT)
 
@@ -139,7 +151,25 @@
       batter_name: "Copernicus Hel", batter_last: "Hel", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [],
       obc_before: "000", obc_after: "010", outs_after: 0, featured_name: "Copernicus Hel", featured_last: "Hel", featured_side: "batting", featured_team_abbr: "RLY", off_team_abbr: "RLY",
       wpa: 0.16, win_prob_before: 0.5, win_prob_after: 0.66, featured_wpa: 0.16, featured_wp_after: 0.66,
-      leverage_after: 3.2, pitch: 520, swing: 441, diff: 79, tags: ["wpa", "high_leverage"] } }
+      leverage_after: 3.2, pitch: 520, swing: 441, diff: 79, tags: ["wpa", "high_leverage"] } },
+    // plays that roll a custom call (the play number decides the roll, see callTitle)
+    { name: "Go-ahead HR, custom call", m: { result: "HR", half: "bottom", inning: 5, away_team_abbr: "SUN", home_team_abbr: "RLY", def_team_abbr: "SUN", away_score: 3, home_score: 4, runs: 1, play_num: 3,
+      batter_name: "Copernicus Hel", batter_last: "Hel", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [], obc_before: "000", obc_after: "000", outs_after: 1,
+      featured_name: "Copernicus Hel", featured_last: "Hel", featured_side: "batting", featured_team_abbr: "RLY", off_team_abbr: "RLY", batting_is_home: true,
+      wpa: 0.21, win_prob_before: 0.46, win_prob_after: 0.67, featured_wpa: 0.21, featured_wp_after: 0.67,
+      leverage: 1.8, leverage_after: 1.4, pitch: 620, swing: 590, diff: 30, tags: ["run_scored", "lead_change", "high_leverage", "wpa"] } },
+    { name: "Strikeout, custom call", m: { result: "K", half: "top", inning: 6, away_team_abbr: "SUN", home_team_abbr: "RLY", def_team_abbr: "RLY", away_score: 2, home_score: 3, runs: 0, play_num: 3,
+      batter_name: "Orb Hayes", batter_last: "Hayes", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [], obc_before: "011", obc_after: "011", outs_after: 2,
+      featured_name: "Eldritch Dancer", featured_last: "Dancer", featured_side: "fielding", featured_team_abbr: "RLY", off_team_abbr: "SUN", batting_is_home: false,
+      counterpart_name: "Orb Hayes", counterpart_last: "Hayes",
+      wpa: -0.12, win_prob_before: 0.4, win_prob_after: 0.28, featured_wpa: 0.12, featured_wp_after: 0.72,
+      leverage: 2.6, leverage_after: 2.9, pitch: 410, swing: 112, diff: 298, tags: ["risp", "high_leverage"] } },
+    { name: "Double play, custom call", m: { result: "DP", half: "top", inning: 5, away_team_abbr: "SUN", home_team_abbr: "RLY", def_team_abbr: "RLY", away_score: 2, home_score: 2, runs: 0, play_num: 1,
+      batter_name: "Orb Hayes", batter_last: "Hayes", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [], obc_before: "001", obc_after: "000", outs_after: 3,
+      featured_name: "Eldritch Dancer", featured_last: "Dancer", featured_side: "fielding", featured_team_abbr: "RLY", off_team_abbr: "SUN", batting_is_home: false,
+      counterpart_name: "Orb Hayes", counterpart_last: "Hayes",
+      wpa: -0.09, win_prob_before: 0.5, win_prob_after: 0.41, featured_wpa: 0.09, featured_wp_after: 0.59,
+      leverage: 1.9, leverage_after: 1.2, pitch: 388, swing: 244, diff: 144, tags: ["double_play"] } }
   ];
 
   function tenths(x) {
@@ -214,6 +244,10 @@
     if (d > 0 && r === d - 1) return ["TYING RUN", "PLATE"];
     return null;
   }
+  function backToBack(n) {   // the title for the n-th home run in a row by one team (n >= 2)
+    return n === 2 ? "BACK-TO-BACK JACKS" : n === 3 ? "BACK-TO-BACK-TO-BACK" : n + " STRAIGHT HOMERS";
+  }
+
   function heldOutTitle(m) {   // STRIKEOUT, RUNNER HELD / GROUNDOUT, RUNNERS HELD, or just the out with nobody on
     var out = OUT_WORD[m.result], n = (m.obc_before || "000").split("1").length - 1;
     return n === 0 ? out[1] : out[0] + ", RUNNER" + (n > 1 ? "S" : "") + " HELD";
@@ -250,7 +284,7 @@
     if (result.slice(0, 2) === "CS" && tag("steal")) return "CAUGHT STEALING";
     if (tag("steal")) return "STEAL";
     if (scored) {
-      if (result === "HR") return homer(m);
+      if (result === "HR") return (m.hr_streak || 0) >= 2 ? backToBack(m.hr_streak) : homer(m);   // the plain homer titles only: GO-AHEAD, GAME-TYING, GRAND SLAM and WALK-OFF say more
       var what = has(SCORE_PHRASE, result) ? SCORE_PHRASE[result] : null;
       if (!what) return "RUN SCORES";
       return BARE_PHRASE.indexOf(what) !== -1 ? "RBI " + what : what === "WALK" ? "WALK-IN RUN" : what;
@@ -281,6 +315,62 @@
     return "";
   }
 
+  function setTeams(teams) {   // meta.json teams ({abbr: {nickname, ...}}): the nicknames the [TEAM] calls use
+    TEAMS = {};
+    Object.keys(teams || {}).forEach(function (a) { TEAMS[a] = (teams[a] && teams[a].nickname) || ""; });
+  }
+  function mix(n) {   // a 32-bit hash of a play number (the same arithmetic as _mix in push_format.py), so the same play always rolls the same
+    var h = Math.imul(n || 0, 2654435761) >>> 0;
+    h = (h ^ (h >>> 15)) >>> 0;
+    h = Math.imul(h, 2246822519) >>> 0;
+    return (h ^ (h >>> 13)) >>> 0;
+  }
+  function expand(call, m) {   // the call with [NAME] / [TEAM] filled in, "" when it cannot be or does not fit in a title
+    if (call.indexOf("[NAME]") !== -1) {
+      var nm = name(m, m.batter_name ? "batter" : "featured", "last");
+      if (!nm) return "";
+      call = call.replace("[NAME]", nm.toUpperCase());
+    }
+    if (call.indexOf("[TEAM]") !== -1) {
+      var nick = TEAMS[m.def_team_abbr || ""] || "";
+      if (!nick) return "";
+      call = call.replace("[TEAM]", nick.toUpperCase());
+    }
+    return call.length <= TITLE_MAX ? call : "";
+  }
+  function pick(pool, h, m) {   // one call from the pool for this roll; the next one when it does not fit
+    var start = Math.floor(h / 64) % pool.length;
+    for (var i = 0; i < pool.length; i++) {
+      var text = expand(pool[(start + i) % pool.length], m);
+      if (text) return text;
+    }
+    return "";
+  }
+  // a custom call for an important play, "" for most plays (see call_title in push_format.py)
+  function callTitle(m) {
+    var result = m.result, tags = m.tags || [];
+    function tag(t) { return tags.indexOf(t) !== -1; }
+    if (result === null || result === undefined) return "";
+    var h = mix(m.play_num), lev = m.leverage || 0;
+    if (result === "HR") {
+      var base = title(m), home = m.home_score || 0, away = m.away_score || 0;
+      if ((m.batting_is_home ? home - away : away - home) <= -5) return DAGGER_CALL;
+      if (tag("walk_off")) return pick(h % 2 === 0 ? WALK_OFF_CALLS : HOMER_CALLS, h, m);
+      if (base.indexOf("BACK-TO-BACK") === 0 || / STRAIGHT HOMERS$/.test(base)) return "";
+      if (m.obc_before === "111" && tag("lead_change")) return GRAND_SLAM_CALL;
+      var period;
+      if ((tag("lead_change") && (m.inning || 0) >= 5) || lev >= 1.5) period = HIGH_PERIOD;
+      else if (PLAIN_HOMERS.indexOf(base) === -1) period = MEANINGFUL_PERIOD;
+      else return "";
+      return h % period === 0 ? pick(HOMER_CALLS, h, m) : "";
+    }
+    if (result === "K" && lev >= STRIKEOUT_LEVERAGE && !["zero_diff", "five_hundred_diff", "triple_play", "noble_tiger", "walk_off"].some(tag)) {
+      return h % STRIKEOUT_PERIOD === 0 ? pick(STRIKEOUT_CALLS, h, m) : "";
+    }
+    if (lev >= DOUBLE_PLAY_LEVERAGE && title(m) === "DOUBLE PLAY") return h % DOUBLE_PLAY_PERIOD === 0 ? pick(DOUBLE_PLAY_CALLS, h, m) : "";
+    return "";
+  }
+
   function parts(m, labels, short, f) {
     var full = people(m, "full"), last = people(m, "last");
     var nm = m.scoring_names || [];
@@ -305,8 +395,8 @@
       pitcher: full[1],
       pitcher_last: last[1],
       scoring: scoring,
-      bases: m.outs_after === 3 ? "" : bases(m, "glyph"),   // the third out clears the bases: an empty diamond says nothing
-      bases_words: m.outs_after === 3 ? "" : bases(m, "words"),
+      bases: m.outs_after === 3 || m.result === "HR" ? "" : bases(m, "glyph"),   // the third out and a home run clear the bases: an empty diamond says nothing
+      bases_words: m.outs_after === 3 || m.result === "HR" ? "" : bases(m, "words"),
       outs: outs(m),
       wpa: nul(wpa) ? "" : "WPA " + signedPct(wpa),
       lev: nul(lev) ? "" : "LI " + tenths(lev),
@@ -316,7 +406,7 @@
         m.throw_num && m.steal_num && !nul(m.diff) ? "Throw " + m.throw_num + " · Steal " + m.steal_num + " · Diff " + m.diff : "",   // a steal's diff is the throw against the steal roll
       diff_short: m.pitch && m.swing && !nul(m.diff) ? "P " + m.pitch + " · S " + m.swing + " · D " + m.diff :
         m.throw_num && m.steal_num && !nul(m.diff) ? "T " + m.throw_num + " · S " + m.steal_num + " · D " + m.diff : "",
-      tags: title(m)
+      tags: callTitle(m) || title(m)
     };
   }
   var ALIASES = [["GRAND SLAM", "HOME RUN"], ["HOMER", "HOME RUN"], ["SAC", "SACRIFICE"], ["K", "STRIKEOUT"]];
@@ -357,5 +447,5 @@
     return { title: lines[0], body: lines.slice(1) };
   }
 
-  window.MLNPushFmt = { COMPONENTS: COMPONENTS, PRESETS: PRESETS, SAMPLES: SAMPLES, CLASSIC: CLASSIC, SPOTLIGHT: SPOTLIGHT, normalize: normalize, render: render };
+  window.MLNPushFmt = { COMPONENTS: COMPONENTS, PRESETS: PRESETS, SAMPLES: SAMPLES, CLASSIC: CLASSIC, SPOTLIGHT: SPOTLIGHT, normalize: normalize, render: render, setTeams: setTeams, callTitle: callTitle };
 })();

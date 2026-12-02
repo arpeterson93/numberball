@@ -18,6 +18,10 @@ Events (prefs per subscription, see docs/js/push.js):
   lead-up   HIGH LEVERAGE, sent BEFORE the play (when the same build also delivers the play just before it, a subscriber gets one alert: that
             play with a last row "HIGH LI: Batter vs Pitcher" in last names, see messages_for): the "Now Batting" placeholder still in the new build (so still current) has leverage at or above
             the build's threshold. For a followed team on key moments or a favorite batter/pitcher (and only if high leverage is one of the subscriber's key moment tags).
+  no-hit watch  NO-HIT BID / PERFECT GAME BID when a pitcher who has thrown his team's whole game takes no hit into the 5th (no_hit_watches), then
+            NO-HIT BID BROKEN on the first hit / PERFECT GAME BROKEN on the first other baserunner (no_hit_ends); the success is the feat alert
+  free baseball  FREE BASEBALL, once per game, when it goes past the 6th (extra_innings). Both are sent like a pitching change: followed teams
+            (either side) and favorite pitchers
   feats     a new game feat or season title (accomplishments.json): 1 = by players on my teams or my favorites, 2 = anyone's; a tap opens
             that player's Awards tab and replays the feat (see feat_event)
 "Key moment" is the build's is_key_moment unless the subscription has prefs.tags (its own list of tag slugs): then a play counts
@@ -34,6 +38,7 @@ Environment (GitHub secrets): PUSH_ENDPOINT (the Apps Script /exec URL), PUSH_SE
 from __future__ import annotations
 
 import argparse
+import glob
 import hashlib
 import json
 import os
@@ -213,6 +218,128 @@ def lead_up_event(m: dict, logos: dict | None = None) -> dict:
         "title": "HIGH LEVERAGE", "body": "\n".join(x for x in lines if x), "url": link(m["game_code"], m.get("play_num")), **icon_for(logos, m["off_team_abbr"])}}
 
 
+HIT_RESULTS = {"1B", "IF1B", "2B", "3B", "HR", "1BWH", "1BWH2", "2BWH", "B1B", "B1BWH"}
+BASERUNNER_RESULTS = {"BB", "IBB", "AutoBB", "FC", "FCH", "FC3rd", "FCLead", "BFC"}   # reached without a hit: a walk or a fielder's choice
+STRIKEOUT_RESULTS = {"K", "AutoK", "KCS", "bAuto"}
+WATCH_INNING = 5   # a 6-inning game: the pitcher takes a bid into the 5th, two innings from the end
+EXTRA_INNING = 7   # the first inning past a 6-inning game
+
+
+def _score_before(m: dict) -> tuple[int, int]:
+    """(away, home) before the play on a row: a real play's scores are after it, a "Now Batting" placeholder's are as it stands."""
+    away, home = m.get("away_score") or 0, m.get("home_score") or 0
+    if m.get("result") is not None:
+        runs = m.get("runs") or 0
+        if m.get("batting_is_home"):
+            home -= runs
+        else:
+            away -= runs
+    return away, home
+
+
+def _by_game(plays: list[dict]) -> dict:
+    out: dict = {}
+    for m in plays:
+        out.setdefault(m.get("game_code"), []).append(m)
+    for rows in out.values():
+        rows.sort(key=lambda r: r.get("play_num") or 0)
+    return out
+
+
+def _line(pas: list[dict], every_play: list[dict]) -> str:
+    """4.0 IP, 0 H, 1 BB, 6 K for one pitcher: the plate appearances, and every play for the outs (a caught stealing is an out, not a plate appearance)."""
+    outs = sum(max((r.get("outs_after") or 0) - (r.get("outs_before") or 0), 0) for r in every_play)
+    return (f"{outs // 3}.{outs % 3} IP, {sum(r['result'] in HIT_RESULTS for r in pas)} H, {sum(r['result'] in ('BB', 'IBB', 'AutoBB') for r in pas)} BB, "
+            f"{sum(r['result'] in STRIKEOUT_RESULTS for r in pas)} K")
+
+
+def no_hit_watches(plays: list[dict]) -> dict:
+    """key (game:team:pitcher) -> the bid, for every pitcher who has pitched his team's whole game so far, entering the 5th with no hit allowed.
+    `perfect` is also true when nobody reached any other way. The row is the first one of that team's defensive half of the 5th (the "Now
+    Batting" placeholder while the plate appearance is still to come), so the same bid keeps the same key from the placeholder to the real play."""
+    out: dict = {}
+    for code, rows in _by_game(plays).items():
+        for team in {r.get("def_team_abbr") for r in rows} - {None, ""}:
+            mine = [r for r in rows if r.get("def_team_abbr") == team]
+            first = next((r for r in mine if (r.get("inning") or 0) == WATCH_INNING), None)
+            if not first or not first.get("pitcher_id"):
+                continue
+            every = [r for r in mine if (r.get("play_num") or 0) < (first.get("play_num") or 0) and r.get("result") is not None]
+            before = [r for r in every if not push_format.is_non_pa(r["result"])]
+            if not before or {r.get("pitcher_id") for r in before} != {first["pitcher_id"]}:
+                continue   # he did not throw every pitch of his team's game so far
+            if any(r["result"] in HIT_RESULTS for r in before):
+                continue
+            out[f'{code}:{team}:{first["pitcher_id"]}'] = {"game": code, "team": team, "pitcher_id": first["pitcher_id"], "pitcher_name": first.get("pitcher_name") or "",
+                                                         "perfect": not any(r["result"] in BASERUNNER_RESULTS for r in before), "line": _line(before, every), "play": first}
+    return out
+
+
+def no_hit_ends(plays: list[dict], watches: dict) -> list[dict]:
+    """The plays that end a watched bid, oldest first: "hit" for the first hit, "perfect" for the first other baserunner of a perfect bid
+    (the no-hitter lives on). A pitching change ends the bid without an alert of its own (the pitching change alert covers it)."""
+    games = _by_game(plays)
+    out = []
+    for w in watches.values():
+        perfect = w["perfect"]
+        for r in games.get(w["game"], []):
+            if r.get("def_team_abbr") != w["team"] or r.get("result") is None or push_format.is_non_pa(r["result"]) or (r.get("play_num") or 0) < (w["play"].get("play_num") or 0):
+                continue
+            if r.get("pitcher_id") != w["pitcher_id"]:
+                break
+            if r["result"] in HIT_RESULTS:
+                out.append({"w": w, "kind": "hit", "play": r})
+                break
+            if perfect and r["result"] in BASERUNNER_RESULTS:
+                out.append({"w": w, "kind": "perfect", "play": r})
+                perfect = False
+    return sorted(out, key=lambda e: (e["play"].get("timestamp") or "", e["play"].get("play_num") or 0))
+
+
+def extra_innings(plays: list[dict]) -> dict:
+    """game -> its first row in the 7th inning or later (a "Now Batting" placeholder counts): the game is tied after 6 and goes to extra innings."""
+    out: dict = {}
+    for code, rows in _by_game(plays).items():
+        first = next((r for r in rows if (r.get("inning") or 0) >= EXTRA_INNING), None)
+        if first:
+            out[code] = {"play": first, "rows": rows}
+    return out
+
+
+def _note_event(title: str, lines: list[str], m: dict, team: str | None, player_ids: set, logos: dict | None, sort_key: tuple) -> dict:
+    return {"teams": {m.get("off_team_abbr"), m.get("def_team_abbr")} - {None, ""}, "kind": "n", "key": False, "tags": set(), "play": m, "player_ids": player_ids - {None},
+            "game": m["game_code"], "sort": sort_key, "payload": {"title": title, "body": "\n".join(x for x in lines if x), "url": link(m["game_code"], m.get("play_num")), **icon_for(logos, team)}}
+
+
+def watch_event(w: dict, logos: dict | None = None) -> dict:
+    """Title  NO-HIT BID / PERFECT GAME BID      Body  Pitcher / 4.0 IP, 0 H, 0 BB, 6 K / HFX 1 - GHG 0 ▲ 5 (a fixed format)"""
+    m = w["play"]
+    away, home = _score_before(m)
+    tri = "▲" if m["half"] == "top" else "▼"
+    return _note_event("PERFECT GAME BID" if w["perfect"] else "NO-HIT BID", [w["pitcher_name"], w["line"], f'{m["away_team_abbr"]} {away} - {m["home_team_abbr"]} {home} {tri} {m["inning"]}'],
+                       m, w["team"], {w["pitcher_id"]}, logos, (m.get("timestamp") or "", m.get("play_num") or 0))
+
+
+def bid_end_event(e: dict, logos: dict | None = None) -> dict:
+    """Title  NO-HIT BID BROKEN / PERFECT GAME BROKEN      Body  Pitcher / Single · Batter / HFX 1 - GHG 0 ▼ 5"""
+    m, w = e["play"], e["w"]
+    tri = "▲" if m["half"] == "top" else "▼"
+    return _note_event("NO-HIT BID BROKEN" if e["kind"] == "hit" else "PERFECT GAME BROKEN",
+                       [w["pitcher_name"], f'{LABELS.get(m["result"], m["result"])} · {m.get("batter_name") or ""}'.strip(" ·"),
+                        f'{m["away_team_abbr"]} {m.get("away_score") or 0} - {m["home_team_abbr"]} {m.get("home_score") or 0} {tri} {m["inning"]}'],
+                       m, w["team"], {w["pitcher_id"]}, logos, (m.get("timestamp") or "", m.get("play_num") or 0))
+
+
+def free_baseball_event(x: dict, logos: dict | None = None) -> dict:
+    """Title  FREE BASEBALL      Body  HFX 3 - GHG 3 / Tied after 6 · on to extra innings (a fixed format; once per game)"""
+    m = x["play"]
+    done = [r for r in x["rows"] if r.get("result") is not None and (r.get("inning") or 0) < EXTRA_INNING]
+    last = done[-1] if done else m
+    away, home = last.get("away_score") or 0, last.get("home_score") or 0
+    return _note_event("FREE BASEBALL", [f'{m["away_team_abbr"]} {away} - {m["home_team_abbr"]} {home}', f"Tied after {EXTRA_INNING - 1} · on to extra innings"],
+                       m, None, set(), logos, (m.get("timestamp") or "", m.get("play_num") or 0))
+
+
 def biggest_play_text(plays: list[dict], labels: dict) -> str:
     """The game's biggest swing by win probability, worded like the end of the game slideshow without the 'Biggest play:' lead
     (app.js buildGameReplaySlides / sceneRecapHtml): 'Brody Page · Home Run · WPA +10.3%'."""
@@ -299,6 +426,10 @@ def wants(sub: dict, ev: dict) -> bool:
     if ev["kind"] == "p":   # on unless the subscriber unticked it (prefs.pc == 0); for a followed team (either side of the game) or a favorite pitcher
         if str(prefs.get("pc", 1)) == "0":
             return False
+        if any(int((teams.get(a) or {}).get("m") or 0) >= 1 for a in ev["teams"]):
+            return True
+        return int(prefs.get("favs") or 0) >= 1 and bool(ev["player_ids"] & {int(x) for x in sub.get("player_ids") or []})
+    if ev["kind"] == "n":   # a no-hit watch, its end, or free baseball: a followed team (either side) on key moments or more, or a favorite pitcher
         if any(int((teams.get(a) or {}).get("m") or 0) >= 1 for a in ev["teams"]):
             return True
         return int(prefs.get("favs") or 0) >= 1 and bool(ev["player_ids"] & {int(x) for x in sub.get("player_ids") or []})
@@ -443,21 +574,44 @@ EXAMPLE_TITLES = ["WALK-OFF HOME RUN", "GRAND SLAM", "GO-AHEAD 2-RUN HOMER", "GA
                   "LEADOFF DOUBLE", "RBI SINGLE", "3-RUN HOMER", "SAC FLY", "STOLEN BASE", "HIGH LEVERAGE", "BIG WPA"]
 
 
+def _collect_specials(raw: list[dict], titles: list[str], found: dict, logos: dict | None) -> None:
+    """The newest example of each alert that is not a play (a no-hit watch, its end, free baseball) in these rows, for the titles still missing."""
+    watches = no_hit_watches(raw)
+    ends = no_hit_ends(raw, watches)
+    specials = {"NO-HIT BID": lambda: [watch_event(w, logos) for w in watches.values() if not w["perfect"]],
+                "PERFECT GAME BID": lambda: [watch_event(w, logos) for w in watches.values() if w["perfect"]],
+                "NO-HIT BID BROKEN": lambda: [bid_end_event(e, logos) for e in ends if e["kind"] == "hit"],
+                "PERFECT GAME BROKEN": lambda: [bid_end_event(e, logos) for e in ends if e["kind"] == "perfect"],
+                "FREE BASEBALL": lambda: [free_baseball_event(x, logos) for x in extra_innings(raw).values()]}
+    for t, make in specials.items():
+        if t in titles and t not in found:
+            evs = make()
+            if evs:
+                found[t] = max(evs, key=lambda e: e["sort"])
+
+
+SPECIAL_TITLES = {"NO-HIT BID", "PERFECT GAME BID", "NO-HIT BID BROKEN", "PERFECT GAME BROKEN", "FREE BASEBALL"}
+
+
 def example_events(titles: list[str]) -> list[dict]:
     """One real key moment per wanted alert title, the newest on the live site that has it, as the events the sender builds. For checking
     how a title reads on a phone. A row from before is_half_inning_start existed gets it worked out from the play order."""
     global LABELS, SHORT
     meta = read(LIVE_DATA, "meta.json")
     LABELS, SHORT = meta.get("result_labels") or {}, meta.get("result_short") or {}
+    push_format.set_teams(meta.get("teams"))   # the nicknames some custom calls use
     logos = {abbr: f"{SITE}data/push_icons/{abbr}.png" for abbr, t in (meta.get("teams") or {}).items() if t.get("logo_url")}
     found: dict[str, dict] = {}
+    found_special: dict[str, dict] = {}
     for sess in meta.get("sessions") or []:   # newest session first
-        if len(found) == len(titles):
+        if len(found) + len(found_special) == len(titles):
             break
         try:
-            rows = [m for m in read(LIVE_DATA, f"plays_{sess:02d}.json") if m.get("result") is not None]
+            raw = read(LIVE_DATA, f"plays_{sess:02d}.json")
         except urllib.error.HTTPError:
             continue
+        rows = [m for m in raw if m.get("result") is not None]
+        _collect_specials(raw, titles, found_special, logos)
         seen = set()
         for m in sorted(rows, key=lambda r: (str(r.get("game_code")), r.get("play_num") or 0)):
             k = (m.get("game_code"), m.get("inning"), m.get("half"))
@@ -469,13 +623,20 @@ def example_events(titles: list[str]) -> list[dict]:
         for g in games.values():
             push_format.mark_situation_repeats(g)   # rows from before situation_repeat existed
         for m in sorted(rows, key=lambda r: (r["timestamp"], r["play_num"]), reverse=True):   # the newest play with each title
-            t = push_format.title(m) if m.get("is_key_moment") else ""
-            if t in titles and t not in found:
-                found[t] = m
-    missing = [t for t in titles if t not in found]
+            if not m.get("is_key_moment"):
+                continue
+            for t in (push_format.call_title(m), push_format.title(m)):   # a custom call or the title it replaces
+                if t in titles and t not in found:
+                    found[t] = m
+    local = sorted(glob.glob(os.path.join(ROOT, "docs", "data", "s*", "plays_*.json")), reverse=True)   # older sessions, for a rare alert the live sessions do not have yet
+    for f in local:
+        if all(t in found or t in found_special for t in titles if t in SPECIAL_TITLES):
+            break
+        _collect_specials(json.load(open(f, encoding="utf-8")), titles, found_special, logos)
+    missing = [t for t in titles if t not in found and t not in found_special]
     if missing:
         print("push test: no play found for", missing)
-    return [moment_event(found[t], logos) for t in titles if t in found]
+    return [found_special[t] if t in found_special else moment_event(found[t], logos) for t in titles if t in found or t in found_special]
 
 
 def send_examples(key_name: str, titles: list[str], dry_run: bool = False) -> int:
@@ -566,12 +727,12 @@ def main() -> int:
     ap.add_argument("--test", metavar="KEY", help="send one labelled test alert to every subscription saved under this name (the key column) and exit")
     ap.add_argument("--test-icon", metavar="ABBR", default="", help="with --test: give the alert that team's logo as its icon, as the real play alerts do")
     ap.add_argument("--test-sample", action="store_true", help="with --test: send the newest real play as a real-format alert instead of the labelled test text")
-    ap.add_argument("--test-examples", metavar="TITLES", nargs="?", const="", help="with --test (or --dry-run alone): send one real example alert per title (comma separated, default the EXAMPLE_TITLES list) to the subscriptions under that name; with --dry-run just print them")
+    ap.add_argument("--test-examples", metavar="TITLES", nargs="?", const="", help="with --test (or --dry-run alone): send one real example alert per title (separated by ; or commas, default the EXAMPLE_TITLES list) to the subscriptions under that name; with --dry-run just print them")
     ap.add_argument("--replay", type=int, metavar="N", help="testing: pretend the latest N plays and the latest finished game are new (no previous build needed)")
     args = ap.parse_args()
 
     if args.test_examples is not None:
-        titles = [t.strip().upper() for t in args.test_examples.split(",") if t.strip()] or EXAMPLE_TITLES
+        titles = [t.strip().upper() for t in args.test_examples.split(";" if ";" in args.test_examples else ",") if t.strip()] or EXAMPLE_TITLES   # a title can hold a comma (K, RUNNER HELD): separate with ;
         return send_examples(args.test or "", titles, args.dry_run)
     if args.test:
         return send_test(args.test, args.test_icon.upper(), args.test_sample)
@@ -615,6 +776,7 @@ def main() -> int:
     logos = {abbr: f"{SITE}data/push_icons/{abbr}.png" for abbr, t in (new_meta.get("teams") or {}).items() if t.get("logo_url")}   # tools/push_icons.py
     labels = new_meta.get("result_labels") or {}   # full names, as the slideshow recap uses
     LABELS.update(labels)
+    push_format.set_teams(new_meta.get("teams"))   # the nicknames some custom calls use
     SHORT.update(new_meta.get("result_short") or {})
     old_final = final_games(old_meta)
     by_game: dict[str, list[dict]] = {}
@@ -627,6 +789,15 @@ def main() -> int:
     threshold = new_meta.get("leverage_threshold") or 1.5
     new_lu, old_lu = lead_ups(new_raw, threshold), ({} if args.replay else lead_ups(old_raw, threshold))
     events += sorted((lead_up_event(m, logos) for k, m in new_lu.items() if k not in old_lu), key=lambda e: e["sort"])
+    if not args.replay:   # a no-hit watch / end and free baseball: new when the previous build did not have them (the sender keeps no state)
+        new_watch = no_hit_watches(new_raw)
+        old_watch = no_hit_watches(old_raw)
+        ends = no_hit_ends(new_raw, new_watch)
+        ended = {e["w"]["game"] + ":" + e["w"]["team"] for e in ends if e["kind"] == "hit"}
+        events += [watch_event(w, logos) for k, w in new_watch.items() if k not in old_watch and f'{w["game"]}:{w["team"]}' not in ended]   # a bid already over is no news
+        events += [bid_end_event(e, logos) for e in ends if e["play"]["moment_id"] not in seen]
+        old_extra = extra_innings(old_raw)
+        events += [free_baseball_event(x, logos) for code, x in extra_innings(new_raw).items() if code not in old_extra]
     events += [final_event(g, by_game.get(code, []), labels, logos) for code, g in final_games(new_meta).items() if code not in old_final]
     if len(events) > MAX_NEW_EVENTS:
         print("push: far too many at once (data reset?); nothing sent")

@@ -18,7 +18,7 @@ on:
         required: false
         default: 'false'
       examples:
-        description: 'true: send one real example alert per title (the default list), or a comma separated list of titles, each in the subscription''s own layout'
+        description: 'true: send one real example alert per title (the default list), or a list of titles separated by ; (or commas), each in the subscription''s own layout'
         required: false
         default: ''
 

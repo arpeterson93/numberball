@@ -31,7 +31,7 @@ def main() -> int:
     presets = json.loads(ctx.eval("JSON.stringify(window.MLNPushFmt.PRESETS)"))
     samples = json.loads(ctx.eval("JSON.stringify(window.MLNPushFmt.SAMPLES.map(function (s) { return s.m; }))"))
     plays = []
-    for f in sorted(glob.glob(os.path.join(ROOT, "docs", "data", "s*", "plays_*.json")))[-12:]:
+    for f in sorted(glob.glob(os.path.join(ROOT, "docs", "data", "s*", "plays_*.json"))):
         plays += [m for m in json.load(open(f, encoding="utf-8")) if m.get("result") is not None]
     games, seen = {}, set()
     for m in sorted(plays, key=lambda r: (str(r.get("game_code")), r.get("play_num") or 0)):   # rows from before these flags existed
@@ -41,8 +41,19 @@ def main() -> int:
         games.setdefault(m.get("game_code"), []).append(m)
     for g in games.values():
         pf.mark_situation_repeats(g)
+    pf.set_teams(meta["teams"])
+    ctx.eval(f"window.MLNPushFmt.setTeams({json.dumps(meta['teams'])});")
+    # the custom call of every play that can have one (homers, strikeouts, double plays), Python against JS
+    keys = ["result", "tags", "play_num", "leverage", "home_score", "away_score", "batting_is_home", "obc_before", "obc_after", "inning", "half", "batter_name",
+            "batter_last", "featured_name", "featured_last", "def_team_abbr", "runs", "hr_streak", "is_key_moment", "is_half_inning_start", "situation_repeat", "outs_after"]
+    cand = [m for m in plays if m["result"] in ("HR", "K") or "double_play" in (m.get("tags") or [])]
+    ctx.eval(f"var CAND = {json.dumps([{k: m.get(k) for k in keys} for m in cand])};")
+    js_calls = json.loads(ctx.eval("JSON.stringify(CAND.map(function (m) { return window.MLNPushFmt.callTitle(m); }))"))
+    call_bad = sum(pf.call_title(m) != j for m, j in zip(cand, js_calls))
+    called = [m for m in plays if pf.call_title(m)]
+    print(f"{len(cand)} plays that can have a call: {len(called)} have one, {call_bad} mismatches")
     random.seed(7)
-    plays = samples + random.sample(plays, min(1500, len(plays)))
+    plays = samples + random.sample(plays, min(1500, len(plays))) + random.sample(called, min(300, len(called)))
     for m in plays:   # rows from a build before leverage_after existed: borrow the old field so the component is exercised
         m.setdefault("leverage_after", m.get("leverage"))
     rng = random.Random(3)
@@ -74,7 +85,7 @@ def main() -> int:
                 if bad <= 5:
                     print("MISMATCH", fmt, "\n  py:", py, "\n  js:", js)
     print(f"{n} renders compared, {bad} mismatches")
-    return 1 if bad else 0
+    return 1 if bad or call_bad else 0
 
 
 if __name__ == "__main__":

@@ -48,6 +48,22 @@ BASE_NAME = ("3RD", "2ND", "1ST")   # the obc string is 3rd, 2nd, 1st
 # plain outs that can be named in a situation title: result -> (short, long)
 OUT_WORD = {"K": ("K", "STRIKEOUT"), "GO": ("GROUNDOUT", "GROUNDOUT"), "FO": ("FLYOUT", "FLYOUT"), "DFO": ("FLYOUT", "FLYOUT"), "PO": ("POPOUT", "POPOUT")}
 
+# Custom calls: famous broadcast lines that replace the title of a few important plays (see call_title). Pools are picked from the Call Sheet
+# artifact. [NAME] is the hitter's last name, [TEAM] the fielding team's nickname; a call that does not fit in TITLE_MAX is skipped for the next.
+TITLE_MAX = 23   # iOS cuts a title at about 23 characters
+HOMER_CALLS = ("PUT IT ON THE BOARD!", "IT IS OUTTA HERE!", "GOING, GOING, GONE!", "BACK, BACK, BACK!", "ADIÓS, BÉISBOL!", "SANTA MARIA!", "BYE BYE BABY!",
+               "SEE YA!", "SWUNG ON AND BELTED", "HOLY TOLEDO!", "[NAME] GOES YARD", "GOT A CHANCE... GONE!", "TOUCH 'EM ALL!", "KISS IT GOODBYE!")
+WALK_OFF_CALLS = ("GO CRAZY, FOLKS!",)   # a walk-off homer draws from these half the time and from HOMER_CALLS the other half
+GRAND_SLAM_CALL = "GRAND SALAMI"   # a grand slam that changes the lead
+DAGGER_CALL = "IS THIS THE DAGGER?"   # a trailing team's homer that still leaves it down 5 or more
+STRIKEOUT_CALLS = ("HE GONE!", "GRAB SOME PINE, MEAT", "STRIIIIKE THREE!", "RUNG 'EM UP", "PUNCHED OUT")
+DOUBLE_PLAY_CALLS = ("2 FOR THE PRICE OF 1", "PITCHER'S BEST FRIEND", "[TEAM] TURN 2")
+PLAIN_HOMERS = ("SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER")   # a homer with one of these titles has nothing more to say and never gets a call
+HIGH_PERIOD, MEANINGFUL_PERIOD = 3, 10   # a call on 1 in 3 late go-ahead / tying or high-leverage homers, 1 in 10 other homers with a bigger title
+STRIKEOUT_PERIOD, STRIKEOUT_LEVERAGE = 3, 2.0   # 1 in 3 strikeouts at leverage 2 or more
+DOUBLE_PLAY_PERIOD, DOUBLE_PLAY_LEVERAGE = 2, 1.5   # 1 in 2 double plays at leverage 1.5 or more
+TEAMS: dict = {}   # abbreviation -> nickname, set by set_teams() for [TEAM]
+
 CLASSIC = {"l": [["score", "inning"], ["batter"], ["pitcher"], ["scoring", "or", "diff_short"], ["result", "bases", "outs"]]}   # line 4: who scored, else P · S · D
 SPOTLIGHT = {"l": [["tags"], ["score", "inning"], ["batter_last", "pitcher_last"], ["scoring", "or", "diff_short"], ["result_full", "bases", "outs"]]}   # the default for key moments (the Spotlight preset in push_format.js)
 
@@ -179,11 +195,40 @@ def _runner_of_note(m: dict) -> tuple[str, str] | None:
     return None
 
 
+NON_PA_RESULTS = {"Balk", "pAuto", "bAuto", "cAuto", "AutoSB"}
+
+
+def is_non_pa(result) -> bool:
+    """A steal, caught stealing, balk or auto note: not a plate appearance."""
+    result = str(result or "")
+    return result[:2] in ("SB", "CS") or result in NON_PA_RESULTS
+
+
+def back_to_back(n: int) -> str:
+    """The title for the n-th home run in a row by one team (n >= 2)."""
+    return "BACK-TO-BACK JACKS" if n == 2 else "BACK-TO-BACK-TO-BACK" if n == 3 else f"{n} STRAIGHT HOMERS"
+
+
+def _mark_hr_streaks(game_rows: list[dict]) -> None:
+    """Sets hr_streak on each play of one game, in play order: the number of home runs in a row by the batting team ending with this one
+    (0 for any other play). A steal or other non-plate-appearance in between does not break the string; a new half inning does."""
+    streak, half = 0, None
+    for m in game_rows:
+        if (m.get("inning"), m.get("half")) != half:
+            streak, half = 0, (m.get("inning"), m.get("half"))
+        if m.get("result") is None or is_non_pa(m.get("result")):
+            m["hr_streak"] = 0
+            continue
+        streak = streak + 1 if m.get("result") == "HR" else 0
+        m["hr_streak"] = streak
+
+
 def mark_situation_repeats(game_rows: list[dict]) -> None:
     """Sets situation_repeat on each play of one game, in play order: true when the run of note (tying / go-ahead / winning run, and where) is
     the same as the one the last alert in this half inning already announced, so the alert should not say it a second time. A stake that
     no alert announced (the play before was not a key moment, or its title said something else) is not a repeat. The play that ends the
     inning is never a repeat (a stranded runner is news)."""
+    _mark_hr_streaks(game_rows)
     announced, half = None, None
     for m in game_rows:
         if (m.get("inning"), m.get("half")) != half:
@@ -257,7 +302,7 @@ def title(m: dict) -> str:
         return "STEAL"
     if scored:
         if result == "HR":
-            return _homer(m)
+            return back_to_back(m["hr_streak"]) if (m.get("hr_streak") or 0) >= 2 else _homer(m)   # the plain homer titles only: GO-AHEAD, GAME-TYING, GRAND SLAM and WALK-OFF say more
         what = SCORE_PHRASE.get(result)
         if not what:
             return "RUN SCORES"
@@ -292,6 +337,81 @@ def title(m: dict) -> str:
     return ""
 
 
+def set_teams(teams: dict) -> None:
+    """meta.json teams ({abbr: {nickname, ...}}): the nicknames the [TEAM] calls use."""
+    TEAMS.clear()
+    TEAMS.update({abbr: (t.get("nickname") or "") for abbr, t in (teams or {}).items()})
+
+
+def _mix(n) -> int:
+    """A 32-bit hash of a play number (the same arithmetic as mix() in push_format.js), so the same play always rolls the same."""
+    h = (int(n or 0) * 2654435761) & 0xFFFFFFFF
+    h ^= h >> 15
+    h = (h * 2246822519) & 0xFFFFFFFF
+    return h ^ (h >> 13)
+
+
+def _expand(call: str, m: dict) -> str:
+    """The call with [NAME] / [TEAM] filled in, "" when it cannot be (no name or nickname) or does not fit in a title."""
+    if "[NAME]" in call:
+        name = _name(m, "batter" if m.get("batter_name") else "featured", "last")
+        if not name:
+            return ""
+        call = call.replace("[NAME]", name.upper())
+    if "[TEAM]" in call:
+        nick = TEAMS.get(m.get("def_team_abbr") or "", "")
+        if not nick:
+            return ""
+        call = call.replace("[TEAM]", nick.upper())
+    return call if len(call) <= TITLE_MAX else ""
+
+
+def _pick(pool: tuple, h: int, m: dict) -> str:
+    """One call from the pool for this roll; the next one when it does not fit."""
+    start = (h // 64) % len(pool)
+    for i in range(len(pool)):
+        text = _expand(pool[(start + i) % len(pool)], m)
+        if text:
+            return text
+    return ""
+
+
+def call_title(m: dict) -> str:
+    """A custom call for an important play, "" for most plays (the alert keeps title()). Homers: IS THIS THE DAGGER? (a trailing team's homer that
+    leaves it down 5 or more) and walk-offs and lead-changing grand slams always; a go-ahead or tying homer in the 5th or later, or any homer at
+    leverage 1.5 or more, 1 in 3; any other homer with a bigger title than SOLO / 2-RUN / 3-RUN HOMER 1 in 10; a back-to-back keeps its own
+    title. Strikeouts at leverage 2 or more 1 in 3, double plays at leverage 1.5 or more 1 in 2. Which plays roll a call is decided by the play
+    number alone, so the Python and JS renderers agree."""
+    result, tags = m.get("result"), set(m.get("tags") or [])
+    if result is None:
+        return ""
+    h = _mix(m.get("play_num"))
+    lev = m.get("leverage") or 0
+    if result == "HR":
+        base = title(m)
+        home, away = m.get("home_score") or 0, m.get("away_score") or 0
+        if ((home - away) if m.get("batting_is_home") else (away - home)) <= -5:
+            return DAGGER_CALL
+        if "walk_off" in tags:
+            return _pick(WALK_OFF_CALLS if h % 2 == 0 else HOMER_CALLS, h, m)
+        if base.startswith("BACK-TO-BACK") or base.endswith("STRAIGHT HOMERS"):
+            return ""
+        if m.get("obc_before") == "111" and "lead_change" in tags:
+            return GRAND_SLAM_CALL
+        if ("lead_change" in tags and (m.get("inning") or 0) >= 5) or lev >= 1.5:
+            period = HIGH_PERIOD
+        elif base not in PLAIN_HOMERS:
+            period = MEANINGFUL_PERIOD
+        else:
+            return ""
+        return _pick(HOMER_CALLS, h, m) if h % period == 0 else ""
+    if result == "K" and lev >= STRIKEOUT_LEVERAGE and not tags & {"zero_diff", "five_hundred_diff", "triple_play", "noble_tiger", "walk_off"}:
+        return _pick(STRIKEOUT_CALLS, h, m) if h % STRIKEOUT_PERIOD == 0 else ""
+    if lev >= DOUBLE_PLAY_LEVERAGE and title(m) == "DOUBLE PLAY":
+        return _pick(DOUBLE_PLAY_CALLS, h, m) if h % DOUBLE_PLAY_PERIOD == 0 else ""
+    return ""
+
+
 def parts(m: dict, labels: dict, short: dict, f: dict) -> dict[str, str]:
     full, last = _people(m, "full"), _people(m, "last")
     names = m.get("scoring_names") or []   # last names only, so a big inning stays short
@@ -315,8 +435,8 @@ def parts(m: dict, labels: dict, short: dict, f: dict) -> dict[str, str]:
         "pitcher": full[1],
         "pitcher_last": last[1],
         "scoring": scoring,
-        "bases": "" if m.get("outs_after") == 3 else _bases(m, "glyph"),   # the third out clears the bases: an empty diamond says nothing
-        "bases_words": "" if m.get("outs_after") == 3 else _bases(m, "words"),
+        "bases": "" if m.get("outs_after") == 3 or m["result"] == "HR" else _bases(m, "glyph"),   # the third out and a home run clear the bases: an empty diamond says nothing
+        "bases_words": "" if m.get("outs_after") == 3 or m["result"] == "HR" else _bases(m, "words"),
         "outs": _outs(m),
         "wpa": "" if wpa is None else f"WPA {_signed_pct(wpa)}",
         "lev": "" if lev is None else f"LI {_tenths(lev)}",
@@ -326,7 +446,7 @@ def parts(m: dict, labels: dict, short: dict, f: dict) -> dict[str, str]:
                  else f'Throw {m["throw_num"]} · Steal {m["steal_num"]} · Diff {diff}' if m.get("throw_num") and m.get("steal_num") and diff is not None else ""),   # a steal's diff is the throw against the steal roll
         "diff_short": (f"P {pitch} · S {swing} · D {diff}" if pitch and swing and diff is not None
                        else f'T {m["throw_num"]} · S {m["steal_num"]} · D {diff}' if m.get("throw_num") and m.get("steal_num") and diff is not None else ""),
-        "tags": title(m),
+        "tags": call_title(m) or title(m),
     }
 
 

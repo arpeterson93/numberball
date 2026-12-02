@@ -538,7 +538,7 @@
   function open() {
     ensureModal().hidden = false;
     $("push-body").innerHTML = '<p class="modal-note">Loading...</p>';
-    var teams = state.teams ? Promise.resolve() : fetch("data/meta.json").then(function (r) { return r.json(); }).then(function (m) { state.teams = m.teams || {}; state.tagLabels = m.tag_labels || {}; state.resultLabels = m.result_labels || {}; state.resultShort = m.result_short || {}; });
+    var teams = state.teams ? Promise.resolve() : fetch("data/meta.json").then(function (r) { return r.json(); }).then(function (m) { state.teams = m.teams || {}; F.setTeams(state.teams); state.tagLabels = m.tag_labels || {}; state.resultLabels = m.result_labels || {}; state.resultShort = m.result_short || {}; });
     var sub = supported ? currentSub().then(function (s) { state.sub = s; }).catch(function () { state.sub = null; }) : Promise.resolve();
     Promise.all([teams, sub]).then(function () {
       syncButton();

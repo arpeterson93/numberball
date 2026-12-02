@@ -71,6 +71,21 @@ def main() -> int:
     print("\nlongest titles:", sorted({pf.title(m) for m in km}, key=len, reverse=True)[:6])
     unnamed = collections.Counter(m["result"] for m in km if (m.get("runs") or 0) > 0 and m["result"] not in pf.SCORE_PHRASE and m["result"] != "HR")
     print("scoring results with no phrase (they read RUN SCORES / GO-AHEAD RUN):", dict(unnamed))
+    pf.set_teams(meta["teams"])
+    short = meta.get("result_short") or {}
+    called = [m for m in km if pf.call_title(m)]
+    games, seasons = len(by_game), len({str(c)[:2] for c in by_game})
+    print(f"\nCUSTOM CALLS: {len(called)} of {len(km)} key moments, {len(called) / seasons:.1f} a season, {len(called) / games:.2f} a game")
+    kind = lambda m: ("HR dagger" if pf.call_title(m) == pf.DAGGER_CALL else "HR walk-off" if "walk_off" in m["tags"] else "HR grand slam" if pf.call_title(m) == pf.GRAND_SLAM_CALL   # noqa: E731
+                      else "HR " + ("late / high leverage" if ("lead_change" in m["tags"] and (m.get("inning") or 0) >= 5) or (m.get("leverage") or 0) >= 1.5 else "other")
+                      if m["result"] == "HR" else "strikeout" if m["result"] == "K" else "double play")
+    for k, n in collections.Counter(kind(m) for m in called).most_common():
+        print(f"  {k:24} {n:4}  {n / seasons:5.1f} a season")
+    print("  by call:", collections.Counter(pf.call_title(m) for m in called).most_common())
+    widest = sorted(called, key=lambda m: max(len(x) for x in (pf.render(m, pf.SPOTLIGHT, labels, short) or ("", ""))[1].split("\n")), reverse=True)[:3]
+    for m in widest:
+        r = pf.render(m, pf.SPOTLIGHT, labels, short)
+        print(f"  widest body line {max(len(x) for x in r[1].split(chr(10)))}: {r[0]} | {r[1].replace(chr(10), ' / ')}")
     if len(sys.argv) > 1:
         random.seed(1)
         hits = [m for m in km if sys.argv[1] in pf.title(m)]
