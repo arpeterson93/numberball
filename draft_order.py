@@ -64,6 +64,8 @@ class _Book:
         self.w = {a: 0 for a in self.team}
         self.l = {a: 0 for a in self.team}
         self.rd = {a: 0 for a in self.team}
+        self.rs = {a: 0 for a in self.team}
+        self.ra = {a: 0 for a in self.team}
         self.lg_rd = {a: 0 for a in self.team}
         self.h2h: dict[tuple[str, str], list[int]] = {}      # (a, b) -> [a's wins, a's losses] against b
         self.div = {a: [0, 0] for a in self.team}
@@ -78,6 +80,11 @@ class _Book:
                 continue
             win, lose = (a, h) if g["away_score"] > g["home_score"] else (h, a)
             margin = abs(g["away_score"] - g["home_score"])
+            hi_s, lo_s = max(g["away_score"], g["home_score"]), min(g["away_score"], g["home_score"])
+            self.rs[win] += hi_s
+            self.ra[win] += lo_s
+            self.rs[lose] += lo_s
+            self.ra[lose] += hi_s
             self.games.append({"session": g.get("session_number"), "away": a, "home": h,
                                "away_score": g["away_score"], "home_score": g["home_score"]})
             for me, opp, k in ((win, lose, 0), (lose, win, 1)):
@@ -192,6 +199,14 @@ def _order(bk: _Book, group: list[str], ties: list[dict], what: str) -> list[str
                          "games": [g for g in bk.games if g["away"] in tied and g["home"] in tied]})
         out += ranked
     return out
+
+
+def team_totals(teams: list[dict], games: list[dict]) -> dict[str, dict]:
+    """{abbrev: {wins, losses, runs_scored, runs_allowed}} from exactly the games the standings order is built from (same
+    skips: playoff games, missing scores, ties), so the numbers shown next to the order always agree with it. The Teams
+    tab's own W/L counts finished games but its RS/RA also include games in progress."""
+    bk = _Book(teams, games)
+    return {a: {"wins": bk.w[a], "losses": bk.l[a], "runs_scored": bk.rs[a], "runs_allowed": bk.ra[a]} for a in bk.team}
 
 
 def draft_slots(teams: list[dict], games: list[dict], playoffs: list[dict] | None = None) -> tuple[list[str], list[dict], dict[str, int], dict]:

@@ -1291,8 +1291,14 @@ _MLN_ARCHIVE_SHEET_ID = "1H9ES_TL9nC0x-Q3auM6jtLcb6bII--eu4MtcAPoFcqg"
 
 @league_group.command(name="postseason",
                       description="Playoff bracket, standings, projected draft order and how every tie was broken")
-@app_commands.describe(season="Season to show (default: the current season, from live standings)")
-async def league_postseason(interaction: discord.Interaction, season: int | None = None) -> None:
+@app_commands.describe(season="Season to show (default: the current season, from live standings)",
+                       basis="Current season only. Finished games (default), the end of the last fully finished session, "
+                             "or live (also counts the current score of games in progress)")
+@app_commands.choices(basis=[app_commands.Choice(name="Finished games", value="finished"),
+                             app_commands.Choice(name="End of last full session", value="session"),
+                             app_commands.Choice(name="Live scores", value="live")])
+async def league_postseason(interaction: discord.Interaction, season: int | None = None,
+                            basis: app_commands.Choice[str] | None = None) -> None:
     current = sync_plays._CURRENT_MLN_SEASON
     if season is not None and not 1 <= season <= current:
         await interaction.response.send_message(f"Pick a season from 1 to {current}.", ephemeral=True)
@@ -1316,16 +1322,40 @@ async def league_postseason(interaction: discord.Interaction, season: int | None
 
         finals = [g for g in games if utils.game_is_final(g)]
         regular = [g for g in finals if g.get("type") != "Post"]
+        # basis (current season only): "finished" = every finished game (the default); "session" = only sessions whose
+        # regular-season games are ALL finished; "live" = finished games plus the running score of games in progress (a
+        # tied game counts as no win or loss and adds nothing to run differential). Chg compares against the standings
+        # one step back: before the latest session, or - for live - the finished games alone.
+        mode = basis.value if (basis and live) else "finished"
+        basis_label, basis_note = "", None
+        prev_regular = None
+        if mode == "session":
+            open_sessions = {g["session_number"] for g in games if g.get("type") != "Post" and not utils.game_is_final(g)}
+            regular = [g for g in regular if g["session_number"] not in open_sessions]
+            last_full = max((g["session_number"] for g in regular), default=None)
+            basis_label = f" (through session {last_full})" if last_full is not None else " (no full session yet)"
+        elif mode == "live":
+            in_progress = [g for g in games if g.get("type") != "Post" and not utils.game_is_final(g)
+                           and g.get("away_score") is not None and g.get("home_score") is not None and g.get("last_play")]
+            prev_regular = regular
+            regular = regular + in_progress
+            basis_label = " (live scores)"
+            basis_note = (f"Live: counts the current score of {len(in_progress)} game(s) in progress; a tie is no win or loss. "
+                          "Chg is vs finished games only.")
         # Chg = picks each slot moved since the standings before the latest finished session; pick trades are for the
         # draft being run now, so a past season shows the untraded order
         playoff_games = [g for g in finals if g.get("type") == "Post"]
-        result = draft_order.compute_draft_order(teams, regular, draft_order.games_before_last_session(regular), trades=live,
-                                                 playoffs=playoff_games)
+        if live:     # show the same W-L and runs the order is built from, not the Teams tab's mix of finished W-L and live RS/RA
+            totals = draft_order.team_totals(teams, regular)
+            teams = [{**t, **totals[t["abbrev"]]} for t in teams]
+        result = draft_order.compute_draft_order(
+            teams, regular, prev_regular if prev_regular is not None else draft_order.games_before_last_session(regular),
+            trades=live, playoffs=playoff_games)
         rows = result["rows"]
         teams_by_abbrev = {t["abbrev"]: t for t in teams}
-        footnotes = ([draft_order.conditional_legend()] if live else []) + draft_order.TIEBREAK_LEGEND
+        footnotes = ([draft_order.conditional_legend()] if live else []) + ([basis_note] if basis_note else []) + draft_order.TIEBREAK_LEGEND
         fig = bot_charts.draft_order_fig(rows, teams_by_abbrev, footnotes=footnotes,
-                                         title=f"Season {season + 1} Draft Order" + ("" if live else " (no pick trades applied)"))
+                                         title=f"Season {season + 1} Draft Order" + basis_label + ("" if live else " (no pick trades applied)"))
         bot_charts.apply_dark_theme(fig)
         w, h = fig.layout.width, fig.layout.height
         raw_buf = io.BytesIO()
@@ -1349,8 +1379,8 @@ async def league_postseason(interaction: discord.Interaction, season: int | None
         bracket_buf = pioball_render.render_bracket(by_seed, f"Season {season} Playoff Bracket", subtitle, results=played)
         info = pioball_render.team_info(teams, result)
         names = {"GL": "Galactic League", "LL": "Liberty League"}
-        standings_buf = pioball_render.render_standings(result["layout"], info, names, f"Season {season} Standings")
-        wildcard_buf = pioball_render.render_wildcard(result["layout"], info, names, f"Season {season} Wild Card Standings")
+        standings_buf = pioball_render.render_standings(result["layout"], info, names, f"Season {season} Standings{basis_label}")
+        wildcard_buf = pioball_render.render_wildcard(result["layout"], info, names, f"Season {season} Wild Card Standings{basis_label}")
         return "ok", (buf, pages, [bracket_buf, standings_buf, wildcard_buf])
 
     status, payload = await asyncio.to_thread(_build)
