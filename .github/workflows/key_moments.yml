@@ -100,6 +100,11 @@ jobs:
       - name: Build player accomplishments
         run: python -u accomplishments_build.py
 
+      # The session pace page (docs/tools/pace): hours to each out count for every finished regular-season game from S11 on,
+      # from the play JSON written above (current season) and the committed archive seasons. Needs no network.
+      - name: Build session pace baseline
+        run: python -u tools/pace_checkpoints.py
+
       # The range calculator page (docs/tools/range_calculator.html) loads the stadium sheet constants from here; the tracked copy
       # is written by tools/export_calculator_data.py. (Its builds.json snapshot is committed.)
       - name: Copy range calculator parameters

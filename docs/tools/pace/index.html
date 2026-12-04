@@ -64,6 +64,7 @@ select{font:500 14px var(--mono);background:var(--surface);color:var(--fg);borde
 
 .tablewrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;min-width:560px}
+th small{display:block;font-size:10px;letter-spacing:.04em;text-transform:none}
 th{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:right;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;font:500 13px var(--mono);white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
@@ -97,6 +98,8 @@ svg{display:block;max-width:100%;height:auto}
 ul.plain li{overflow-wrap:anywhere}
 ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;max-width:74ch}
 .bars{display:flex;flex-direction:column;gap:10px}
+.adjtog{display:inline-flex;gap:7px;align-items:center;font:500 12px var(--mono);color:var(--fg);cursor:pointer;white-space:nowrap}
+input[type=number]{font:500 14px var(--mono);background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%}
 @media (max-width:520px){.readout .t{font-size:28px}}
 @media (prefers-reduced-motion:no-preference){.segbtn{transition:background-color .12s,border-color .12s}}
 .back{font:500 13px var(--mono);color:var(--accent);text-decoration:none}
@@ -111,8 +114,8 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;m
   <a class="back" href="../../">&larr; MLN Gameday</a>
   <span class="eyebrow">Tools / session pace</span>
   <h1>Session Pace Checkpoints</h1>
-  <p class="lede">Where is each game, state-wise, after a given number of hours in a session, and how long does a game take to reach each out? Built from the timed plate appearances in the stadium threads, under today's 12h timer, with this session's games placed on top as they play.</p>
-  <div class="facts"><span><b id="fN"></b> games</span><span><b id="fS"></b> sessions</span><span id="fR"></span><span>clock starts at the session's first ping (about 11 AM Central)</span></div>
+  <p class="lede">Where is each game, state-wise, after a given number of hours in a session, and how long does a game take to reach each out? Built from the play timestamps of every finished regular-season game since S11, under today's 12h timer, with this session's games placed on top as they play. Turn on the offense adjustment to compare each game only with games that had about as many plate appearances by the same point.</p>
+  <div class="facts"><span><b id="fN"></b> games</span><span><b id="fS"></b> sessions</span><span id="fR"></span><span>clock starts at the session's first play</span></div>
 </header>
 
 <div class="readout" id="readout" aria-live="polite">
@@ -120,6 +123,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;m
   <div class="sl"><div class="ctl"><label for="clk">Hours since the session started <b id="lblClk"></b></label><input id="clk" type="range" min="0" max="336" step="1"></div></div>
   <div class="m"><span>Games finished</span><span id="rDone"></span></div>
   <div class="m"><span>Median game</span><span id="rMed"></span></div>
+  <label class="adjtog"><input type="checkbox" id="adjOn"> Adjust for offense</label>
 </div>
 
 <section id="where">
@@ -157,12 +161,13 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;m
 
 <section id="lookup">
   <h2>Where does this game stand?</h2>
-  <p class="lede">Pick the game's state and set the clock above. The page compares it with every game in the data that reached the same state, then projects the finish.</p>
+  <p class="lede">Pick the game's state and set the clock above. The page compares it with every game in the data that reached the same state (with the offense adjustment on, only the ones that got there with about as many plate appearances), then projects the finish.</p>
   <div class="panel" style="display:flex;flex-direction:column;gap:16px">
     <div class="row">
       <div class="ctl"><label for="lkInn">Inning</label><select id="lkInn"></select></div>
       <div class="ctl"><label for="lkHalf">Half</label><select id="lkHalf"><option value="0">Top</option><option value="1">Bottom</option></select></div>
       <div class="ctl"><label for="lkOuts">Outs</label><select id="lkOuts"><option>0</option><option>1</option><option>2</option></select></div>
+      <div class="ctl"><label for="lkPa">PAs by then <b id="lblPa"></b></label><input id="lkPa" type="number" min="0" max="150" inputmode="numeric" placeholder="typical"></div>
       <div class="ctl"><label for="lkDl">Deadline <b id="lblDl"></b></label><input id="lkDl" type="range" min="120" max="360" step="12"></div>
     </div>
     <p class="verdict" id="verdict"></p>
@@ -174,12 +179,13 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;m
 <section id="method">
   <h2>How this was measured</h2>
   <ul class="plain">
-    <li>One row per plate appearance, read from the stadium thread dumps on Discord. The state before a PA begins when its ping goes up, so a game "reaches" N outs at the ping of the first PA that starts with N or more outs recorded. A game ends at its last result.</li>
-    <li>Elapsed time is hours since the session's first ping in the data. <span id="mLate"></span>, so the "game's first move" clock is offered as a second view.</li>
-    <li>Live games come from this site's own data, which has result times but no pings. The live clock starts at the session's first result minus <span id="mLag"></span> (the median gap between a session's first ping and its first result in the thread dumps), so live games sit on the same clock as the baseline.</li>
+    <li>Every finished regular-season game from Season 11 on (<span id="mN"></span> games). Plays from Season 11 on carry the time their result was posted, to the minute. A game reaches N outs recorded at the first play that leaves N or more outs recorded, and ends at its last play. Postseason games are left out.</li>
+    <li>A session starts at the earliest play of any of its games, and live games use the same clock. <span id="mLate"></span>, so the "game's first move" clock is offered as a second view.</li>
+    <li>Offense adjustment: plate appearances are plays other than steals, caught stealing, balks and catcher autos. With it on, a game that reached a state with P plate appearances is compared only with games that reached the same state with P &plusmn; 2 (widened until at least 20 games match). At a fixed out count, each plate appearance beyond typical has cost about 3.5 hours, and the count explains roughly a quarter of the spread. More offense also brings more pitching changes and substitutions, which this credits as offense too.</li>
+    <li>On the chart, an adjusted dot moves by the gap between the similar-offense median and the overall median at its state, so a high-scoring game slides down toward the bands and a quiet one rises.</li>
     <li>These are real waits under today's 12h timer. A different timer would move every number here, so read them as the baseline a proposal would be measured against.</li>
     <li>The lookup assumes a game in a given state is a random draw of games that reached that state. It cannot know how long the game has been sitting there, and a slow game tends to stay slow, so the projection leans optimistic for games that are already behind.</li>
-    <li>Built by <span style="font-family:var(--mono)">tools/pace_checkpoints.py</span>. The <span id="mN"></span> games are the ones with timestamps in the stadium thread dumps, not every game played.</li>
+    <li>Rebuilt with the site by <span style="font-family:var(--mono)">tools/pace_checkpoints.py</span>, so each session joins the baseline once its games are final.</li>
   </ul>
 </section>
 
@@ -188,17 +194,18 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;m
 <script>
 (async () => {
 const $ = id => document.getElementById(id);
+const EMBED = window.PACE_EMBED || null;   /* the claude.ai copy embeds its data (tools/pace_artifact.py); the site fetches it */
+if (EMBED) { const b = document.querySelector(".back"); if (b) b.remove(); }
 let DATA;
-try { DATA = await (await fetch("../../data/pace_checkpoints.json", {cache: "no-cache"})).json(); }
+try { DATA = EMBED ? EMBED.data : await (await fetch("../../data/pace_checkpoints.json", {cache: "no-cache"})).json(); }
 catch (e) { $("fN").parentElement.parentElement.insertAdjacentHTML("afterend", '<p class="note bad">The pace data did not load. Try reloading the page.</p>'); return; }
 const N = DATA.n, FINAL = 37, DAYS = 14;
 const COLORS = {"ACP":"#000cd1","ASS":"#fb9a87","BBEG":"#49f0c2","CAR":"#cdc5c5","GHG":"#efc333","GRZ":"#ff0013","HFX":"#ffc000","HMH":"#08ac00","KC":"#f7547e","MIA":"#0bd3d3","POR":"#00528d","RC":"#6a00ff","REK":"#99c0ff","RLY":"#5b974e","SMD":"#ea5233","SUN":"#933dc3"};
 const TEAMC = a => COLORS[a] || "#7a8794";
-const state = {sel: [], pkS: 0, pkN: 0, live: null, showLive: true, zoom: true, liveErr: "", t: 168, clock: "session", inn: 3, half: 0, outs: 0, dl: 240};
+const state = {sel: [], pkS: 0, pkN: 0, live: null, showLive: true, zoom: true, liveErr: "", t: 168, clock: "session", inn: 3, half: 0, outs: 0, dl: 240, adj: false, lkPa: null};
 $("fN").textContent = N; $("fS").textContent = DATA.sessions; $("mN").textContent = N;
-$("mLag").textContent = Math.round(DATA.startLag * 60) + " minutes";
-{ const late = DATA.off.filter(x => x > 1).length, vlate = DATA.off.filter(x => x >= 80).length;
-  $("mLate").textContent = late + " of the " + N + " games start more than an hour after that, and " + vlate + " start 80 hours or more later"; }
+{ const late = DATA.off.filter(x => x >= 24).length;
+  $("mLate").textContent = "A game's first result comes a median of " + dhm(DATA.off.slice().sort((x, y) => x - y)[Math.floor((N - 1) / 2)]) + " into its session, and " + late + " of the " + N + " games post their first result a day or more in"; }
 $("fR").textContent = "Seasons " + Math.min(...DATA.meta.map(m => m.s)) + "-" + Math.max(...DATA.meta.map(m => m.s));
 
 /* Hour game gi reaches o outs recorded (o 1..36), o 37 = its last result, on the chosen clock. */
@@ -275,8 +282,9 @@ function outStats(o) { const a = []; for (let g = 0; g < N; g++) a.push(R(g, o))
 function renderOuts() {
   const all = []; for (let o = 1; o <= 37; o++) all.push(outStats(o).q);
   const liveOn = !!(state.live && state.showLive && state.clock === "session"), zoom = liveOn && state.zoom, tNow = liveOn ? liveElapsed() : 0;
+  const tTop = liveOn ? Math.max(tNow, ...state.live.games.map(g => adjT(g, tNow))) : 0;
   const xMax = zoom ? Math.min(36, Math.max(12, Math.ceil((Math.max(...state.live.games.map(g => Math.min(g.o, 36))) + 4) / 3) * 3)) : 36, last = zoom ? xMax : 37;
-  const top = zoom ? Math.ceil(Math.max(tNow * 1.3, all[xMax - 1][4] * 1.05) / 12) * 12 : Math.ceil(Math.max(...all.map(q => q[4])) / 48) * 48;
+  const top = zoom ? Math.ceil(Math.max(tTop * 1.3, all[xMax - 1][4] * 1.05) / 12) * 12 : Math.ceil(Math.max(...all.map(q => q[4])) / 48) * 48;
   const step = top <= 48 ? 6 : top <= 120 ? 12 : top <= 240 ? 24 : 48;
   const W = 720, H = 322, L = 46, Rr = 14, T = 14, B = 30, pw = W - L - Rr, ph = H - T - B;
   const X = o => zoom ? L + o / xMax * pw : (o >= 37 ? L + pw : L + o / 36 * (pw - 44)), Y = h => T + ph - h / top * ph;
@@ -303,7 +311,14 @@ function renderOuts() {
     const dots = [], cnt = {}, yNow = Y(Math.min(tNow, top)), live = state.live.games.slice().sort((p, q) => p.o - q.o);
     live.forEach(g => { const o = Math.min(g.o, 36); cnt[o] = (cnt[o] || 0) + 1; });
     const seen = {};
-    live.forEach(g => { const o = Math.min(g.o, 36), n = seen[o] = (seen[o] || 0) + 1; dots.push({g, x: X(o), y: cnt[o] > 1 ? yNow - n * 15 : yNow}); });
+    if (state.adj) {   /* each game at its offense-adjusted hour, on a dotted stem from its true point on the "now" line */
+      live.forEach(g => { const o = Math.min(g.o, 36); dots.push({g, x: X(o), y: Y(Math.min(Math.max(adjT(g, tNow), 0), top))}); });
+      dots.sort((p, q) => p.x - q.x || p.y - q.y);
+      for (let i = 1; i < dots.length; i++) if (dots[i].x === dots[i - 1].x && dots[i].y - dots[i - 1].y < 14) dots[i].y = dots[i - 1].y + 14;
+      Object.keys(cnt).forEach(k => { cnt[k] = 1; });
+      dots.forEach(d => { s += `<line x1="${d.x}" x2="${d.x}" y1="${yNow}" y2="${d.y}" stroke="var(--fg)" stroke-width="1.2" stroke-dasharray="2 2"/>`; });
+      [...new Set(dots.map(d => d.x))].forEach(x => { s += `<circle cx="${x}" cy="${yNow}" r="3" fill="var(--fg)"/>`; });
+    } else live.forEach(g => { const o = Math.min(g.o, 36), n = seen[o] = (seen[o] || 0) + 1; dots.push({g, x: X(o), y: cnt[o] > 1 ? yNow - n * 15 : yNow}); });
     s += `<line x1="${L}" x2="${W - Rr}" y1="${yNow}" y2="${yNow}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="5 4"/><text class="tx" x="${L + 4}" y="${yNow - 5}">now, ${dhm(tNow)} in</text>`;
     Object.entries(cnt).forEach(([o, n]) => {
       if (n < 2) return;
@@ -325,14 +340,14 @@ function renderOuts() {
       if (c.lead) marks += `<line x1="${c.lead[0]}" y1="${c.lead[1]}" x2="${c.lead[2]}" y2="${c.lead[3]}" stroke="var(--muted)" stroke-width="1"/>`;
       marks += `<text class="tx fg" x="${c.tx}" y="${c.ty}" text-anchor="${c.a}">${esc(d.g.home)}</text>`;
     });
-    dots.forEach(d => { s += `<circle cx="${d.x}" cy="${d.y}" r="6.5" fill="${TEAMC(d.g.home)}" stroke="var(--fg)" stroke-width="1.5"><title>${esc(d.g.away)} @ ${esc(d.g.home)}: ${label(d.g.o)}</title></circle>`; });
+    dots.forEach(d => { s += `<circle cx="${d.x}" cy="${d.y}" r="6.5" fill="${TEAMC(d.g.home)}" stroke="var(--fg)" stroke-width="1.5"><title>${esc(d.g.away)} @ ${esc(d.g.home)}: ${label(d.g.o)}, ${d.g.pa} PAs (typical ${typPa(Math.min(d.g.o, 36))})</title></circle>`; });
     s += marks;
   }
   const lo = state.lk;   /* the lookup point */
   if (lo && lo.o >= 1 && lo.o <= Math.min(36, xMax) && state.t <= top && !liveOn) s += `<circle cx="${X(lo.o)}" cy="${Y(Math.min(state.t, top))}" r="6" fill="var(--hot)" stroke="var(--surface)" stroke-width="2"/><text class="tx fg" x="${Math.min(X(lo.o) + 10, W - 110)}" y="${Y(Math.min(state.t, top)) - 8}">your game</text>`;
   $("fanSvg").innerHTML = s;
   const f = all[36];
-  $("fanNote").textContent = "Line: median game. Dark band: middle 50%. Light band: middle 80%. A median game is over at " + dhm(f[2]) + ". The quickest 10% finish by " + dhm(f[0]) + ", the slowest 10% take " + dhm(f[4]) + " or longer. Half the games reach the 6th inning by " + dhm(all[29][2]) + ".";
+  $("fanNote").textContent = "Line: median game. Dark band: middle 50%. Light band: middle 80%." + (liveOn && state.adj ? " Offense adjustment on: each live game sits where it would with typical offense, on a dotted stem from its real point on the now line; more plate appearances than typical moves it down." : "") + " A median game is over at " + dhm(f[2]) + ". The quickest 10% finish by " + dhm(f[0]) + ", the slowest 10% take " + dhm(f[4]) + " or longer. Half the games reach the 6th inning by " + dhm(all[29][2]) + ".";
   let h = `<thead><tr><th>Checkpoint</th><th>Innings done</th><th>Fastest 10%</th><th>25th</th><th>Median</th><th>75th</th><th>Slowest 10%</th></tr></thead><tbody>`;
   const rows = []; for (let k = 1; k <= 12; k++) rows.push([k * 3, (k % 2 ? "Top " : "Bottom ") + Math.ceil(k / 2) + " over"]); rows.push([37, "Game over"]);
   rows.forEach(([o, name]) => {
@@ -342,15 +357,27 @@ function renderOuts() {
   $("outTbl").innerHTML = h + "</tbody>";
 }
 
-/* where a game with o outs recorded at hour t stands against every past game that reached o */
-function stats(o, t, dl) {
-  const oo = Math.min(Math.max(o, 1), 36);
-  const reached = [], rem = [];
-  for (let g = 0; g < N; g++) { reached.push(R(g, oo)); rem.push(Math.max(0, R(g, 37) - R(g, oo))); }
-  const medReach = quant(reached, 50), remMed = quant(rem, 50);
-  return {medReach, lag: t - medReach, aheadShare: reached.filter(x => x > t).length / N, behindShare: reached.filter(x => x < t).length / N,
-          remMed, by: rem.filter(r => t + r <= dl).length / N};
+/* Offense adjustment: compare with past games that reached the same out count with about as many plate appearances
+   (within ADJ_W, widened until ADJ_MIN games match). PA(g, o) = plate appearances game g had when it reached o outs. */
+const ADJ_W = 2, ADJ_MIN = 20, ALL = [...Array(N).keys()];
+const PA = (gi, o) => o <= 0 ? 0 : DATA.p[gi][Math.min(o, 36) - 1];
+function pool(o, pa) {
+  if (!state.adj || pa == null || o < 1) return {idx: ALL, w: null};
+  for (let w = ADJ_W; w <= 20; w++) { const idx = ALL.filter(g => Math.abs(PA(g, o) - pa) <= w); if (idx.length >= ADJ_MIN) return {idx, w}; }
+  return {idx: ALL, w: null};
 }
+const typPa = o => o < 1 ? 0 : quant(ALL.map(g => PA(g, o)), 50);
+const HPA = quant(ALL.map(g => DATA.g[g][36] / Math.max(1, DATA.p[g][36])), 50);   /* league hours per plate appearance */
+/* where a game with o outs recorded (and pa plate appearances by then) at hour t stands against past games that reached o */
+function stats(o, t, dl, pa) {
+  const oo = Math.min(Math.max(o, 0), 36), {idx, w} = pool(oo, pa), n = idx.length;
+  const reached = idx.map(g => R(g, oo)), rem = idx.map(g => Math.max(0, R(g, 37) - R(g, oo)));
+  const medReach = quant(reached, 50);
+  return {n, w, reached, rem, medReach, lag: t - medReach, aheadShare: reached.filter(x => x > t).length / n,
+          behindShare: reached.filter(x => x < t).length / n, remMed: quant(rem, 50), by: rem.filter(r => t + r <= dl).length / n};
+}
+/* the hour a live game would sit at if its offense were typical: shifted by the similar-offense median minus the overall median */
+const adjT = (g, t) => state.adj && g.o >= 1 ? t - (stats(g.o, t, state.dl, g.pa).medReach - stats(g.o, t, state.dl, null).medReach) : t;
 const gname = m => m.away + " @ " + m.home;
 const gtag = m => "S" + m.s + " #" + String(m.n).padStart(2, "0");
 
@@ -377,73 +404,86 @@ function renderLive() {
   const bar = $("liveBar"), L = state.live;
   if (!L) { bar.textContent = state.liveErr || "Live games: loading..."; $("livePanel").hidden = true; return; }
   const when = "as of " + new Date(L.asOf).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago"}) + " CT";
-  bar.innerHTML = `<label><input type="checkbox" id="liveOn"${state.showLive ? " checked" : ""}> Show the ${L.games.length} games in S${L.season} session ${L.session}</label><label><input type="checkbox" id="liveZoom"${state.zoom ? " checked" : ""}> Zoom in on them</label><span>${esc(when)}, ${dhm(liveElapsed())} into the session (updates every few minutes)</span>` +
+  bar.innerHTML = `<label><input type="checkbox" id="liveOn"${state.showLive ? " checked" : ""}> Show the ${L.games.length} games in S${L.season} session ${L.session}</label><label><input type="checkbox" id="liveZoom"${state.zoom ? " checked" : ""}> Zoom in on them</label><span>${esc(when)}, ${dhm(liveElapsed())} into the session (${EMBED ? "a saved snapshot" : "updates every few minutes"})</span>` +
     (state.clock === "game" ? `<span class="bad">Live dots use the session clock: switch "Start the clock at" above.</span>` : "");
   $("liveOn").onchange = e => { state.showLive = e.target.checked; renderOuts(); renderLive(); };
   $("liveZoom").onchange = e => { state.zoom = e.target.checked; renderOuts(); };
   const show = state.showLive && state.clock === "session";
   $("livePanel").hidden = !show;
   if (!show) return;
-  const t = liveElapsed(), rows = L.games.map(g => ({g, s: stats(g.o, t, state.dl)})).sort((a, b) => b.s.lag - a.s.lag);
-  $("liveTbl").innerHTML = `<thead><tr><th>Game</th><th>State</th><th>Score</th><th>Median game got here at</th><th>This game</th><th>Finish by day ${(state.dl / 24).toFixed(1)}</th></tr></thead><tbody>` +
-    rows.map(({g, s}) => `<tr><td><span class="sw" style="background:${TEAMC(g.home)}"></span>${esc(g.away)} @ ${esc(g.home)}</td><td>${g.final ? "Final" : label(g.o)}</td><td>${g.awayScore}-${g.homeScore}</td><td>${dhm(s.medReach)}</td>` +
+  const t = liveElapsed(), rows = L.games.map(g => ({g, s: stats(g.o, t, state.dl, g.pa)})).sort((a, b) => b.s.lag - a.s.lag);
+  $("liveTbl").innerHTML = `<thead><tr><th>Game</th><th>State</th><th>Score</th><th>PAs<small>typical here</small></th><th>Hours per PA<small>league ${HPA.toFixed(1)}</small></th><th>${state.adj ? "Similar-offense median" : "Median game"}<small>got here at</small></th><th>This game</th><th>Finish by day ${(state.dl / 24).toFixed(1)}</th></tr></thead><tbody>` +
+    rows.map(({g, s}) => `<tr><td><span class="sw" style="background:${TEAMC(g.home)}"></span>${esc(g.away)} @ ${esc(g.home)}</td><td>${g.final ? "Final" : label(g.o)}</td><td>${esc(g.awayScore)}-${esc(g.homeScore)}</td>` +
+      `<td>${g.pa}<small>${typPa(Math.min(g.o, 36))}</small></td><td class="${g.hpa > HPA * 1.25 ? "bad" : g.hpa < HPA * 0.8 ? "ok" : ""}">${g.paNow ? g.hpa.toFixed(1) + "h" : "-"}<small>${g.paNow} PAs</small></td>` +
+      `<td>${dhm(s.medReach)}${s.w != null ? `<small>${s.n} games, ${g.pa - s.w}-${g.pa + s.w} PAs</small>` : ""}</td>` +
       `<td class="${s.lag > 12 ? "bad" : s.lag < -12 ? "ok" : ""}">${Math.abs(s.lag) < 1 ? "on pace" : dhm(Math.abs(s.lag)) + (s.lag > 0 ? " behind" : " ahead")}</td><td>${g.final ? "-" : pctS(s.by)}</td></tr>`).join("") + "</tbody>";
 }
-/* Live games: the newest session in this site's data. Play timestamps are Central with no zone; the session starts at its first result minus
-   DATA.startLag (first ping to first result, median in the thread dumps), the clock the baseline uses. */
+/* Live games: the newest session in this site's data (or the snapshot the claude.ai copy embeds). Play timestamps are Central with no
+   zone; the session starts at its earliest play, the clock the baseline uses. pa = plate appearances when the game reached its current
+   out count (what the baseline's PA counts mean), paNow = all so far. */
 function centralToUtc(naive) {
   const [d, t] = naive.split("T"), [y, mo, da] = d.split("-").map(Number), [h, mi, se] = (t || "0:0:0").split(":").map(Number);
   const sun = (m, nth) => { const f = new Date(Date.UTC(y, m, 1)).getUTCDay(); return 1 + (7 - f) % 7 + (nth - 1) * 7; };
   const local = Date.UTC(y, mo - 1, da, h, mi, se || 0), dstOn = Date.UTC(y, 2, sun(2, 2), 2), dstOff = Date.UTC(y, 10, sun(10, 1), 2);
   return local + (local >= dstOn && local < dstOff ? 5 : 6) * 3600000;
 }
-let liveStart = null;   /* {session, ms}: the first result never changes once a session has one */
+const NON_PA = /^(SB\d|CS\d|Balk|None|cAuto)$/;
 async function startLive() {
   try {
-    const meta = await (await fetch("../../data/meta.json", {cache: "no-cache"})).json();
+    const meta = EMBED ? EMBED.live.meta : await (await fetch("../../data/meta.json", {cache: "no-cache"})).json();
     const session = Math.max(...Object.keys(meta.games).map(Number));
-    if (!liveStart || liveStart.session !== session) {
-      const plays = await (await fetch("../../data/plays_" + String(session).padStart(2, "0") + ".json", {cache: "no-cache"})).json();
-      const ts = plays.map(p => p.timestamp).filter(Boolean).map(centralToUtc);
-      liveStart = ts.length ? {session, ms: Math.min(...ts)} : null;
-    }
+    const plays = EMBED ? EMBED.live.plays : await (await fetch("../../data/plays_" + String(session).padStart(2, "0") + ".json", {cache: "no-cache"})).json();
+    const stamped = plays.filter(p => p.timestamp), start = stamped.length ? Math.min(...stamped.map(p => centralToUtc(p.timestamp))) : null;
+    const byGame = {};
+    plays.slice().sort((a, b) => a.play_num - b.play_num).forEach(p => { (byGame[p.game_code] = byGame[p.game_code] || []).push(p); });
     Object.entries(meta.teams || {}).forEach(([a, t]) => { if (t && /^[0-9a-f]{6}$/i.test(t.primary_hex || "")) COLORS[a] = "#" + t.primary_hex; });
     const games = (meta.games[session] || []).filter(g => g.game_code && !g.is_game_final).map(g => {
-      const h = g.inning || 1;
-      return {id: g.game_code, away: g.away_team_abbr, home: g.home_team_abbr, o: (h - 1) * 6 + (g.half === "bottom" ? 3 : 0) + (g.outs_after || 0),
-              awayScore: g.away_score, homeScore: g.home_score, final: false};
+      const h = g.inning || 1, o = (h - 1) * 6 + (g.half === "bottom" ? 3 : 0) + (g.outs_after || 0);
+      let pa = 0, paNow = 0, at = null;
+      (byGame[g.game_code] || []).forEach(p => {
+        if (!NON_PA.test(String(p.result))) paNow++;
+        const oa = ((p.inning || 1) - 1) * 6 + (p.half === "bottom" ? 3 : 0) + (p.outs_after || 0);
+        if (at == null && oa >= o) at = paNow;
+      });
+      pa = o < 1 ? 0 : at == null ? paNow : at;
+      return {id: g.game_code, away: g.away_team_abbr, home: g.home_team_abbr, o, pa, paNow, awayScore: g.away_score, homeScore: g.home_score, final: false};
     });
-    if (!liveStart || !games.length) { state.live = null; state.liveErr = "No games in progress in S" + meta.season + " session " + session + "."; }
-    else state.live = {asOf: meta.built_at, season: meta.season, session, sessionStart: new Date(liveStart.ms - DATA.startLag * 3600000).toISOString(), games};
+    if (start == null || !games.length) { state.live = null; state.liveErr = "No games in progress in S" + meta.season + " session " + session + "."; }
+    else {
+      const t = (Date.parse(meta.built_at) - start) / 3600000;
+      games.forEach(g => { g.hpa = g.paNow ? t / g.paNow : 0; });
+      state.live = {asOf: meta.built_at, season: meta.season, session, sessionStart: new Date(start).toISOString(), games};
+    }
   } catch (e) { state.live = null; state.liveErr = "The live games did not load."; }
   renderLive(); renderOuts();
 }
-setInterval(() => { if (!document.hidden) startLive(); }, 5 * 60000);
+if (!EMBED) setInterval(() => { if (!document.hidden) startLive(); }, 5 * 60000);
 
 /* ---------- section 3: one game ---------- */
 function renderLookup() {
-  const o = state.half * 3 + (state.inn - 1) * 6 + state.outs, t = state.t, dl = state.dl;
+  const o = state.half * 3 + (state.inn - 1) * 6 + state.outs, t = state.t, dl = state.dl, tp = typPa(o);
   state.lk = {o};
   $("lblDl").textContent = dhm(dl);
-  const reached = []; for (let g = 0; g < N; g++) reached.push(R(g, o));
-  const rem = []; for (let g = 0; g < N; g++) rem.push(Math.max(0, R(g, 37) - R(g, o)));
-  const behindShare = reached.filter(x => x < t).length / N, aheadShare = reached.filter(x => x > t).length / N;
-  const medReach = quant(reached, 50), lag = t - medReach;
-  const fin = rem.map(r => t + r), by = fin.filter(x => x <= dl).length / N;
+  $("lblPa").textContent = o ? "typical " + tp : "";
+  $("lkPa").placeholder = "typical " + tp;
+  const pa = state.lkPa == null ? tp : state.lkPa, st = stats(o, t, dl, state.adj ? pa : null);
+  const {rem, medReach, lag, by, aheadShare, behindShare} = st;
   const leftOuts = Math.max(36 - o, 0), halves = leftOuts / 3, need = halves ? (dl - t) / halves : 0, typ = halves ? quant(rem, 50) / halves : 0;
   const lagTxt = Math.abs(lag) < 1 ? "right on the median pace" : dhm(Math.abs(lag)) + (lag > 0 ? " behind" : " ahead of") + " the median pace";
-  $("verdict").innerHTML = `<b>${label(o)} at hour ${t} (day ${(t / 24).toFixed(1)}).</b> ` +
-    `The median game reached this state at hour ${Math.round(medReach)} (day ${(medReach / 24).toFixed(1)}), so this game is <b class="${lag > 24 ? "bad" : lag < -24 ? "ok" : ""}">${lagTxt}</b>. ` +
-    `It is further along than ${pctS(aheadShare)} of games were at this state and behind ${pctS(behindShare)} of them. ` +
+  const who = st.w != null ? `the ${st.n} games that got here with ${pa - st.w}-${pa + st.w} plate appearances` : "games";
+  $("verdict").innerHTML = `<b>${label(o)} at hour ${t} (day ${(t / 24).toFixed(1)})${state.adj && o ? `, ${pa} plate appearances` : ""}.</b> ` +
+    `The median of ${st.w != null ? who : "all games"} reached this state at hour ${Math.round(medReach)} (day ${(medReach / 24).toFixed(1)}), so this game is <b class="${lag > 24 ? "bad" : lag < -24 ? "ok" : ""}">${lagTxt}</b>. ` +
+    `It is further along than ${pctS(aheadShare)} of ${who} were at this state and behind ${pctS(behindShare)} of them. ` +
     `From here a median game needs ${dhm(quant(rem, 50))} more, which puts the finish at day ${((t + quant(rem, 50)) / 24).toFixed(1)}; ` +
-    `<b class="${by < 0.5 ? "bad" : "ok"}">${pctS(by)} of games from this state would finish by day ${(dl / 24).toFixed(1)}</b>.`;
+    `<b class="${by < 0.5 ? "bad" : "ok"}">${pctS(by)} of ${who} from this state would finish by day ${(dl / 24).toFixed(1)}</b>.`;
   $("lkKpis").innerHTML = [
-    [lag > 0 ? "Behind the median" : "Ahead of the median", dhm(Math.abs(lag))],
+    [lag > 0 ? "Behind the median" : "Ahead of the median", dhm(Math.abs(lag)), st.w != null ? "vs similar offense" : ""],
     ["Finish, median", "Day " + ((t + quant(rem, 50)) / 24).toFixed(1), "range day " + ((t + quant(rem, 10)) / 24).toFixed(1) + " to " + ((t + quant(rem, 90)) / 24).toFixed(1)],
     ["Chance by the deadline", pctS(by), "deadline day " + (dl / 24).toFixed(1)],
     ["Pace needed", halves ? need.toFixed(1) + "h per half-inning" : "-", halves ? "typical from here: " + typ.toFixed(1) + "h" : "game is at its end"]]
     .map(([a, b, c]) => `<div class="kpi"><span>${a}</span><span>${b}</span>${c ? `<small>${c}</small>` : ""}</div>`).join("");
-  $("lkNote").textContent = "Pace needed is the hours left before the deadline divided by the half-innings left in a 6-inning game. The typical figure is what games from this state actually took, per half-inning. Games that ended with fewer than 36 outs (walk-offs) count as finished.";
+  $("lkNote").textContent = "Pace needed is the hours left before the deadline divided by the half-innings left in a 6-inning game. The typical figure is what games from this state actually took, per half-inning. Games that ended with fewer than 36 outs (walk-offs) count as finished." +
+    (state.adj ? " PAs by then: plate appearances when the game reached this out count; blank uses the typical count." : " Turn on Adjust for offense (top bar) to use the PAs by then.");
 }
 
 function renderAll() { renderWhere(); renderLookup(); renderOuts(); renderPicker(); renderLive(); seg($("clockSeg"), [["session", "Since the session started"], ["game", "Since the game's first move"]], "clock", renderAll); }
@@ -454,6 +494,8 @@ innSel.onchange = e => { state.inn = +e.target.value; renderAll(); };
 $("lkHalf").onchange = e => { state.half = +e.target.value; renderAll(); };
 $("lkOuts").onchange = e => { state.outs = +e.target.value; renderAll(); };
 $("lkDl").oninput = e => { state.dl = +e.target.value; renderAll(); };
+$("lkPa").oninput = e => { state.lkPa = e.target.value === "" ? null : Math.max(0, Math.round(+e.target.value)); renderAll(); };
+$("adjOn").onchange = e => { state.adj = e.target.checked; renderAll(); };
 $("pkS").onchange = e => { state.pkS = +e.target.value; state.pkN = 0; renderPicker(); };
 $("pkN").onchange = e => { state.pkN = +e.target.value; renderPicker(); };
 $("pkG").onchange = e => { if (e.target.value !== "") addGame(+e.target.value); e.target.value = ""; };

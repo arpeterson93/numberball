@@ -10,7 +10,6 @@ roster_maturity/data/
 docs/data/*.json
 # ...except the range calculator's player builds snapshot (tools/export_calculator_data.py; needs Supabase, so refresh it by hand)
 !docs/data/builds.json
-!docs/data/pace_checkpoints.json
 docs/data/push_icons/
 
 # Local preview builds (key_moments_build.py --sheet-id/--out-dir) used to
@@ -37,3 +36,6 @@ tools/probe_output/transitions/
 # Local copy of the plays/players tables for analysis tools (tools/local_plays.py fetch)
 tools/probe_output/plays_raw.pkl
 pioball_timer_settings.json
+
+# generated: the claude.ai copy of the session pace page (tools/pace_artifact.py)
+tools/pace_checkpoints/
