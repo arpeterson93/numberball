@@ -1,5 +1,5 @@
 """Where a game stands after N hours of a session, and how long a game takes to reach each out, from the same wait data as pace_timer_proposal.py
-(tools/probe_output/pace_league/pa_detail.csv, S11-S13, 151 games). Writes tools/pace_checkpoints/checkpoints.json and the committed copy the
+(tools/probe_output/pace_league/pa_detail.csv, S11-S13: 226 games from 12 stadium channels as of 2026-12-04). Writes tools/pace_checkpoints/checkpoints.json and the committed copy the
 site's pace page reads, docs/data/pace_checkpoints.json (mlngameday.com/tools/pace). After adding games to pa_detail.csv, rerun this and commit
 that file.
 
@@ -22,6 +22,7 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 QS = (10, 25, 50, 75, 90)
 FINAL = 1000   # sort key of a finished game, past every out count
+END_GAP_H = 48  # a sheet end this far past the last timed result is trusted; further is treated as a bad stamp
 
 
 def label(o: int) -> str:
@@ -36,15 +37,25 @@ def load() -> tuple[list[dict], float]:
     d["ping_central"] = d.ping_central.fillna(d.groupby("game_code").result_central.shift(1))
     d = d.dropna(subset=["ping_central"])
     start = d.groupby("sess").ping_central.min()
+    # a few games' last PAs never made it into the channel dumps (the game ends 2-11h after its last timed result on the sheet): end those
+    # at the sheet's last play timestamp, a result time like result_central, unless it is a bad stamp more than END_GAP_H later
+    gc = pd.read_csv(os.path.join(ROOT, "tools", "probe_output", "pace_league", "games.csv"), dtype={"game_code": str})
+    sheet_end = pd.to_datetime(gc.set_index("game_code").last_play, utc=True).dt.tz_convert("America/Chicago").dt.tz_localize(None)
     start_lag = float(((d.groupby("sess").result_central.min() - start).dt.total_seconds() / 3600).median())
     games = []
+    n_ext = 0
     for code, g in d.groupby("game_code"):
         s0 = start[g.sess.iloc[0]]
+        end = g.result_central.max()
+        se = sheet_end.get(str(code))
+        if se is not None and pd.notna(se) and end < se <= end + pd.Timedelta(hours=END_GAP_H):
+            end, n_ext = se, n_ext + 1
         outs = (g.inning - 1) * 6 + (g.half == "bottom") * 3 + g.outs
         games.append({"id": str(code), "sess": g.sess.iloc[0], "pa": len(g),
                       "t": ((g.ping_central - s0).dt.total_seconds() / 3600).tolist(), "o": outs.astype(int).tolist(),
-                      "end": float((g.result_central.max() - s0).total_seconds() / 3600), "start_off": float((g.ping_central.min() - s0).total_seconds() / 3600),
+                      "end": float((end - s0).total_seconds() / 3600), "start_off": float((g.ping_central.min() - s0).total_seconds() / 3600),
                       "season": int(g.season.iloc[0]), "session": int(str(code)[2:4]), "away": g.batting_team.iloc[0], "home": g.fielding_team.iloc[0]})   # the first PA is the away team's
+    print(n_ext, "games end at the sheet's last play, after their last timed result")
     return games, start_lag
 
 
