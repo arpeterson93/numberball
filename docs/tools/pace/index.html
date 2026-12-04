@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Session pace - MLN Gameday</title>
+<link rel="icon" href="../../favicon.png">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<!-- before the styles: sets data-theme from the site's saved light/dark choice -->
+<script src="../../js/theme.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: one scoreboard page. A sticky session clock drives every exhibit: where the games are at that hour, how long each out takes to reach, then a lookup for one game. Same palette and type as the Move Timer Proposals page. */
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --fg:#14202b; --muted:#566676; --line:#d3dae1;
+  --accent:#1f5fd6; --on-accent:#ffffff; --warm:#c25a0a; --hot:#c0392b; --good:#1b7f4f; --band:#cfe0fb; --band2:#a9c8f7;
+  --display:"Barlow Condensed","Arial Narrow",sans-serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e141b; --surface:#16202a; --fg:#e6edf3; --muted:#93a1b0; --line:#263442;
+  --accent:#5b9cff; --on-accent:#08121f; --warm:#ff9a4d; --hot:#ff6b6b; --good:#4cc38a; --band:#1d3558; --band2:#27497c; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e141b; --surface:#16202a; --fg:#e6edf3; --muted:#93a1b0; --line:#263442;
+  --accent:#5b9cff; --on-accent:#08121f; --warm:#ff9a4d; --hot:#ff6b6b; --good:#4cc38a; --band:#1d3558; --band2:#27497c; color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 15px/1.55 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 56px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1,h2,h3{font-family:var(--display);font-weight:700;letter-spacing:.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(38px,7vw,60px);line-height:1}
+h2{font-size:clamp(26px,4vw,34px);line-height:1.1}
+h3{font-size:20px}
+p{margin:0}
+.lede{color:var(--muted);max-width:68ch;font-size:16px}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+header.top{padding-top:36px;display:flex;flex-direction:column;gap:14px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 22px;font:500 13px var(--mono);color:var(--muted)}
+.facts b{color:var(--fg);font-weight:500}
+section{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;min-width:0}
+.note{font-size:13px;color:var(--muted);max-width:72ch}
+button{font:inherit;color:inherit;cursor:pointer}
+.segbtn{background:transparent;border:1px solid var(--line);border-radius:6px;padding:6px 11px;font:500 13px var(--mono);color:var(--fg)}
+.segbtn:hover{border-color:var(--accent)}
+.segbtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ctl{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ctl label,.ctl .lab{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.ctl label b{color:var(--fg);font-weight:500}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select{font:500 14px var(--mono);background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px}
+
+.readout{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;box-shadow:0 6px 18px -12px rgba(0,0,0,.45)}
+.readout .t{font:700 34px/1 var(--display);letter-spacing:.02em;min-width:110px}
+.readout .t small{display:block;font:500 11px var(--mono);color:var(--muted);letter-spacing:.06em;margin-top:2px}
+.readout .sl{flex:1 1 260px;min-width:0}
+.readout .m{display:flex;flex-direction:column;gap:1px}
+.readout .m span:first-child{font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.readout .m span:last-child{font:500 16px var(--mono)}
+
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px}
+th{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:right;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;font:500 13px var(--mono);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tr.pick{cursor:pointer}
+tr.pick:hover td{background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+tr.sel td{background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+td small{display:block;font-size:10.5px;color:var(--muted);font-weight:500}
+svg{display:block;max-width:100%;height:auto}
+.tx{fill:var(--muted);font:500 11px var(--mono)}
+.tx.fg{fill:var(--fg)}
+.gl{stroke:var(--line);stroke-width:1;stroke-dasharray:2 3}
+.ax{stroke:var(--line);stroke-width:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:7px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 10px;font:500 12px var(--mono);color:var(--fg)}
+.chip i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--fg);flex:none}
+.chip b{font-weight:500;color:var(--muted);padding:0 4px}
+.chip:hover{border-color:var(--hot)}
+.tools{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end}
+.tools .ctl{min-width:130px;flex:1 1 130px}
+.livebar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font:500 12px var(--mono);color:var(--muted)}
+.livebar label{display:inline-flex;gap:7px;align-items:center;color:var(--fg);cursor:pointer}
+.sw{display:inline-block;width:11px;height:11px;border-radius:50%;border:1.5px solid var(--fg);vertical-align:-1px;margin-right:7px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:14px}
+.kpi{display:flex;flex-direction:column;gap:2px}
+.kpi span:first-child{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.kpi span:last-child{font:700 28px/1.05 var(--display);letter-spacing:.01em}
+.kpi small{font:500 12px var(--mono);color:var(--muted)}
+.verdict{font-size:17px;line-height:1.5;max-width:70ch}
+.verdict b{font-weight:600}
+.bad{color:var(--hot)}.ok{color:var(--good)}
+ul.plain li{overflow-wrap:anywhere}
+ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;max-width:74ch}
+.bars{display:flex;flex-direction:column;gap:10px}
+@media (max-width:520px){.readout .t{font-size:28px}}
+@media (prefers-reduced-motion:no-preference){.segbtn{transition:background-color .12s,border-color .12s}}
+.back{font:500 13px var(--mono);color:var(--accent);text-decoration:none}
+.back:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+<header class="top">
+  <a class="back" href="../../">&larr; MLN Gameday</a>
+  <span class="eyebrow">Tools / session pace</span>
+  <h1>Session Pace Checkpoints</h1>
+  <p class="lede">Where is each game, state-wise, after a given number of hours in a session, and how long does a game take to reach each out? Built from the timed plate appearances in the stadium threads, under today's 12h timer, with this session's games placed on top as they play.</p>
+  <div class="facts"><span><b id="fN"></b> games</span><span><b id="fS"></b> sessions</span><span id="fR"></span><span>clock starts at the session's first ping (about 11 AM Central)</span></div>
+</header>
+
+<div class="readout" id="readout" aria-live="polite">
+  <div class="t" id="rT"></div>
+  <div class="sl"><div class="ctl"><label for="clk">Hours since the session started <b id="lblClk"></b></label><input id="clk" type="range" min="0" max="336" step="1"></div></div>
+  <div class="m"><span>Games finished</span><span id="rDone"></span></div>
+  <div class="m"><span>Median game</span><span id="rMed"></span></div>
+</div>
+
+<section id="where">
+  <h2>Where the games are</h2>
+  <p class="lede">At the hour you picked, every game sits somewhere between the first pitch and the final out. The bars count games by half-inning. A game's progress is its outs recorded: innings completed = outs / 6, so 0.5 is the top of the 1st done (3 outs).</p>
+  <div class="panel" style="display:flex;flex-direction:column;gap:14px">
+    <div class="seg" id="clockSeg" role="group" aria-label="Start the clock at"></div>
+    <div class="tablewrap"><svg id="distSvg" viewBox="0 0 720 250" role="img" aria-label="Games by half-inning at the chosen hour"></svg></div>
+    <div class="kpis" id="distKpis"></div>
+  </div>
+  <div class="panel tablewrap" style="padding:8px 10px">
+    <table id="dayTbl"></table>
+  </div>
+  <p class="note">The table shows the state of the slowest 10%, 25th, median, 75th and fastest 10% game at the end of each day, with innings completed underneath. Click a row to move the clock. A game that is not yet in the data for that day (it had not started) counts as 0 outs.</p>
+</section>
+
+<section id="outs">
+  <h2>How long each checkpoint takes</h2>
+  <p class="lede">The other angle: for each half-inning, how many hours into the session games get there. The shaded bands hold the middle 50% and the middle 80% of games. Add past games to see their path through the bands, and switch on the live games to see where this session's games stand right now. Colors are the home team's.</p>
+  <div class="panel" style="display:flex;flex-direction:column;gap:14px">
+    <div class="tools">
+      <div class="ctl"><label for="pkS">Season</label><select id="pkS"></select></div>
+      <div class="ctl"><label for="pkN">Session</label><select id="pkN"></select></div>
+      <div class="ctl" style="flex:2 1 220px"><label for="pkG">Add a past game</label><select id="pkG"></select></div>
+      <div class="seg"><button class="segbtn" type="button" id="pkSlow">Slowest game</button><button class="segbtn" type="button" id="pkFast">Fastest game</button><button class="segbtn" type="button" id="pkClear">Clear</button></div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="livebar" id="liveBar"></div>
+    <div class="tablewrap"><svg id="fanSvg" viewBox="0 0 720 322" role="img" aria-label="Hours to reach each half-inning, percentile bands"></svg></div>
+    <div class="note" id="fanNote"></div>
+  </div>
+  <div class="panel tablewrap" id="livePanel" style="padding:8px 10px" hidden><table id="liveTbl"></table></div>
+  <div class="panel tablewrap" style="padding:8px 10px"><table id="outTbl"></table></div>
+</section>
+
+<section id="lookup">
+  <h2>Where does this game stand?</h2>
+  <p class="lede">Pick the game's state and set the clock above. The page compares it with every game in the data that reached the same state, then projects the finish.</p>
+  <div class="panel" style="display:flex;flex-direction:column;gap:16px">
+    <div class="row">
+      <div class="ctl"><label for="lkInn">Inning</label><select id="lkInn"></select></div>
+      <div class="ctl"><label for="lkHalf">Half</label><select id="lkHalf"><option value="0">Top</option><option value="1">Bottom</option></select></div>
+      <div class="ctl"><label for="lkOuts">Outs</label><select id="lkOuts"><option>0</option><option>1</option><option>2</option></select></div>
+      <div class="ctl"><label for="lkDl">Deadline <b id="lblDl"></b></label><input id="lkDl" type="range" min="120" max="360" step="12"></div>
+    </div>
+    <p class="verdict" id="verdict"></p>
+    <div class="kpis" id="lkKpis"></div>
+  </div>
+  <p class="note" id="lkNote"></p>
+</section>
+
+<section id="method">
+  <h2>How this was measured</h2>
+  <ul class="plain">
+    <li>One row per plate appearance, read from the stadium thread dumps on Discord. The state before a PA begins when its ping goes up, so a game "reaches" N outs at the ping of the first PA that starts with N or more outs recorded. A game ends at its last result.</li>
+    <li>Elapsed time is hours since the session's first ping in the data. <span id="mLate"></span>, so the "game's first move" clock is offered as a second view.</li>
+    <li>Live games come from this site's own data, which has result times but no pings. The live clock starts at the session's first result minus <span id="mLag"></span> (the median gap between a session's first ping and its first result in the thread dumps), so live games sit on the same clock as the baseline.</li>
+    <li>These are real waits under today's 12h timer. A different timer would move every number here, so read them as the baseline a proposal would be measured against.</li>
+    <li>The lookup assumes a game in a given state is a random draw of games that reached that state. It cannot know how long the game has been sitting there, and a slow game tends to stay slow, so the projection leans optimistic for games that are already behind.</li>
+    <li>Built by <span style="font-family:var(--mono)">tools/pace_checkpoints.py</span>. The <span id="mN"></span> games are the ones with timestamps in the stadium thread dumps, not every game played.</li>
+  </ul>
+</section>
+
+</div>
+
+<script>
+(async () => {
+const $ = id => document.getElementById(id);
+let DATA;
+try { DATA = await (await fetch("../../data/pace_checkpoints.json", {cache: "no-cache"})).json(); }
+catch (e) { $("fN").parentElement.parentElement.insertAdjacentHTML("afterend", '<p class="note bad">The pace data did not load. Try reloading the page.</p>'); return; }
+const N = DATA.n, FINAL = 37, DAYS = 14;
+const COLORS = {"ACP":"#000cd1","ASS":"#fb9a87","BBEG":"#49f0c2","CAR":"#cdc5c5","GHG":"#efc333","GRZ":"#ff0013","HFX":"#ffc000","HMH":"#08ac00","KC":"#f7547e","MIA":"#0bd3d3","POR":"#00528d","RC":"#6a00ff","REK":"#99c0ff","RLY":"#5b974e","SMD":"#ea5233","SUN":"#933dc3"};
+const TEAMC = a => COLORS[a] || "#7a8794";
+const state = {sel: [], pkS: 0, pkN: 0, live: null, showLive: true, zoom: true, liveErr: "", t: 168, clock: "session", inn: 3, half: 0, outs: 0, dl: 240};
+$("fN").textContent = N; $("fS").textContent = DATA.sessions; $("mN").textContent = N;
+$("mLag").textContent = Math.round(DATA.startLag * 60) + " minutes";
+{ const late = DATA.off.filter(x => x > 1).length, vlate = DATA.off.filter(x => x >= 80).length;
+  $("mLate").textContent = late + " of the " + N + " games start more than an hour after that, and " + vlate + " start 80 hours or more later"; }
+$("fR").textContent = "Seasons " + Math.min(...DATA.meta.map(m => m.s)) + "-" + Math.max(...DATA.meta.map(m => m.s));
+
+/* Hour game gi reaches o outs recorded (o 1..36), o 37 = its last result, on the chosen clock. */
+const R = (gi, o) => o <= 0 ? 0 : Math.max(0, DATA.g[gi][o - 1] - (state.clock === "game" ? DATA.off[gi] : 0));
+function stateAt(gi, t) {
+  if (R(gi, 37) <= t) return FINAL;
+  let o = 0;
+  for (let k = 1; k <= 36; k++) { if (R(gi, k) <= t) o = k; else break; }
+  return o;
+}
+const quant = (arr, p) => { const a = arr.slice().sort((x, y) => x - y); return a[Math.floor(p / 100 * (a.length - 1))]; };
+const HALF = o => Math.floor(o / 3);                              /* 0 = top 1 ... 11 = bottom 6 */
+function label(o) {
+  if (o >= FINAL) return "Final";
+  const h = HALF(o);
+  return (h % 2 ? "Bot " : "Top ") + (Math.floor(h / 2) + 1) + ", " + (o % 3) + " out";
+}
+const inn = o => o >= FINAL ? "6.0+" : (o / 6).toFixed(1);
+function dur(h) { return h < 48 ? Math.round(h) + "h" : (h / 24).toFixed(1) + "d"; }
+function dhm(h) { const d = Math.floor(h / 24), r = Math.round(h - d * 24); return d ? d + "d " + r + "h" : r + "h"; }
+const pctS = x => Math.round(x * 100) + "%";
+function seg(el, opts, key, after) {
+  el.innerHTML = "";
+  opts.forEach(([v, text]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "segbtn"; b.textContent = text;
+    b.setAttribute("aria-pressed", String(state[key] === v));
+    b.onclick = () => { state[key] = v; after(); };
+    el.appendChild(b);
+  });
+}
+
+/* ---------- section 1: where the games are ---------- */
+function statesAt(t) { const a = []; for (let g = 0; g < N; g++) a.push(stateAt(g, t)); return a; }
+function renderWhere() {
+  const t = state.t, sts = statesAt(t);
+  $("rT").innerHTML = "Day " + (t / 24).toFixed(1) + "<small>" + t + "h in</small>";
+  $("lblClk").textContent = dhm(t);
+  const done = sts.filter(s => s === FINAL).length;
+  const med = quant(sts, 50);
+  $("rDone").textContent = done + " of " + N + " (" + pctS(done / N) + ")";
+  $("rMed").textContent = label(med);
+  /* half-inning buckets: 0..11, 12 = extra innings, 13 = final */
+  const buckets = new Array(14).fill(0);
+  sts.forEach(s => { buckets[s === FINAL ? 13 : s >= 36 ? 12 : HALF(s)]++; });
+  const names = []; for (let i = 0; i < 12; i++) names.push((i % 2 ? "B" : "T") + (Math.floor(i / 2) + 1)); names.push("Ext", "Final");
+  const W = 720, H = 250, L = 34, Rr = 12, T = 14, B = 44, pw = W - L - Rr, ph = H - T - B;
+  const mx = Math.max(4, Math.ceil(Math.max(...buckets) / 4) * 4), bw = pw / 14;
+  let s = "";
+  for (let k = 0; k <= 4; k++) { const v = mx * k / 4, y = T + ph - v / mx * ph; s += `<line class="gl" x1="${L}" x2="${W - Rr}" y1="${y}" y2="${y}"/><text class="tx" x="${L - 6}" y="${y + 4}" text-anchor="end">${Math.round(v)}</text>`; }
+  buckets.forEach((c, i) => {
+    const x = L + i * bw + 3, h = c / mx * ph, y = T + ph - h, fill = i === 13 ? "var(--good)" : i === 12 ? "var(--warm)" : "var(--accent)";
+    s += `<rect x="${x}" y="${y}" width="${bw - 6}" height="${h}" rx="3" fill="${fill}"/>`;
+    if (c) s += `<text class="tx fg" x="${x + (bw - 6) / 2}" y="${y - 4}" text-anchor="middle">${c}</text>`;
+    s += `<text class="tx" x="${x + (bw - 6) / 2}" y="${T + ph + 16}" text-anchor="middle">${names[i]}</text>`;
+  });
+  s += `<text class="tx" x="${L}" y="${H - 6}">Games by half-inning (T = top, B = bottom, Ext = extra innings), at hour ${t}</text>`;
+  $("distSvg").innerHTML = s;
+  const mk = p => { const o = quant(sts, p); return [label(o), inn(o)]; };
+  $("distKpis").innerHTML = [[10, "Slowest 10%"], [25, "25th percentile"], [50, "Median game"], [75, "75th percentile"], [90, "Fastest 10%"]]
+    .map(([p, n]) => { const [l, i] = mk(p); return `<div class="kpi"><span>${n}</span><span>${l}</span><small>${i} innings done</small></div>`; }).join("");
+  /* day table */
+  let h = `<thead><tr><th>End of day</th><th>Finished</th><th>Slowest 10%</th><th>25th</th><th>Median</th><th>75th</th><th>Fastest 10%</th></tr></thead><tbody>`;
+  for (let d = 1; d <= DAYS; d++) {
+    const st = statesAt(d * 24), dn = st.filter(x => x === FINAL).length;
+    const cells = [10, 25, 50, 75, 90].map(p => { const o = quant(st, p); return `<td>${label(o)}<small>${inn(o)}</small></td>`; }).join("");
+    h += `<tr class="pick${d * 24 === t ? " sel" : ""}" data-h="${d * 24}"><td>Day ${d}</td><td>${pctS(dn / N)}</td>${cells}</tr>`;
+  }
+  $("dayTbl").innerHTML = h + "</tbody>";
+  $("dayTbl").querySelectorAll("tr.pick").forEach(r => r.onclick = () => { state.t = +r.dataset.h; $("clk").value = state.t; renderAll(); });
+}
+
+/* ---------- section 2: hours to reach each checkpoint ---------- */
+function outStats(o) { const a = []; for (let g = 0; g < N; g++) a.push(R(g, o)); return {a, q: [10, 25, 50, 75, 90].map(p => quant(a, p))}; }
+function renderOuts() {
+  const all = []; for (let o = 1; o <= 37; o++) all.push(outStats(o).q);
+  const liveOn = !!(state.live && state.showLive && state.clock === "session"), zoom = liveOn && state.zoom, tNow = liveOn ? liveElapsed() : 0;
+  const xMax = zoom ? Math.min(36, Math.max(12, Math.ceil((Math.max(...state.live.games.map(g => Math.min(g.o, 36))) + 4) / 3) * 3)) : 36, last = zoom ? xMax : 37;
+  const top = zoom ? Math.ceil(Math.max(tNow * 1.3, all[xMax - 1][4] * 1.05) / 12) * 12 : Math.ceil(Math.max(...all.map(q => q[4])) / 48) * 48;
+  const step = top <= 48 ? 6 : top <= 120 ? 12 : top <= 240 ? 24 : 48;
+  const W = 720, H = 322, L = 46, Rr = 14, T = 14, B = 30, pw = W - L - Rr, ph = H - T - B;
+  const X = o => zoom ? L + o / xMax * pw : (o >= 37 ? L + pw : L + o / 36 * (pw - 44)), Y = h => T + ph - h / top * ph;
+  const hl = h => top <= 72 ? h + "h" : (h % 24 ? (h / 24).toFixed(1) : h / 24) + "d";
+  let s = "";
+  for (let h = 0; h <= top; h += step) s += `<line class="gl" x1="${L}" x2="${W - Rr}" y1="${Y(h)}" y2="${Y(h)}"/><text class="tx" x="${L - 6}" y="${Y(h) + 4}" text-anchor="end">${hl(h)}</text>`;
+  const fan = [[0, 0, 0, 0, 0]].concat(all.slice(0, last));   /* index = outs recorded, 0 outs at hour 0 */
+  const band = (lo, hi, c) => { const up = fan.map((q, i) => `${X(i)},${Y(q[hi])}`), dn = fan.map((q, i) => `${X(i)},${Y(q[lo])}`).reverse(); return `<polygon points="${up.concat(dn).join(" ")}" fill="${c}"/>`; };
+  s += band(0, 4, "var(--band)") + band(1, 3, "var(--band2)");
+  s += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="${fan.map((q, i) => `${X(i)},${Y(q[2])}`).join(" ")}"/>`;
+  for (let k = 1; k <= 12; k++) {   /* each label sits centered across its half-inning, with a tick where it ends */
+    const o = k * 3; if (o > last || o > 36) continue;
+    s += `<line class="ax" x1="${X(o)}" x2="${X(o)}" y1="${T + ph}" y2="${T + ph + 5}"/><text class="tx" x="${X(o - 1.5)}" y="${T + ph + 18}" text-anchor="middle">${(k % 2 ? "T" : "B") + Math.ceil(k / 2)}</text>`;
+  }
+  if (!zoom) s += `<text class="tx" x="${X(37)}" y="${T + ph + 18}" text-anchor="end">Final</text>`;
+  state.sel.forEach(i => {
+    const m = DATA.meta[i], c = TEAMC(m.home), pts = [`${X(0)},${Y(0)}`]; for (let o = 1; o <= last; o++) pts.push(`${X(o)},${Y(Math.min(R(i, o), top))}`);
+    s += `<polyline fill="none" stroke="var(--surface)" stroke-width="5.5" stroke-linejoin="round" points="${pts.join(" ")}"/><polyline fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" points="${pts.join(" ")}"/>` +
+         `<text class="tx fg" x="${X(last) - 4}" y="${Y(Math.min(R(i, last), top)) - 7}" text-anchor="end">${esc(gname(m))}</text>`;
+  });
+  if (liveOn) {
+    /* dots with the same outs sit on top of each other: stack them. Labels go right of the dot, else left, else up or down on a leader line. */
+    /* where several games share a state, the true grid point gets a small anchor dot and the games stack above it on a stem */
+    const dots = [], cnt = {}, yNow = Y(Math.min(tNow, top)), live = state.live.games.slice().sort((p, q) => p.o - q.o);
+    live.forEach(g => { const o = Math.min(g.o, 36); cnt[o] = (cnt[o] || 0) + 1; });
+    const seen = {};
+    live.forEach(g => { const o = Math.min(g.o, 36), n = seen[o] = (seen[o] || 0) + 1; dots.push({g, x: X(o), y: cnt[o] > 1 ? yNow - n * 15 : yNow}); });
+    s += `<line x1="${L}" x2="${W - Rr}" y1="${yNow}" y2="${yNow}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="5 4"/><text class="tx" x="${L + 4}" y="${yNow - 5}">now, ${dhm(tNow)} in</text>`;
+    Object.entries(cnt).forEach(([o, n]) => {
+      if (n < 2) return;
+      const x = X(+o);
+      s += `<line x1="${x}" x2="${x}" y1="${yNow}" y2="${yNow - n * 15}" stroke="var(--fg)" stroke-width="1.5"/><circle cx="${x}" cy="${yNow}" r="3.5" fill="var(--fg)"><title>${n} games at ${label(+o)}</title></circle>` +
+        `<text class="tx fg" x="${x}" y="${yNow + 15}" text-anchor="middle">×${n}</text>`;
+    });
+    const boxes = dots.map(d => [d.x - 8, d.y - 8, d.x + 8, d.y + 8]).concat(Object.entries(cnt).filter(([, n]) => n > 1).map(([o]) => [X(+o) - 10, yNow - 4, X(+o) + 10, yNow + 18])), hit = (b, c) => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1];
+    const inside = b => b[0] >= L && b[2] <= W - Rr && b[1] >= T - 2 && b[3] <= T + ph + 2;
+    let marks = "";
+    dots.forEach(d => {
+      const w = d.g.home.length * 7 + 4, h = 14, cands = [
+        {b: [d.x + 10, d.y - h / 2, d.x + 10 + w, d.y + h / 2], tx: d.x + 10, ty: d.y + 4, a: "start"},
+        {b: [d.x - 10 - w, d.y - h / 2, d.x - 10, d.y + h / 2], tx: d.x - 10, ty: d.y + 4, a: "end"}];
+      [24, 38, 52].forEach(dy => cands.push({b: [d.x - w / 2, d.y - dy - h / 2, d.x + w / 2, d.y - dy + h / 2], tx: d.x, ty: d.y - dy + 4, a: "middle", lead: [d.x, d.y - 8, d.x, d.y - dy + h / 2]}));
+      [24, 38].forEach(dy => cands.push({b: [d.x - w / 2, d.y + dy - h / 2, d.x + w / 2, d.y + dy + h / 2], tx: d.x, ty: d.y + dy + 4, a: "middle", lead: [d.x, d.y + 8, d.x, d.y + dy - h / 2]}));
+      const c = cands.find(c => inside(c.b) && !boxes.some(x => hit(c.b, x))) || cands[0];
+      boxes.push(c.b);
+      if (c.lead) marks += `<line x1="${c.lead[0]}" y1="${c.lead[1]}" x2="${c.lead[2]}" y2="${c.lead[3]}" stroke="var(--muted)" stroke-width="1"/>`;
+      marks += `<text class="tx fg" x="${c.tx}" y="${c.ty}" text-anchor="${c.a}">${esc(d.g.home)}</text>`;
+    });
+    dots.forEach(d => { s += `<circle cx="${d.x}" cy="${d.y}" r="6.5" fill="${TEAMC(d.g.home)}" stroke="var(--fg)" stroke-width="1.5"><title>${esc(d.g.away)} @ ${esc(d.g.home)}: ${label(d.g.o)}</title></circle>`; });
+    s += marks;
+  }
+  const lo = state.lk;   /* the lookup point */
+  if (lo && lo.o >= 1 && lo.o <= Math.min(36, xMax) && state.t <= top && !liveOn) s += `<circle cx="${X(lo.o)}" cy="${Y(Math.min(state.t, top))}" r="6" fill="var(--hot)" stroke="var(--surface)" stroke-width="2"/><text class="tx fg" x="${Math.min(X(lo.o) + 10, W - 110)}" y="${Y(Math.min(state.t, top)) - 8}">your game</text>`;
+  $("fanSvg").innerHTML = s;
+  const f = all[36];
+  $("fanNote").textContent = "Line: median game. Dark band: middle 50%. Light band: middle 80%. A median game is over at " + dhm(f[2]) + ". The quickest 10% finish by " + dhm(f[0]) + ", the slowest 10% take " + dhm(f[4]) + " or longer. Half the games reach the 6th inning by " + dhm(all[29][2]) + ".";
+  let h = `<thead><tr><th>Checkpoint</th><th>Innings done</th><th>Fastest 10%</th><th>25th</th><th>Median</th><th>75th</th><th>Slowest 10%</th></tr></thead><tbody>`;
+  const rows = []; for (let k = 1; k <= 12; k++) rows.push([k * 3, (k % 2 ? "Top " : "Bottom ") + Math.ceil(k / 2) + " over"]); rows.push([37, "Game over"]);
+  rows.forEach(([o, name]) => {
+    const q = all[o - 1];
+    h += `<tr><td>${name}</td><td>${o === 37 ? "6.0+" : (o / 6).toFixed(1)}</td>${q.map(v => `<td>${dhm(v)}<small>${Math.round(v)}h</small></td>`).join("")}</tr>`;
+  });
+  $("outTbl").innerHTML = h + "</tbody>";
+}
+
+/* where a game with o outs recorded at hour t stands against every past game that reached o */
+function stats(o, t, dl) {
+  const oo = Math.min(Math.max(o, 1), 36);
+  const reached = [], rem = [];
+  for (let g = 0; g < N; g++) { reached.push(R(g, oo)); rem.push(Math.max(0, R(g, 37) - R(g, oo))); }
+  const medReach = quant(reached, 50), remMed = quant(rem, 50);
+  return {medReach, lag: t - medReach, aheadShare: reached.filter(x => x > t).length / N, behindShare: reached.filter(x => x < t).length / N,
+          remMed, by: rem.filter(r => t + r <= dl).length / N};
+}
+const gname = m => m.away + " @ " + m.home;
+const gtag = m => "S" + m.s + " #" + String(m.n).padStart(2, "0");
+
+/* ---------- past games picker and live games ---------- */
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])); }
+function renderPicker() {
+  const seasons = [...new Set(DATA.meta.map(m => m.s))].sort((a, b) => b - a);
+  if (!seasons.includes(state.pkS)) state.pkS = seasons[0];
+  const sessions = [...new Set(DATA.meta.filter(m => m.s === state.pkS).map(m => m.n))].sort((a, b) => a - b);
+  if (!sessions.includes(state.pkN)) state.pkN = sessions[0];
+  $("pkS").innerHTML = seasons.map(s => `<option value="${s}">Season ${s}</option>`).join(""); $("pkS").value = state.pkS;
+  $("pkN").innerHTML = sessions.map(n => `<option value="${n}">Session ${n}</option>`).join(""); $("pkN").value = state.pkN;
+  const idx = []; DATA.meta.forEach((m, i) => { if (m.s === state.pkS && m.n === state.pkN) idx.push(i); });
+  $("pkG").innerHTML = `<option value="">Choose a game (${idx.length})</option>` +
+    idx.map(i => `<option value="${i}"${state.sel.includes(i) ? " disabled" : ""}>${esc(gname(DATA.meta[i]))} · over in ${dhm(R(i, 37))}</option>`).join("");
+  $("chips").innerHTML = state.sel.length ? state.sel.map(i => { const m = DATA.meta[i];
+    return `<button class="chip" type="button" data-i="${i}" title="Remove"><i style="background:${TEAMC(m.home)}"></i>${esc(gname(m))}<b>${gtag(m)} · ${dhm(R(i, 37))}</b>✕</button>`; }).join("")
+    : `<span class="note">No past game added yet. Pick a season, session and game above.</span>`;
+  $("chips").querySelectorAll(".chip").forEach(b => b.onclick = () => { state.sel = state.sel.filter(i => i !== +b.dataset.i); renderOuts(); renderPicker(); });
+}
+function addGame(i) { if (i == null || state.sel.includes(i) || state.sel.length >= 6) return; state.sel.push(i); renderOuts(); renderPicker(); }
+function liveElapsed() { return state.live ? (Date.parse(state.live.asOf) - Date.parse(state.live.sessionStart)) / 3600000 : 0; }
+function renderLive() {
+  const bar = $("liveBar"), L = state.live;
+  if (!L) { bar.textContent = state.liveErr || "Live games: loading..."; $("livePanel").hidden = true; return; }
+  const when = "as of " + new Date(L.asOf).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago"}) + " CT";
+  bar.innerHTML = `<label><input type="checkbox" id="liveOn"${state.showLive ? " checked" : ""}> Show the ${L.games.length} games in S${L.season} session ${L.session}</label><label><input type="checkbox" id="liveZoom"${state.zoom ? " checked" : ""}> Zoom in on them</label><span>${esc(when)}, ${dhm(liveElapsed())} into the session (updates every few minutes)</span>` +
+    (state.clock === "game" ? `<span class="bad">Live dots use the session clock: switch "Start the clock at" above.</span>` : "");
+  $("liveOn").onchange = e => { state.showLive = e.target.checked; renderOuts(); renderLive(); };
+  $("liveZoom").onchange = e => { state.zoom = e.target.checked; renderOuts(); };
+  const show = state.showLive && state.clock === "session";
+  $("livePanel").hidden = !show;
+  if (!show) return;
+  const t = liveElapsed(), rows = L.games.map(g => ({g, s: stats(g.o, t, state.dl)})).sort((a, b) => b.s.lag - a.s.lag);
+  $("liveTbl").innerHTML = `<thead><tr><th>Game</th><th>State</th><th>Score</th><th>Median game got here at</th><th>This game</th><th>Finish by day ${(state.dl / 24).toFixed(1)}</th></tr></thead><tbody>` +
+    rows.map(({g, s}) => `<tr><td><span class="sw" style="background:${TEAMC(g.home)}"></span>${esc(g.away)} @ ${esc(g.home)}</td><td>${g.final ? "Final" : label(g.o)}</td><td>${g.awayScore}-${g.homeScore}</td><td>${dhm(s.medReach)}</td>` +
+      `<td class="${s.lag > 12 ? "bad" : s.lag < -12 ? "ok" : ""}">${Math.abs(s.lag) < 1 ? "on pace" : dhm(Math.abs(s.lag)) + (s.lag > 0 ? " behind" : " ahead")}</td><td>${g.final ? "-" : pctS(s.by)}</td></tr>`).join("") + "</tbody>";
+}
+/* Live games: the newest session in this site's data. Play timestamps are Central with no zone; the session starts at its first result minus
+   DATA.startLag (first ping to first result, median in the thread dumps), the clock the baseline uses. */
+function centralToUtc(naive) {
+  const [d, t] = naive.split("T"), [y, mo, da] = d.split("-").map(Number), [h, mi, se] = (t || "0:0:0").split(":").map(Number);
+  const sun = (m, nth) => { const f = new Date(Date.UTC(y, m, 1)).getUTCDay(); return 1 + (7 - f) % 7 + (nth - 1) * 7; };
+  const local = Date.UTC(y, mo - 1, da, h, mi, se || 0), dstOn = Date.UTC(y, 2, sun(2, 2), 2), dstOff = Date.UTC(y, 10, sun(10, 1), 2);
+  return local + (local >= dstOn && local < dstOff ? 5 : 6) * 3600000;
+}
+let liveStart = null;   /* {session, ms}: the first result never changes once a session has one */
+async function startLive() {
+  try {
+    const meta = await (await fetch("../../data/meta.json", {cache: "no-cache"})).json();
+    const session = Math.max(...Object.keys(meta.games).map(Number));
+    if (!liveStart || liveStart.session !== session) {
+      const plays = await (await fetch("../../data/plays_" + String(session).padStart(2, "0") + ".json", {cache: "no-cache"})).json();
+      const ts = plays.map(p => p.timestamp).filter(Boolean).map(centralToUtc);
+      liveStart = ts.length ? {session, ms: Math.min(...ts)} : null;
+    }
+    Object.entries(meta.teams || {}).forEach(([a, t]) => { if (t && /^[0-9a-f]{6}$/i.test(t.primary_hex || "")) COLORS[a] = "#" + t.primary_hex; });
+    const games = (meta.games[session] || []).filter(g => g.game_code && !g.is_game_final).map(g => {
+      const h = g.inning || 1;
+      return {id: g.game_code, away: g.away_team_abbr, home: g.home_team_abbr, o: (h - 1) * 6 + (g.half === "bottom" ? 3 : 0) + (g.outs_after || 0),
+              awayScore: g.away_score, homeScore: g.home_score, final: false};
+    });
+    if (!liveStart || !games.length) { state.live = null; state.liveErr = "No games in progress in S" + meta.season + " session " + session + "."; }
+    else state.live = {asOf: meta.built_at, season: meta.season, session, sessionStart: new Date(liveStart.ms - DATA.startLag * 3600000).toISOString(), games};
+  } catch (e) { state.live = null; state.liveErr = "The live games did not load."; }
+  renderLive(); renderOuts();
+}
+setInterval(() => { if (!document.hidden) startLive(); }, 5 * 60000);
+
+/* ---------- section 3: one game ---------- */
+function renderLookup() {
+  const o = state.half * 3 + (state.inn - 1) * 6 + state.outs, t = state.t, dl = state.dl;
+  state.lk = {o};
+  $("lblDl").textContent = dhm(dl);
+  const reached = []; for (let g = 0; g < N; g++) reached.push(R(g, o));
+  const rem = []; for (let g = 0; g < N; g++) rem.push(Math.max(0, R(g, 37) - R(g, o)));
+  const behindShare = reached.filter(x => x < t).length / N, aheadShare = reached.filter(x => x > t).length / N;
+  const medReach = quant(reached, 50), lag = t - medReach;
+  const fin = rem.map(r => t + r), by = fin.filter(x => x <= dl).length / N;
+  const leftOuts = Math.max(36 - o, 0), halves = leftOuts / 3, need = halves ? (dl - t) / halves : 0, typ = halves ? quant(rem, 50) / halves : 0;
+  const lagTxt = Math.abs(lag) < 1 ? "right on the median pace" : dhm(Math.abs(lag)) + (lag > 0 ? " behind" : " ahead of") + " the median pace";
+  $("verdict").innerHTML = `<b>${label(o)} at hour ${t} (day ${(t / 24).toFixed(1)}).</b> ` +
+    `The median game reached this state at hour ${Math.round(medReach)} (day ${(medReach / 24).toFixed(1)}), so this game is <b class="${lag > 24 ? "bad" : lag < -24 ? "ok" : ""}">${lagTxt}</b>. ` +
+    `It is further along than ${pctS(aheadShare)} of games were at this state and behind ${pctS(behindShare)} of them. ` +
+    `From here a median game needs ${dhm(quant(rem, 50))} more, which puts the finish at day ${((t + quant(rem, 50)) / 24).toFixed(1)}; ` +
+    `<b class="${by < 0.5 ? "bad" : "ok"}">${pctS(by)} of games from this state would finish by day ${(dl / 24).toFixed(1)}</b>.`;
+  $("lkKpis").innerHTML = [
+    [lag > 0 ? "Behind the median" : "Ahead of the median", dhm(Math.abs(lag))],
+    ["Finish, median", "Day " + ((t + quant(rem, 50)) / 24).toFixed(1), "range day " + ((t + quant(rem, 10)) / 24).toFixed(1) + " to " + ((t + quant(rem, 90)) / 24).toFixed(1)],
+    ["Chance by the deadline", pctS(by), "deadline day " + (dl / 24).toFixed(1)],
+    ["Pace needed", halves ? need.toFixed(1) + "h per half-inning" : "-", halves ? "typical from here: " + typ.toFixed(1) + "h" : "game is at its end"]]
+    .map(([a, b, c]) => `<div class="kpi"><span>${a}</span><span>${b}</span>${c ? `<small>${c}</small>` : ""}</div>`).join("");
+  $("lkNote").textContent = "Pace needed is the hours left before the deadline divided by the half-innings left in a 6-inning game. The typical figure is what games from this state actually took, per half-inning. Games that ended with fewer than 36 outs (walk-offs) count as finished.";
+}
+
+function renderAll() { renderWhere(); renderLookup(); renderOuts(); renderPicker(); renderLive(); seg($("clockSeg"), [["session", "Since the session started"], ["game", "Since the game's first move"]], "clock", renderAll); }
+const innSel = $("lkInn"); for (let i = 1; i <= 6; i++) innSel.add(new Option(i, i));
+innSel.value = state.inn; $("lkHalf").value = state.half; $("lkOuts").value = state.outs; $("lkDl").value = state.dl; $("clk").value = state.t;
+$("clk").oninput = e => { state.t = +e.target.value; renderAll(); };
+innSel.onchange = e => { state.inn = +e.target.value; renderAll(); };
+$("lkHalf").onchange = e => { state.half = +e.target.value; renderAll(); };
+$("lkOuts").onchange = e => { state.outs = +e.target.value; renderAll(); };
+$("lkDl").oninput = e => { state.dl = +e.target.value; renderAll(); };
+$("pkS").onchange = e => { state.pkS = +e.target.value; state.pkN = 0; renderPicker(); };
+$("pkN").onchange = e => { state.pkN = +e.target.value; renderPicker(); };
+$("pkG").onchange = e => { if (e.target.value !== "") addGame(+e.target.value); e.target.value = ""; };
+const order = () => DATA.meta.map((m, i) => i).sort((a, b) => R(a, 37) - R(b, 37));
+$("pkSlow").onclick = () => { const o = order().reverse().find(i => !state.sel.includes(i)); addGame(o); };
+$("pkFast").onclick = () => { const o = order().find(i => !state.sel.includes(i)); addGame(o); };
+$("pkClear").onclick = () => { state.sel = []; renderOuts(); renderPicker(); };
+renderAll();
+startLive();
+})();
+</script>
+</body>
+</html>
