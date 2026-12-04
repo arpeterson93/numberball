@@ -336,9 +336,10 @@ function renderOuts() {
     live.forEach(g => { const o = Math.min(g.o, 36); cnt[o] = (cnt[o] || 0) + 1; });
     const seen = {};
     if (state.adj) {   /* each game at its offense-adjusted hour, on a dotted stem from its true point on the "now" line */
-      live.forEach(g => { const o = Math.min(g.o, 36); dots.push({g, x: X(o), y: Y(Math.min(Math.max(adjT(g, tNow), 0), top))}); });
-      dots.sort((p, q) => p.x - q.x || p.y - q.y);
-      for (let i = 1; i < dots.length; i++) if (dots[i].x === dots[i - 1].x && dots[i].y - dots[i - 1].y < 14) dots[i].y = dots[i - 1].y + 14;
+      /* exact positions, no nudging: smaller see-through dots may overlap; games on the identical point (same outs and PAs) share one dot */
+      const at = {};
+      live.forEach(g => { const o = Math.min(g.o, 36), y = Y(Math.min(Math.max(adjT(g, tNow), 0), top)), k = o + "|" + Math.round(y * 2);
+        if (at[k]) at[k].gs.push(g); else dots.push(at[k] = {g, gs: [g], x: X(o), y}); });
       Object.keys(cnt).forEach(k => { cnt[k] = 1; });
       dots.forEach(d => { s += `<line x1="${d.x}" x2="${d.x}" y1="${yNow}" y2="${d.y}" stroke="var(--fg)" stroke-width="1.2" stroke-dasharray="2 2"/>`; });
       [...new Set(dots.map(d => d.x))].forEach(x => { s += `<circle cx="${x}" cy="${yNow}" r="3" fill="var(--fg)"/>`; });
@@ -350,11 +351,12 @@ function renderOuts() {
       s += `<line x1="${x}" x2="${x}" y1="${yNow}" y2="${yNow - n * 15}" stroke="var(--fg)" stroke-width="1.5"/><circle cx="${x}" cy="${yNow}" r="3.5" fill="var(--fg)"><title>${n} games at ${label(+o)}</title></circle>` +
         `<text class="tx fg" x="${x}" y="${yNow + 15}" text-anchor="middle">×${n}</text>`;
     });
-    const boxes = dots.map(d => [d.x - 8, d.y - 8, d.x + 8, d.y + 8]).concat(Object.entries(cnt).filter(([, n]) => n > 1).map(([o]) => [X(+o) - 10, yNow - 4, X(+o) + 10, yNow + 18])), hit = (b, c) => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1];
+    const rd = state.adj ? 5 : 6.5, tag = d => (d.gs || [d.g]).map(g => g.home).join("/");
+    const boxes = dots.map(d => [d.x - rd - 1.5, d.y - rd - 1.5, d.x + rd + 1.5, d.y + rd + 1.5]).concat(Object.entries(cnt).filter(([, n]) => n > 1).map(([o]) => [X(+o) - 10, yNow - 4, X(+o) + 10, yNow + 18])), hit = (b, c) => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1];
     const inside = b => b[0] >= L && b[2] <= W - Rr && b[1] >= T - 2 && b[3] <= T + ph + 2;
     let marks = "";
     dots.forEach(d => {
-      const w = d.g.home.length * 7 + 4, h = 14, cands = [
+      const w = tag(d).length * 7 + 4, h = 14, cands = [
         {b: [d.x + 10, d.y - h / 2, d.x + 10 + w, d.y + h / 2], tx: d.x + 10, ty: d.y + 4, a: "start"},
         {b: [d.x - 10 - w, d.y - h / 2, d.x - 10, d.y + h / 2], tx: d.x - 10, ty: d.y + 4, a: "end"}];
       [24, 38, 52].forEach(dy => cands.push({b: [d.x - w / 2, d.y - dy - h / 2, d.x + w / 2, d.y - dy + h / 2], tx: d.x, ty: d.y - dy + 4, a: "middle", lead: [d.x, d.y - 8, d.x, d.y - dy + h / 2]}));
@@ -362,9 +364,10 @@ function renderOuts() {
       const c = cands.find(c => inside(c.b) && !boxes.some(x => hit(c.b, x))) || cands[0];
       boxes.push(c.b);
       if (c.lead) marks += `<line x1="${c.lead[0]}" y1="${c.lead[1]}" x2="${c.lead[2]}" y2="${c.lead[3]}" stroke="var(--muted)" stroke-width="1"/>`;
-      marks += `<text class="tx fg" x="${c.tx}" y="${c.ty}" text-anchor="${c.a}">${esc(d.g.home)}</text>`;
+      marks += `<text class="tx fg" x="${c.tx}" y="${c.ty}" text-anchor="${c.a}">${esc(tag(d))}</text>`;
     });
-    dots.forEach(d => { s += `<circle cx="${d.x}" cy="${d.y}" r="6.5" fill="${TEAMC(d.g.home)}" stroke="var(--fg)" stroke-width="1.5"><title>${esc(d.g.away)} @ ${esc(d.g.home)}: ${label(d.g.o)}, ${d.g.pa} PAs (typical ${typPa(Math.min(d.g.o, 36))})</title></circle>`; });
+    dots.forEach(d => { s += `<circle cx="${d.x}" cy="${d.y}" r="${rd}" fill="${TEAMC(d.g.home)}"${state.adj ? ' fill-opacity=".8"' : ""} stroke="var(--fg)" stroke-width="${state.adj ? 1.2 : 1.5}"><title>` +
+      (d.gs || [d.g]).map(g => `${esc(g.away)} @ ${esc(g.home)}: ${label(g.o)}, ${g.pa} PAs (typical ${typPa(Math.min(g.o, 36))})`).join("&#10;") + `</title></circle>`; });
     s += marks;
   }
   const lo = state.lk;   /* the lookup point */
