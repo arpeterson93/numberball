@@ -12666,7 +12666,7 @@
       // (resultCat: "hitting" in card()); the slideshow's had its own
       // separate on-deck treatment until now.
       return '<div class="scene-result-line">' +
-        '<span class="result-pill offense">' + (m.pitching_change ? "Pitching Change" : "Now Batting") + "</span>" + pcNote(m) +
+        '<span class="result-pill offense">' + (m.pitching_change ? "Pitching Change" : "Now Batting") + "</span>" +
       "</div>";
     }
     var resultLabel = (data.meta.result_labels || {})[m.result] || m.result;
@@ -13267,7 +13267,10 @@
     var defense = m.defense || {};
     var chain = fieldingChain(m, flight);
     var text = "";
-    if (chain) {
+    if (m.is_on_deck && m.pitching_change && m.pitching_change.from_name) {
+      // A pitching change slide: "replaces X" goes on this line, under the pill, same small muted text as "Fielded by ..."
+      text = "replaces " + m.pitching_change.from_name;
+    } else if (chain) {
       // A chain position with no resolved name renders its bare position
       // code alone, no name to pair it with (e.g. "6-4-3: SS Uraz to 2B to
       // 1B Sexton") - but if NOTHING in the chain resolved, the line would
