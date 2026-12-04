@@ -149,6 +149,7 @@ input[type=number]{font:500 14px var(--mono);background:var(--surface);color:var
       <div class="ctl"><label for="pkN">Session</label><select id="pkN"></select></div>
       <div class="ctl" style="flex:2 1 220px"><label for="pkG">Add a past game</label><select id="pkG"></select></div>
       <div class="seg"><button class="segbtn" type="button" id="pkSlow">Slowest game</button><button class="segbtn" type="button" id="pkFast">Fastest game</button><button class="segbtn" type="button" id="pkClear">Clear</button></div>
+      <label class="adjtog" title="Extends the chart past the 6th inning; shows with Zoom off"><input type="checkbox" id="extOn"> Show extra innings</label>
     </div>
     <div class="chips" id="chips"></div>
     <div class="livebar" id="liveBar"></div>
@@ -210,6 +211,19 @@ $("fR").textContent = "Seasons " + Math.min(...DATA.meta.map(m => m.s)) + "-" + 
 
 /* Hour game gi reaches o outs recorded (o 1..36), o 37 = its last result, on the chosen clock. */
 const R = (gi, o) => o <= 0 ? 0 : Math.max(0, DATA.g[gi][o - 1] - (state.clock === "game" ? DATA.off[gi] : 0));
+/* extra innings: XG[gi] = hours game gi reached 37, 38, ... outs recorded. Past the 6th, bands cover only games that got there (EXT_MIN or more). */
+const XG = {}; (DATA.x || []).forEach(([i, h]) => { XG[i] = h; });
+const RX = (gi, o) => Math.max(0, XG[gi][o - 37] - (state.clock === "game" ? DATA.off[gi] : 0));
+const EXT_MIN = 10, XMAXO = 36 + Math.max(0, ...Object.values(XG).map(h => h.length));
+function extQuants() {
+  const out = [];
+  for (let o = 37; o <= XMAXO; o++) {
+    const idx = Object.keys(XG).map(Number).filter(g => XG[g].length >= o - 36);
+    if (idx.length < EXT_MIN) break;
+    const a = idx.map(g => RX(g, o)); out.push({o, n: idx.length, q: [10, 25, 50, 75, 90].map(p => quant(a, p))});
+  }
+  return out;
+}
 function stateAt(gi, t) {
   if (R(gi, 37) <= t) return FINAL;
   let o = 0;
@@ -225,7 +239,7 @@ function label(o) {
 }
 const inn = o => o >= FINAL ? "6.0+" : (o / 6).toFixed(1);
 function dur(h) { return h < 48 ? Math.round(h) + "h" : (h / 24).toFixed(1) + "d"; }
-function dhm(h) { const d = Math.floor(h / 24), r = Math.round(h - d * 24); return d ? d + "d " + r + "h" : r + "h"; }
+function dhm(h) { const t = Math.round(h), d = Math.floor(t / 24), r = t - d * 24; return d ? d + "d " + r + "h" : r + "h"; }
 const pctS = x => Math.round(x * 100) + "%";
 function seg(el, opts, key, after) {
   el.innerHTML = "";
@@ -282,28 +296,38 @@ function outStats(o) { const a = []; for (let g = 0; g < N; g++) a.push(R(g, o))
 function renderOuts() {
   const all = []; for (let o = 1; o <= 37; o++) all.push(outStats(o).q);
   const liveOn = !!(state.live && state.showLive && state.clock === "session"), zoom = liveOn && state.zoom, tNow = liveOn ? liveElapsed() : 0;
+  const ext = !!state.extras && !zoom, xq = ext ? extQuants() : [], oMax = ext ? Math.ceil(XMAXO / 3) * 3 : 36;
   const tTop = liveOn ? Math.max(tNow, ...state.live.games.map(g => adjT(g, tNow))) : 0;
-  const xMax = zoom ? Math.min(36, Math.max(12, Math.ceil((Math.max(...state.live.games.map(g => Math.min(g.o, 36))) + 4) / 3) * 3)) : 36, last = zoom ? xMax : 37;
-  const top = zoom ? Math.ceil(Math.max(tTop * 1.3, all[xMax - 1][4] * 1.05) / 12) * 12 : Math.ceil(Math.max(...all.map(q => q[4])) / 48) * 48;
+  const xMax = zoom ? Math.min(36, Math.max(12, Math.ceil((Math.max(...state.live.games.map(g => Math.min(g.o, 36))) + 4) / 3) * 3)) : 36, last = zoom ? xMax : ext ? oMax : 37;
+  const top = zoom ? Math.ceil(Math.max(tTop * 1.3, all[xMax - 1][4] * 1.05) / 12) * 12
+    : Math.ceil(Math.max(...all.map(q => q[4]), ...(ext ? Object.keys(XG).map(g => RX(+g, 36 + XG[g].length)) : [])) / 48) * 48;
   const step = top <= 48 ? 6 : top <= 120 ? 12 : top <= 240 ? 24 : 48;
   const W = 720, H = 322, L = 46, Rr = 14, T = 14, B = 30, pw = W - L - Rr, ph = H - T - B;
-  const X = o => zoom ? L + o / xMax * pw : (o >= 37 ? L + pw : L + o / 36 * (pw - 44)), Y = h => T + ph - h / top * ph;
+  const X = o => zoom ? L + o / xMax * pw : ext ? L + o / oMax * pw : (o >= 37 ? L + pw : L + o / 36 * (pw - 44)), Y = h => T + ph - h / top * ph;
   const hl = h => top <= 72 ? h + "h" : (h % 24 ? (h / 24).toFixed(1) : h / 24) + "d";
   let s = "";
   for (let h = 0; h <= top; h += step) s += `<line class="gl" x1="${L}" x2="${W - Rr}" y1="${Y(h)}" y2="${Y(h)}"/><text class="tx" x="${L - 6}" y="${Y(h) + 4}" text-anchor="end">${hl(h)}</text>`;
-  const fan = [[0, 0, 0, 0, 0]].concat(all.slice(0, last));   /* index = outs recorded, 0 outs at hour 0 */
+  const fan = [[0, 0, 0, 0, 0]].concat(ext ? all.slice(0, 36).concat(xq.map(r => r.q)) : all.slice(0, last));
+  if (ext) {   /* each extra-inning game past the 6th as a thin line, and a marker where regulation ends */
+    Object.keys(XG).forEach(g => { const pts = [`${X(36)},${Y(R(+g, 36))}`].concat(XG[g].map((h, k) => `${X(37 + k)},${Y(RX(+g, 37 + k))}`));
+      s += `<polyline fill="none" stroke="var(--muted)" stroke-opacity=".45" stroke-width="1" points="${pts.join(" ")}"><title>${esc(gname(DATA.meta[+g]))}, ${gtag(DATA.meta[+g])}</title></polyline>`; });
+    s += `<line x1="${X(36)}" x2="${X(36)}" y1="${T}" y2="${T + ph}" stroke="var(--muted)" stroke-dasharray="4 4"/><text class="tx" x="${X(36) + 5}" y="${T + 11}">extra innings</text>`;
+  }   /* index = outs recorded, 0 outs at hour 0 */
   const band = (lo, hi, c) => { const up = fan.map((q, i) => `${X(i)},${Y(q[hi])}`), dn = fan.map((q, i) => `${X(i)},${Y(q[lo])}`).reverse(); return `<polygon points="${up.concat(dn).join(" ")}" fill="${c}"/>`; };
   s += band(0, 4, "var(--band)") + band(1, 3, "var(--band2)");
   s += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="${fan.map((q, i) => `${X(i)},${Y(q[2])}`).join(" ")}"/>`;
-  for (let k = 1; k <= 12; k++) {   /* each label sits centered across its half-inning, with a tick where it ends */
-    const o = k * 3; if (o > last || o > 36) continue;
+  for (let k = 1; k <= (ext ? oMax / 3 : 12); k++) {   /* each label sits centered across its half-inning, with a tick where it ends */
+    const o = k * 3; if (o > last || (!ext && o > 36)) continue;
     s += `<line class="ax" x1="${X(o)}" x2="${X(o)}" y1="${T + ph}" y2="${T + ph + 5}"/><text class="tx" x="${X(o - 1.5)}" y="${T + ph + 18}" text-anchor="middle">${(k % 2 ? "T" : "B") + Math.ceil(k / 2)}</text>`;
   }
-  if (!zoom) s += `<text class="tx" x="${X(37)}" y="${T + ph + 18}" text-anchor="end">Final</text>`;
+  if (!zoom && !ext) s += `<text class="tx" x="${X(37)}" y="${T + ph + 18}" text-anchor="end">Final</text>`;
   state.sel.forEach(i => {
-    const m = DATA.meta[i], c = TEAMC(m.home), pts = [`${X(0)},${Y(0)}`]; for (let o = 1; o <= last; o++) pts.push(`${X(o)},${Y(Math.min(R(i, o), top))}`);
-    s += `<polyline fill="none" stroke="var(--surface)" stroke-width="5.5" stroke-linejoin="round" points="${pts.join(" ")}"/><polyline fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" points="${pts.join(" ")}"/>` +
-         `<text class="tx fg" x="${X(last) - 4}" y="${Y(Math.min(R(i, last), top)) - 7}" text-anchor="end">${esc(gname(m))}</text>`;
+    const m = DATA.meta[i], c = TEAMC(m.home), pts = [[X(0), Y(0)]];
+    for (let o = 1; o <= (ext ? 36 : last); o++) pts.push([X(o), Y(Math.min(R(i, o), top))]);
+    if (ext && XG[i]) XG[i].forEach((h, k) => pts.push([X(37 + k), Y(Math.min(RX(i, 37 + k), top))]));
+    const pl = pts.map(p => p.join(",")).join(" "), end = pts[pts.length - 1];
+    s += `<polyline fill="none" stroke="var(--surface)" stroke-width="5.5" stroke-linejoin="round" points="${pl}"/><polyline fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" points="${pl}"/>` +
+         `<text class="tx fg" x="${end[0] - 4}" y="${end[1] - 7}" text-anchor="end">${esc(gname(m))}</text>`;
   });
   if (liveOn) {
     /* dots with the same outs sit on top of each other: stack them. Labels go right of the dot, else left, else up or down on a leader line. */
@@ -347,11 +371,12 @@ function renderOuts() {
   if (lo && lo.o >= 1 && lo.o <= Math.min(36, xMax) && state.t <= top && !liveOn) s += `<circle cx="${X(lo.o)}" cy="${Y(Math.min(state.t, top))}" r="6" fill="var(--hot)" stroke="var(--surface)" stroke-width="2"/><text class="tx fg" x="${Math.min(X(lo.o) + 10, W - 110)}" y="${Y(Math.min(state.t, top)) - 8}">your game</text>`;
   $("fanSvg").innerHTML = s;
   const f = all[36];
-  $("fanNote").textContent = "Line: median game. Dark band: middle 50%. Light band: middle 80%." + (liveOn && state.adj ? " Offense adjustment on: each live game sits where it would with typical offense, on a dotted stem from its real point on the now line; more plate appearances than typical moves it down." : "") + " A median game is over at " + dhm(f[2]) + ". The quickest 10% finish by " + dhm(f[0]) + ", the slowest 10% take " + dhm(f[4]) + " or longer. Half the games reach the 6th inning by " + dhm(all[29][2]) + ".";
+  $("fanNote").textContent = "Line: median game. Dark band: middle 50%. Light band: middle 80%." + (liveOn && state.adj ? " Offense adjustment on: each live game sits where it would with typical offense, on a dotted stem from its real point on the now line; more plate appearances than typical moves it down." : "") + (ext ? " Past the dashed line, the bands cover only the games that got that far (at least " + EXT_MIN + "), and each thin gray line is one extra-inning game." : state.extras && zoom ? " Extra innings show with Zoom off." : "") + " A median game is over at " + dhm(f[2]) + ". The quickest 10% finish by " + dhm(f[0]) + ", the slowest 10% take " + dhm(f[4]) + " or longer. Half the games reach the 6th inning by " + dhm(all[29][2]) + ".";
   let h = `<thead><tr><th>Checkpoint</th><th>Innings done</th><th>Fastest 10%</th><th>25th</th><th>Median</th><th>75th</th><th>Slowest 10%</th></tr></thead><tbody>`;
-  const rows = []; for (let k = 1; k <= 12; k++) rows.push([k * 3, (k % 2 ? "Top " : "Bottom ") + Math.ceil(k / 2) + " over"]); rows.push([37, "Game over"]);
-  rows.forEach(([o, name]) => {
-    const q = all[o - 1];
+  const rows = []; for (let k = 1; k <= 12; k++) rows.push([k * 3, (k % 2 ? "Top " : "Bottom ") + Math.ceil(k / 2) + " over", all[k * 3 - 1]]);
+  if (ext) xq.filter(r => r.o % 3 === 0).forEach(r => { const k = r.o / 3; rows.push([r.o, (k % 2 ? "Top " : "Bottom ") + Math.ceil(k / 2) + " over<small>" + r.n + " games</small>", r.q]); });
+  rows.push([37, "Game over", all[36]]);
+  rows.forEach(([o, name, q]) => {
     h += `<tr><td>${name}</td><td>${o === 37 ? "6.0+" : (o / 6).toFixed(1)}</td>${q.map(v => `<td>${dhm(v)}<small>${Math.round(v)}h</small></td>`).join("")}</tr>`;
   });
   $("outTbl").innerHTML = h + "</tbody>";
@@ -496,6 +521,7 @@ $("lkOuts").onchange = e => { state.outs = +e.target.value; renderAll(); };
 $("lkDl").oninput = e => { state.dl = +e.target.value; renderAll(); };
 $("lkPa").oninput = e => { state.lkPa = e.target.value === "" ? null : Math.max(0, Math.round(+e.target.value)); renderAll(); };
 $("adjOn").onchange = e => { state.adj = e.target.checked; renderAll(); };
+$("extOn").onchange = e => { state.extras = e.target.checked; renderOuts(); };
 $("pkS").onchange = e => { state.pkS = +e.target.value; state.pkN = 0; renderPicker(); };
 $("pkN").onchange = e => { state.pkN = +e.target.value; renderPicker(); };
 $("pkG").onchange = e => { if (e.target.value !== "") addGame(+e.target.value); e.target.value = ""; };

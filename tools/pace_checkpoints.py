@@ -9,6 +9,7 @@ docs/data/pace_checkpoints.json. The site build runs it after key_moments_build.
 Clock: play timestamps (Central, to the minute) mark when a result was posted. A session starts at the earliest play timestamp of any of
 its games, and a game reaches N outs recorded at the earliest timestamp among its plays that leave N or more outs recorded (so one late
 stamp can't hold it back). Outs recorded = (inning - 1) * 6 + (3 in the bottom) + outs after the play. A game ends at its last play.
+Extra-inning games also list the hour they reached each out count past 36 ("x"), for the page's extra-innings view.
 Plate appearances are plays other than steals, caught stealing, balks, catcher autos and blank results.
 Seasons 11 and later only (earlier plays have no timestamps); postseason sessions are left out (their scheduling differs).
 The Discord stadium-thread version of this baseline (ping times) is in git history; tools/pace_league.py still builds its input.
@@ -93,12 +94,14 @@ def build(data: str) -> dict:
                 else:                                         # ended short of o outs (walk-off, deadline): it is over
                     reach.append(round(float(h.max()), 2))
                     pas.append(int(pa[-1]))
+            extra = [round(float(first_at[np.nonzero(oa >= o)[0][0]]), 2) for o in range(37, int(oa.max()) + 1)]   # extra-inning outs it reached
             m = final[code]
             games.append({"id": code, "s": season, "n": int(g.sess.iloc[0]), "away": m.get("away_team_abbr"), "home": m.get("home_team_abbr"),
-                          "g": reach + [round(float(h.max()), 2)], "p": pas + [int(pa[-1])], "off": round(float(h.min()), 2)})
+                          "g": reach + [round(float(h.max()), 2)], "p": pas + [int(pa[-1])], "off": round(float(h.min()), 2), "x": extra})
     games.sort(key=lambda x: x["id"])
     return {"n": len(games), "sessions": len({(x["s"], x["n"]) for x in games}), "seasons": sorted(seen),
             "g": [x["g"] for x in games], "p": [x["p"] for x in games], "off": [x["off"] for x in games],
+            "x": [[i, x["x"]] for i, x in enumerate(games) if x["x"]],      # [game index, hours it reached 37, 38, ... outs recorded]
             "meta": [{k: x[k] for k in ("id", "s", "n", "away", "home")} for x in games]}
 
 
