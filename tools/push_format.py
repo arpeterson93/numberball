@@ -290,7 +290,7 @@ def title(m: dict) -> str:
         return "TIED UP" if tie else "LEAD CHANGE"
     if result == "K" and m.get("obc_before") == "111" and m.get("is_key_moment"):
         return "BASES-LOADED K"
-    if "bases_loaded" in tags:
+    if "bases_loaded" in tags and not scored:   # a run that scores says more than the situation (RBI SINGLE, WALK-IN RUN)
         return "BASES LOADED"
     if "double_play" in tags:
         return "DOUBLE PLAY"

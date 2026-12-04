@@ -278,7 +278,7 @@
       return tie ? "TIED UP" : "LEAD CHANGE";
     }
     if (result === "K" && m.obc_before === "111" && m.is_key_moment) return "BASES-LOADED K";
-    if (tag("bases_loaded")) return "BASES LOADED";
+    if (tag("bases_loaded") && !scored) return "BASES LOADED";   // a run that scores says more than the situation (RBI SINGLE, WALK-IN RUN)
     if (tag("double_play")) return "DOUBLE PLAY";
     if (result.slice(0, 2) === "SB" && tag("steal")) return has(STEAL_TITLE, result) ? STEAL_TITLE[result] : "STOLEN BASE";
     if (result.slice(0, 2) === "CS" && tag("steal")) return "CAUGHT STEALING";
