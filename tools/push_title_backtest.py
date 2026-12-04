@@ -76,7 +76,7 @@ def main() -> int:
     called = [m for m in km if pf.call_title(m)]
     games, seasons = len(by_game), len({str(c)[:2] for c in by_game})
     print(f"\nCUSTOM CALLS: {len(called)} of {len(km)} key moments, {len(called) / seasons:.1f} a season, {len(called) / games:.2f} a game")
-    kind = lambda m: ("HR dagger" if pf.call_title(m) == pf.DAGGER_CALL else "HR walk-off" if "walk_off" in m["tags"] else "HR grand slam" if pf.call_title(m) == pf.GRAND_SLAM_CALL   # noqa: E731
+    kind = lambda m: ("first run of the game" if not pf._play_call(m) else "HR dagger" if pf.call_title(m) == pf.DAGGER_CALL else "HR walk-off" if "walk_off" in m["tags"] else "HR grand slam" if pf.call_title(m) == pf.GRAND_SLAM_CALL   # noqa: E731
                       else "HR " + ("late / high leverage" if ("lead_change" in m["tags"] and (m.get("inning") or 0) >= 5) or (m.get("leverage") or 0) >= 1.5 else "other")
                       if m["result"] == "HR" else "strikeout" if m["result"] == "K" else "double play")
     for k, n in collections.Counter(kind(m) for m in called).most_common():

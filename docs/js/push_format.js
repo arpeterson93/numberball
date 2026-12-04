@@ -42,6 +42,8 @@
   var STRIKEOUT_CALLS = ["HE GONE!", "GRAB SOME PINE, MEAT", "STRIIIIKE THREE!", "RUNG 'EM UP", "PUNCHED OUT"];
   var DOUBLE_PLAY_CALLS = ["2 FOR THE PRICE OF 1", "PITCHER'S BEST FRIEND", "[TEAM] TURN 2"];
   var PLAIN_HOMERS = ["SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER"];
+  // the first run of the game: it replaces the GO-AHEAD title every time, unless a call above (the homer tiers) already took the play; [OFF] is the batting team's abbreviation
+  var FIRST_RUN_CALLS = ["[OFF] DRAWS 1ST BLOOD", "[OFF] STRIKES FIRST", "[OFF] PUSHES 1ST ACROSS", "[OFF] OPENS THE SCORING", "[OFF] SCORES FIRST", "[OFF] ON THE BOARD 1ST"];
   var HIGH_PERIOD = 3, MEANINGFUL_PERIOD = 10, STRIKEOUT_PERIOD = 3, STRIKEOUT_LEVERAGE = 2.0, DOUBLE_PLAY_PERIOD = 2, DOUBLE_PLAY_LEVERAGE = 1.5;
   var TEAMS = {};   // abbreviation -> nickname, set by setTeams() for [TEAM]
   var CLASSIC = { l: [["score", "inning"], ["batter"], ["pitcher"], ["scoring", "or", "diff_short"], ["result", "bases", "outs"]] };   // line 4: who scored, else P · S · D
@@ -337,6 +339,11 @@
       if (!nick) return "";
       call = call.replace("[TEAM]", nick.toUpperCase());
     }
+    if (call.indexOf("[OFF]") !== -1) {
+      var ab = m.off_team_abbr || "";
+      if (!ab) return "";
+      call = call.replace("[OFF]", ab.toUpperCase());
+    }
     return call.length <= TITLE_MAX ? call : "";
   }
   function pick(pool, h, m) {   // one call from the pool for this roll; the next one when it does not fit
@@ -348,7 +355,14 @@
     return "";
   }
   // a custom call for an important play, "" for most plays (see call_title in push_format.py)
-  function callTitle(m) {
+  function callTitle(m) { return playCall(m) || firstRunCall(m); }
+  // the first run of the game, 0-0 before the play: its GO-AHEAD title is replaced every time (a rarer title, such as NOBLETIGER or WALK-OFF, stays)
+  function firstRunCall(m) {
+    if ((m.runs || 0) <= 0 || (m.home_score || 0) + (m.away_score || 0) !== m.runs) return "";
+    if (title(m).indexOf("GO-AHEAD") !== 0) return "";
+    return pick(FIRST_RUN_CALLS, mix(m.play_num), m);
+  }
+  function playCall(m) {
     var result = m.result, tags = m.tags || [];
     function tag(t) { return tags.indexOf(t) !== -1; }
     if (result === null || result === undefined) return "";

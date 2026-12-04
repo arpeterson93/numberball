@@ -58,7 +58,11 @@ GRAND_SLAM_CALL = "GRAND SALAMI"   # a grand slam that changes the lead
 DAGGER_CALL = "IS THIS THE DAGGER?"   # a trailing team's homer that still leaves it down 5 or more
 STRIKEOUT_CALLS = ("HE GONE!", "GRAB SOME PINE, MEAT", "STRIIIIKE THREE!", "RUNG 'EM UP", "PUNCHED OUT")
 DOUBLE_PLAY_CALLS = ("2 FOR THE PRICE OF 1", "PITCHER'S BEST FRIEND", "[TEAM] TURN 2")
-PLAIN_HOMERS = ("SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER")   # a homer with one of these titles has nothing more to say and never gets a call
+PLAIN_HOMERS = ("SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER")
+# The first run of the game: it replaces the GO-AHEAD title every time, unless a call above (the homer tiers) already took the play. [OFF] is the
+# batting team's abbreviation (2 to 4 letters), so every call fits in a title.
+FIRST_RUN_CALLS = ("[OFF] DRAWS 1ST BLOOD", "[OFF] STRIKES FIRST", "[OFF] PUSHES 1ST ACROSS", "[OFF] OPENS THE SCORING", "[OFF] SCORES FIRST",
+                   "[OFF] ON THE BOARD 1ST")   # a homer with one of these titles has nothing more to say and never gets a call
 HIGH_PERIOD, MEANINGFUL_PERIOD = 3, 10   # a call on 1 in 3 late go-ahead / tying or high-leverage homers, 1 in 10 other homers with a bigger title
 STRIKEOUT_PERIOD, STRIKEOUT_LEVERAGE = 3, 2.0   # 1 in 3 strikeouts at leverage 2 or more
 DOUBLE_PLAY_PERIOD, DOUBLE_PLAY_LEVERAGE = 2, 1.5   # 1 in 2 double plays at leverage 1.5 or more
@@ -354,7 +358,7 @@ def _mix(n) -> int:
 
 
 def _expand(call: str, m: dict) -> str:
-    """The call with [NAME] / [TEAM] filled in, "" when it cannot be (no name or nickname) or does not fit in a title."""
+    """The call with [NAME] / [TEAM] / [OFF] filled in, "" when it cannot be (no name or nickname) or does not fit in a title."""
     if "[NAME]" in call:
         name = _name(m, "batter" if m.get("batter_name") else "featured", "last")
         if not name:
@@ -365,6 +369,11 @@ def _expand(call: str, m: dict) -> str:
         if not nick:
             return ""
         call = call.replace("[TEAM]", nick.upper())
+    if "[OFF]" in call:
+        abbr = m.get("off_team_abbr") or ""
+        if not abbr:
+            return ""
+        call = call.replace("[OFF]", abbr.upper())
     return call if len(call) <= TITLE_MAX else ""
 
 
@@ -379,6 +388,20 @@ def _pick(pool: tuple, h: int, m: dict) -> str:
 
 
 def call_title(m: dict) -> str:
+    """The custom call of a play: _play_call, else the first run of the game's (see _first_run_call). "" keeps the alert's title()."""
+    return _play_call(m) or _first_run_call(m)
+
+
+def _first_run_call(m: dict) -> str:
+    """The first run of the game, 0-0 before the play: its GO-AHEAD title is replaced every time (a rarer title, such as NOBLETIGER or WALK-OFF, stays)."""
+    if (m.get("runs") or 0) <= 0 or (m.get("home_score") or 0) + (m.get("away_score") or 0) != m.get("runs"):
+        return ""
+    if not title(m).startswith("GO-AHEAD"):
+        return ""
+    return _pick(FIRST_RUN_CALLS, _mix(m.get("play_num")), m)
+
+
+def _play_call(m: dict) -> str:
     """A custom call for an important play, "" for most plays (the alert keeps title()). Homers: IS THIS THE DAGGER? (a trailing team's homer that
     leaves it down 5 or more) and walk-offs and lead-changing grand slams always; a go-ahead or tying homer in the 5th or later, or any homer at
     leverage 1.5 or more, 1 in 3; any other homer with a bigger title than SOLO / 2-RUN / 3-RUN HOMER 1 in 10; a back-to-back keeps its own

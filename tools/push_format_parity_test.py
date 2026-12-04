@@ -45,8 +45,8 @@ def main() -> int:
     ctx.eval(f"window.MLNPushFmt.setTeams({json.dumps(meta['teams'])});")
     # the custom call of every play that can have one (homers, strikeouts, double plays), Python against JS
     keys = ["result", "tags", "play_num", "leverage", "home_score", "away_score", "batting_is_home", "obc_before", "obc_after", "inning", "half", "batter_name",
-            "batter_last", "featured_name", "featured_last", "def_team_abbr", "runs", "hr_streak", "is_key_moment", "is_half_inning_start", "situation_repeat", "outs_after"]
-    cand = [m for m in plays if m["result"] in ("HR", "K") or "double_play" in (m.get("tags") or [])]
+            "batter_last", "featured_name", "featured_last", "def_team_abbr", "runs", "hr_streak", "is_key_moment", "is_half_inning_start", "situation_repeat", "outs_after", "off_team_abbr"]
+    cand = [m for m in plays if m["result"] in ("HR", "K") or "double_play" in (m.get("tags") or []) or (m.get("runs") or 0) > 0]   # runs: the first run of a game
     ctx.eval(f"var CAND = {json.dumps([{k: m.get(k) for k in keys} for m in cand])};")
     js_calls = json.loads(ctx.eval("JSON.stringify(CAND.map(function (m) { return window.MLNPushFmt.callTitle(m); }))"))
     call_bad = sum(pf.call_title(m) != j for m, j in zip(cand, js_calls))
