@@ -222,6 +222,7 @@
   // WALK-OFF / GO-AHEAD / GAME-TYING plus what the play was; a result with no phrase gets "GO-AHEAD RUN" (a walk-off just "WALK-OFF")
   function prefixed(prefix, m, count) {
     var what = m.result === "HR" ? homer(m, count) : (has(SCORE_PHRASE, m.result) ? SCORE_PHRASE[m.result] : null);
+    if (what === "RBI DOUBLE PLAY" && (prefix === "GO-AHEAD" || prefix === "GAME-TYING")) return (prefix === "GO-AHEAD" ? "GO-AHEAD RUN" : "TYING RUN") + " ON DP";   // GO-AHEAD DOUBLE PLAY reads like a go-ahead double
     if (what) return prefix + " " + what.replace(/^RBI /, "");   // the prefix already says a run scored (iOS cuts a title at about 23 characters)
     return prefix === "WALK-OFF" ? prefix : prefix + " RUN";
   }

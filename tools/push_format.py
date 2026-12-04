@@ -161,6 +161,8 @@ def _prefixed(prefix: str, m: dict, count: bool = True) -> str:
     """WALK-OFF / GO-AHEAD / GAME-TYING plus what the play was; a result with no phrase gets "GO-AHEAD RUN" (a walk-off just "WALK-OFF")."""
     result = m.get("result")
     what = _homer(m, count) if result == "HR" else SCORE_PHRASE.get(result)
+    if what == "RBI DOUBLE PLAY" and prefix in ("GO-AHEAD", "GAME-TYING"):   # GO-AHEAD DOUBLE PLAY reads like a go-ahead double
+        return ("GO-AHEAD RUN" if prefix == "GO-AHEAD" else "TYING RUN") + " ON DP"
     if what:
         return f"{prefix} {what.removeprefix('RBI ')}"   # the prefix already says a run scored, and iOS cuts a title at about 23 characters
     return prefix if prefix == "WALK-OFF" else f"{prefix} RUN"
