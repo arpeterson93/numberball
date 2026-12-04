@@ -71,7 +71,8 @@ def build(data: str) -> dict:
         d = d.dropna(subset=["timestamp"]).copy()
         d["game_code"] = d.game_code.astype(str)
         d["sess"] = d.game_code.str[2:4].astype(int)
-        d["t"] = pd.to_datetime(d.timestamp).dt.tz_localize("America/Chicago", ambiguous=False, nonexistent="shift_forward").dt.tz_convert("UTC")
+        d["t"] = pd.to_datetime(d.timestamp).dt.tz_localize("America/Chicago", ambiguous="NaT", nonexistent="shift_forward").dt.tz_convert("UTC")
+        d = d.dropna(subset=["t"])                 # a play stamped in the repeated fall-back hour can't be placed; skip it
         d["oa"] = (d.inning.astype(int) - 1) * 6 + (d.half == "bottom") * 3 + d.outs_after.fillna(0).astype(int)
         d["pa"] = ~d.result.astype(str).str.match(NON_PA)
         d = d.sort_values(["game_code", "play_num"])
