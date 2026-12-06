@@ -415,8 +415,8 @@ def award_event(key: tuple, side_row: tuple, players: dict, logos: dict | None =
     name = pl.get("name") or r.get("name") or "A player"
     return {"teams": {team} if team else set(), "kind": "s", "player_ids": {pid}, "game": "", "payload": {
         "title": AWARD_TITLE[award],
-        "body": "\n".join((f"{name} · {team}" if team else name, award_stat_line(side, r), f"S{season} · Session {session}")),
-        "url": SITE + "?" + urllib.parse.urlencode({"player": pid, "side": "awd"}), **icon_for(logos, team)}}
+        "body": "\n".join((f"{name} · {team}" if team else name, award_stat_line(side, r))),   # the newest completed session is assumed: no season / session line
+        "url": SITE + "?" + urllib.parse.urlencode({"player": pid, "side": "awd"}), **icon_for(logos, team)}}   # opens the player's Awards tab
 
 
 def recap_ready(g: dict | None) -> bool:
