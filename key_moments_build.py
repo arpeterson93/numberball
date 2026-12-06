@@ -900,7 +900,22 @@ def moment_tags(state: dict) -> list[str]:
     return tags
 
 
-def _featured(ref: dict, state: dict, off: dict, deff: dict, defense: dict | None = None) -> dict:
+def _steal_runner(ref: dict, play: dict, runners_on_base: dict | None) -> dict | None:
+    """The runner of a steal, caught stealing or catcher auto when the sheet's runner column is blank (an auto steal, some older caught
+    stealings): the occupant of the base he left. SB2/CS2 leave 1st, SB3/CS3 2nd, SB4/CS4 3rd; otherwise the caught runner, else the lead
+    runner that moved; with a single runner on, that runner. None when the occupants don't say."""
+    occ = runners_on_base or {}
+    result = str(play.get("result") or "")
+    moves = [mv for mv in (utils.get_runner_moves(play.get("play_code")) or []) if mv.get("from") in occ and mv.get("from") != mv.get("to")]
+    want = {"2": "1B", "3": "2B", "4": "3B"}.get(result[2:3]) if result[:2] in ("SB", "CS") else None
+    outs = [mv for mv in moves if mv.get("to") == "OUT"] if result[:2] == "CS" else []
+    base = (want if want in occ else outs[0]["from"] if outs else max((mv["from"] for mv in moves), default=None)
+            or (next(iter(occ)) if len(occ) == 1 else None))
+    entry = occ.get(base)
+    return _player_view(ref, ref["name_to_id"].get(entry[0])) if entry else None
+
+
+def _featured(ref: dict, state: dict, off: dict, deff: dict, defense: dict | None = None, runners_on_base: dict | None = None) -> dict:
     """Which player the card headlines, which side of the play they're on,
     and their counterpart on the other side of the play (shown smaller on
     the card so a favorited player never goes unacknowledged just because
@@ -915,8 +930,10 @@ def _featured(ref: dict, state: dict, off: dict, deff: dict, defense: dict | Non
         # names him, so the card and alert say runner vs catcher instead of falling back to the pitcher
         catcher = _player_view(ref, ref["name_to_id"].get(defense["C"][0]))
     runner = _player_view(ref, play.get("runner_id"))
+    if not runner["id"] and (result[:2] in ("SB", "CS") or result == "cAuto"):
+        runner = _steal_runner(ref, play, runners_on_base) or runner   # an auto steal has no runner column: the batter is not the runner
 
-    if result in STEAL_SUCCESS_CODES and runner["id"]:
+    if (result in STEAL_SUCCESS_CODES or result == "cAuto") and runner["id"]:
         player, side = runner, "batting"
         counterpart = catcher if catcher["id"] else pitcher
     elif result in CAUGHT_STEALING_CODES:
@@ -948,7 +965,7 @@ def build_moment(ref: dict, state: dict, game: dict | None, tags: list[str],
                         else (play.get("home"), play.get("away")))
     off = _team_view(ref, off_key)
     deff = _team_view(ref, def_key)
-    feat = _featured(ref, state, off, deff, defense)
+    feat = _featured(ref, state, off, deff, defense, runners_on_base)
 
     wpa = state["wpa"]
     wp_after = state["wp_after"]

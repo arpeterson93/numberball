@@ -147,7 +147,7 @@ def _name(m: dict, key: str, style: str) -> str:
 
 def _people(m: dict, style: str) -> tuple[str, str]:
     """(batter or runner, "vs pitcher" or "vs catcher") with both names in one style, "full" or "last"."""
-    if m["result"][:2] in ("SB", "CS"):
+    if m["result"][:2] in ("SB", "CS") or m["result"] == "cAuto":
         ckey = "featured" if m.get("featured_side") == "fielding" else "counterpart"
         return (_name(m, "runner" if m.get("runner_name") else "batter", style),
                 f"vs {_name(m, ckey, style)}" if m.get(ckey + "_name") else "")

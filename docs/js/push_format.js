@@ -208,7 +208,7 @@
 
   // [batter or runner, "vs pitcher" or "vs catcher"] with both names in one style, "full" or "last"
   function people(m, style) {
-    var steal = m.result.slice(0, 2) === "SB" || m.result.slice(0, 2) === "CS";
+    var steal = m.result.slice(0, 2) === "SB" || m.result.slice(0, 2) === "CS" || m.result === "cAuto";
     if (steal) {
       var ckey = m.featured_side === "fielding" ? "featured" : "counterpart";
       return [name(m, m.runner_name ? "runner" : "batter", style), m[ckey + "_name"] ? "vs " + name(m, ckey, style) : ""];
