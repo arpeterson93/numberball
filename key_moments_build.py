@@ -1748,6 +1748,7 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
         "moment_count": sum(1 for m in rows if m["is_key_moment"]),
         "leverage_threshold": LEVERAGE_THRESHOLD,
         "wpa_threshold": WPA_THRESHOLD,
+        "recap_v": 1,   # game tiles carry game_awards: the push sender sends no game recaps against a build without it (a first run would recap every past game)
 
         # Shared lookups, so no play row has to repeat them.
         "teams": {
@@ -1954,6 +1955,17 @@ def _game_awards_from_game(game: dict | None, name_to_id: dict) -> dict[int, str
     _add(game.get("honorable_mention_2"), "hm")
     _add(game.get("honorable_mention_3"), "hm")
     return out or None
+
+
+def _game_awards_list(game: dict | None, name_to_id: dict) -> dict | None:
+    """{"potg": player_id or None, "hm": [player_ids]} for one game's Player of the Game and Honorable Mentions, in sheet order (the
+    push sender's game recap reads it from the game tile; _game_awards_from_game is the same picks keyed by player for the Stats tab)."""
+    if not game:
+        return None
+    pick = lambda name: name_to_id.get((name or "").strip())   # noqa: E731
+    potg = pick(game.get("player_of_game"))
+    hm = [pid for pid in (pick(game.get(k)) for k in ("honorable_mention_1", "honorable_mention_2", "honorable_mention_3")) if pid]
+    return {"potg": potg, "hm": hm} if potg or hm else None
 
 
 def _load_season_awards(sheet_id: str = SESSION_AWARDS_SHEET_ID) -> dict[str, list[list]] | None:
@@ -2440,6 +2452,9 @@ def _scoreboard(rows: list[dict], games: list[dict], session: int,
             dec = _pitcher_decisions_from_game(games_by_code.get(m["game_code"]), name_to_id)
             if dec:
                 tile["decisions"] = dec
+            ga = _game_awards_list(games_by_code.get(m["game_code"]), name_to_id)
+            if ga:
+                tile["game_awards"] = ga   # Player of the Game / Honorable Mentions, for the push game recap
         tiles.append(tile)
 
     # Scheduled games in this session with no play recorded yet - the

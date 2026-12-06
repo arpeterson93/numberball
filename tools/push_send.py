@@ -62,6 +62,8 @@ SEND_GAP = 1.0           # seconds between rounds of sends, so one device never 
 LABELS: dict = {}        # meta.json result_labels / result_short, set by main(), for the custom layouts
 SHORT: dict = {}
 MAX_NEW_FEATS = 40       # more new feats than this at once is a new feat type backfilling its history, not live play: send no feat alerts
+MAX_NEW_AWARDS = 9       # a session's three awards, a few sessions at most; more is a backfill, not news
+MAX_NEW_RECAPS = 16      # a session is 8 games; more than two sessions' worth at once is a backfill
 MAX_NEW_EVENTS = 250     # a rebuild that "creates" far more than this is a data reset, not live play: send nothing
 
 
@@ -361,6 +363,97 @@ def final_event(g: dict, plays: list[dict], labels: dict, logos: dict | None = N
         "url": link(g["game_code"]), **icon_for(logos, a if g["away_score"] > g["home_score"] else h if g["home_score"] > g["away_score"] else None)}}
 
 
+AWARD_TITLE = {"hitter": "HITTER OF THE SESSION", "pitcher": "PITCHER OF THE SESSION", "player": "PLAYER OF THE SESSION"}
+AWARD_ORDER = {"hitter": 0, "pitcher": 1, "player": 2}   # the biggest award last
+
+
+def session_awards(meta: dict) -> dict:
+    """(season, session, player_id, award) -> (side, stat row) for every Hitter / Pitcher / Player of the Session in this build's stats."""
+    out = {}
+    for sess, v in (meta.get("stats") or {}).items():
+        for side in ("batting", "pitching"):
+            for r in (v or {}).get(side) or []:
+                if r.get("award") in AWARD_TITLE and r.get("player_id"):
+                    out[(meta.get("season"), int(sess), r["player_id"], r["award"])] = (side, r)
+    return out
+
+
+def new_session_awards(old_meta: dict, new_meta: dict) -> list:
+    """The awards in the new build the previous one did not have, oldest session first and Player of the Session last. None without a baseline."""
+    if not (old_meta.get("stats") or {}):
+        return []
+    old = session_awards(old_meta)
+    fresh = [(k, v) for k, v in session_awards(new_meta).items() if k not in old]
+    return sorted(fresh, key=lambda kv: (kv[0][1], AWARD_ORDER[kv[0][3]]))
+
+
+def _plural(n: int, one: str, many: str | None = None) -> str:
+    return one if n == 1 else f"{n} {many or one}"
+
+
+def award_stat_line(side: str, r: dict) -> str:
+    """The session line of a winner: 3-for-3 · 2B · 3B · 2 RBI  /  6.0 IP · 4 H · 0 ER · 7 K · W"""
+    if side == "batting":
+        parts = [f'{r.get("h") or 0}-for-{r.get("ab") or 0}']
+        for key, one in (("2b", "2B"), ("3b", "3B"), ("hr", "HR")):
+            if r.get(key):
+                parts.append(one if r[key] == 1 else f"{r[key]} {one}")
+        for key, one in (("rbi", "RBI"), ("bb", "BB"), ("sb", "SB")):
+            if r.get(key):
+                parts.append(f"{r[key]} {one}" if one == "RBI" else (one if r[key] == 1 else f"{r[key]} {one}"))
+        return " · ".join(parts[:5])
+    parts = [f'{r.get("ip") or "0.0"} IP', f'{r.get("h") or 0} H', f'{r.get("er") or 0} ER', f'{r.get("k") or 0} K']
+    parts += [label for key, label in (("w", "W"), ("l", "L"), ("sv", "SV"), ("hd", "HD")) if r.get(key)]
+    return " · ".join(parts)
+
+
+def award_event(key: tuple, side_row: tuple, players: dict, logos: dict | None = None) -> dict:
+    season, session, pid, award = key
+    side, r = side_row
+    pl = players.get(pid) or {}
+    team = pl.get("team") or ""
+    name = pl.get("name") or r.get("name") or "A player"
+    return {"teams": {team} if team else set(), "kind": "s", "player_ids": {pid}, "game": "", "payload": {
+        "title": AWARD_TITLE[award],
+        "body": "\n".join((f"{name} · {team}" if team else name, award_stat_line(side, r), f"S{season} · Session {session}")),
+        "url": SITE + "?" + urllib.parse.urlencode({"player": pid, "side": "awd"}), **icon_for(logos, team)}}
+
+
+def recap_ready(g: dict | None) -> bool:
+    """A finished game whose Games-tab picks are in: Player of the Game and both the winning and losing pitcher (saves, holds and honorable
+    mentions come and go from game to game, so they are shown when present, never waited for)."""
+    if not g or not g.get("is_game_final"):
+        return False
+    dec = set((g.get("decisions") or {}).values())
+    return bool((g.get("game_awards") or {}).get("potg")) and {"W", "L"} <= dec
+
+
+def new_recaps(old_meta: dict, new_meta: dict) -> list:
+    """Final games that became recap-ready in this build. None unless the previous build already published game_awards (recap_v)."""
+    if not old_meta.get("recap_v"):
+        return []
+    old = {g["game_code"]: g for games in (old_meta.get("games") or {}).values() for g in games}
+    out = [g for games in (new_meta.get("games") or {}).values() for g in games if recap_ready(g) and not recap_ready(old.get(g["game_code"]))]
+    return sorted(out, key=lambda g: g["game_code"])
+
+
+def recap_event(g: dict, players: dict, logos: dict | None = None) -> dict:
+    """Title  GAME RECAP: CAR 2 - HMH 0      Body  POTG: Copernicus Hel · CAR / HM: Harrison, Duquense, Wortzik / W Van Damme · L McDichael · SV ..."""
+    a, h = g["away_team_abbr"], g["home_team_abbr"]
+    last = lambda pid: (players.get(int(pid)) or {}).get("last_name") or (players.get(int(pid)) or {}).get("name") or "?"   # noqa: E731
+    ga, dec = g.get("game_awards") or {}, g.get("decisions") or {}
+    potg = players.get(int(ga["potg"])) or {}
+    lines = [f'POTG: {potg.get("name") or last(ga["potg"])}' + (f' · {potg["team"]}' if potg.get("team") else "")]
+    if ga.get("hm"):
+        lines.append("HM: " + ", ".join(last(p) for p in ga["hm"]))
+    by = {c: [pid for pid, code in dec.items() if code == c] for c in ("W", "L", "SV", "H")}
+    lines.append(" · ".join(f"{c} {', '.join(last(p) for p in by[c])}" for c in ("W", "L", "SV", "H") if by[c]))
+    pids = {int(ga["potg"])} | {int(p) for p in ga.get("hm") or []} | {int(p) for p in dec}
+    return {"teams": {a, h}, "kind": "r", "player_ids": pids, "game": g["game_code"], "payload": {
+        "title": f"GAME RECAP: {a} {g['away_score']} - {h} {g['home_score']}", "body": "\n".join(lines),
+        "url": link(g["game_code"]), **icon_for(logos, a if g["away_score"] > g["home_score"] else h if g["home_score"] > g["away_score"] else None)}}
+
+
 def feat_titles() -> dict:
     """feat key -> its title, read from the AW_ACC list in docs/js/career.js (the one place the Awards tab's wording is kept)."""
     try:
@@ -415,7 +508,11 @@ def is_key(prefs: dict, ev: dict) -> bool:
 def wants(sub: dict, ev: dict) -> bool:
     prefs = sub.get("prefs") or {}
     teams = prefs.get("teams") or {}
-    if ev["kind"] == "f":
+    if ev["kind"] == "r":   # a game recap: for a followed team's game (the same teams that get its final), or a favorite player named in it
+        if any(int((teams.get(a) or {}).get("e") or 0) for a in ev["teams"]):
+            return True
+        return int(prefs.get("favs") or 0) >= 1 and bool(ev["player_ids"] & {int(x) for x in sub.get("player_ids") or []})
+    if ev["kind"] in ("f", "s"):   # a feat or a session award: the feats setting (2 everything, 1 followed teams and favorite players)
         level = int(prefs.get("feats") or 0)
         if level >= 2:
             return True
@@ -802,6 +899,21 @@ def main() -> int:
     if len(events) > MAX_NEW_EVENTS:
         print("push: far too many at once (data reset?); nothing sent")
         return 0
+    if not args.replay:   # session awards and game recaps: new when the previous build did not have them (the sender keeps no state)
+        try:
+            players = {p["id"]: p for p in read(new_base, "players.json")}
+            fresh_awards = new_session_awards(old_meta, new_meta)
+            if len(fresh_awards) > MAX_NEW_AWARDS:
+                print(f"push: {len(fresh_awards)} new session awards at once; none sent")
+                fresh_awards = []
+            fresh_recaps = new_recaps(old_meta, new_meta)
+            if len(fresh_recaps) > MAX_NEW_RECAPS:
+                print(f"push: {len(fresh_recaps)} new game recaps at once; none sent")
+                fresh_recaps = []
+            events += [recap_event(g, players, logos) for g in fresh_recaps]
+            events += [award_event(k, v, players, logos) for k, v in fresh_awards]
+        except Exception as exc:  # noqa: BLE001 - extras; never let them cost the play alerts
+            print(f"push: no session award / recap alerts this run ({exc})")
     try:   # new feats: rows in the new accomplishments.json the baseline did not have (no baseline file = none this run)
         new_acc = read(new_base, "accomplishments.json")
         old_acc = new_acc[:-3] if args.replay else read(args.old_base, "accomplishments.json")
