@@ -900,7 +900,7 @@ def moment_tags(state: dict) -> list[str]:
     return tags
 
 
-def _featured(ref: dict, state: dict, off: dict, deff: dict) -> dict:
+def _featured(ref: dict, state: dict, off: dict, deff: dict, defense: dict | None = None) -> dict:
     """Which player the card headlines, which side of the play they're on,
     and their counterpart on the other side of the play (shown smaller on
     the card so a favorited player never goes unacknowledged just because
@@ -910,6 +910,10 @@ def _featured(ref: dict, state: dict, off: dict, deff: dict) -> dict:
     batter = _player_view(ref, play.get("batter_id"))
     pitcher = _player_view(ref, play.get("pitcher_id"))
     catcher = _player_view(ref, play.get("catcher_id"))
+    if not catcher["id"] and (defense or {}).get("C"):
+        # the sheet's catcher columns are sometimes blank on a steal play: the defense map (the lineup's catcher at that moment) still
+        # names him, so the card and alert say runner vs catcher instead of falling back to the pitcher
+        catcher = _player_view(ref, ref["name_to_id"].get(defense["C"][0]))
     runner = _player_view(ref, play.get("runner_id"))
 
     if result in STEAL_SUCCESS_CODES and runner["id"]:
@@ -944,7 +948,7 @@ def build_moment(ref: dict, state: dict, game: dict | None, tags: list[str],
                         else (play.get("home"), play.get("away")))
     off = _team_view(ref, off_key)
     deff = _team_view(ref, def_key)
-    feat = _featured(ref, state, off, deff)
+    feat = _featured(ref, state, off, deff, defense)
 
     wpa = state["wpa"]
     wp_after = state["wp_after"]
