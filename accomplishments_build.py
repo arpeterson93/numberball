@@ -148,7 +148,7 @@ def enrich(rows, by_game):
 
     pns are play numbers the replay can open: a game feat gets every play the player took part in that game (batting
     or running for a hitter, pitching for a pitcher); a one-act accomplishment gets just its own play(s). A one-act
-    detail reads like "▼6 · 1B": a triangle for top (▲) or bottom (▼) of the inning, the inning, the result.
+    detail reads like "▼ 6 · 1B": a triangle for top (▲) or bottom (▼) of the inning, the inning, the result.
     """
     out = []
     grows = game_rows()
@@ -166,7 +166,7 @@ def enrich(rows, by_game):
             opp = first["def_team_abbr"] if hitter else first["off_team_abbr"]
         if key in BAT_PLAY or key in PIT_PLAY:
             tri = "▲" if first["half"] == "top" else "▼"
-            detail = f"{tri}{first['inning']}"
+            detail = f"{tri} {first['inning']}"
             if key in ("walk_off", "zero_diff_bat", "zero_diff_pit", "five_hundred_bat", "five_hundred_pit"):
                 detail += f" · {first['result']}"
             if key.startswith("zero"):
