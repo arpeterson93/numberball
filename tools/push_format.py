@@ -59,7 +59,8 @@ GRAND_SLAM_CALL = "GRAND SALAMI"   # a grand slam that changes the lead
 DAGGER_CALL = "IS THIS THE DAGGER?"   # a trailing team's homer that still leaves it down 5 or more
 STRIKEOUT_CALLS = ("HE GONE!", "GRAB SOME PINE, MEAT", "STRIIIIKE THREE!", "RUNG 'EM UP", "PUNCHED OUT")
 DOUBLE_PLAY_CALLS = ("2 FOR THE PRICE OF 1", "PITCHER'S BEST FRIEND", "[TEAM] TURN 2")
-CAUGHT_STEALING_CALLS = ("GUNNED DOWN", "CUT DOWN AT [BASE]", "NOT TODAY", "NO SOUP FOR YOU")   # every caught stealing draws one ([BASE] is 2ND, 3RD or HOME)
+CAUGHT_STEALING_CALLS = ("GUNNED DOWN", "CUT DOWN AT [BASE]", "NOT TODAY", "NO SOUP FOR YOU", "NOT IN MY HOUSE", "YOU SHALL NOT PASS", "TOO SLOW")   # every caught stealing draws one ([BASE] is 2ND, 3RD or HOME)
+STOLEN_BASE_CALLS = ("SWIPES [BASE]", "OFF TO THE RACES", "RUNNING WILD!")   # every stolen base (not a double steal) draws one
 PLAIN_HOMERS = ("SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER")
 # The first run of the game: it replaces the GO-AHEAD title every time, unless a call above (the homer tiers) already took the play. [OFF] is the
 # batting team's abbreviation (2 to 4 letters), so every call fits in a title.
@@ -421,6 +422,8 @@ def _play_call(m: dict) -> str:
     lev = m.get("leverage") or 0
     if str(result)[:2] == "CS" and "steal" in tags:
         return _pick(CAUGHT_STEALING_CALLS, h, m)
+    if result in ("SB", "SB2", "SB3", "SB4") and "steal" in tags:
+        return _pick(STOLEN_BASE_CALLS, h, m)
     if result == "HR":
         base = title(m)
         home, away = m.get("home_score") or 0, m.get("away_score") or 0

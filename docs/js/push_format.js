@@ -42,7 +42,8 @@
   var DAGGER_CALL = "IS THIS THE DAGGER?";
   var STRIKEOUT_CALLS = ["HE GONE!", "GRAB SOME PINE, MEAT", "STRIIIIKE THREE!", "RUNG 'EM UP", "PUNCHED OUT"];
   var DOUBLE_PLAY_CALLS = ["2 FOR THE PRICE OF 1", "PITCHER'S BEST FRIEND", "[TEAM] TURN 2"];
-  var CAUGHT_STEALING_CALLS = ["GUNNED DOWN", "CUT DOWN AT [BASE]", "NOT TODAY", "NO SOUP FOR YOU"];   // every caught stealing draws one ([BASE] is 2ND, 3RD or HOME)
+  var CAUGHT_STEALING_CALLS = ["GUNNED DOWN", "CUT DOWN AT [BASE]", "NOT TODAY", "NO SOUP FOR YOU", "NOT IN MY HOUSE", "YOU SHALL NOT PASS", "TOO SLOW"];   // every caught stealing draws one ([BASE] is 2ND, 3RD or HOME)
+  var STOLEN_BASE_CALLS = ["SWIPES [BASE]", "OFF TO THE RACES", "RUNNING WILD!"];   // every stolen base (not a double steal) draws one
   var PLAIN_HOMERS = ["SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER"];
   // the first run of the game: it replaces the GO-AHEAD title every time, unless a call above (the homer tiers) already took the play; [OFF] is the batting team's abbreviation
   var FIRST_RUN_CALLS = ["[OFF] DRAWS 1ST BLOOD", "[OFF] STRIKES FIRST", "[OFF] PUSHES 1ST ACROSS", "[OFF] OPENS THE SCORING", "[OFF] SCORES FIRST", "[OFF] ON THE BOARD 1ST"];
@@ -375,6 +376,7 @@
     if (result === null || result === undefined) return "";
     var h = mix(m.play_num), lev = m.leverage || 0;
     if (String(result).slice(0, 2) === "CS" && tag("steal")) return pick(CAUGHT_STEALING_CALLS, h, m);
+    if ((result === "SB" || result === "SB2" || result === "SB3" || result === "SB4") && tag("steal")) return pick(STOLEN_BASE_CALLS, h, m);
     if (result === "HR") {
       var base = title(m), home = m.home_score || 0, away = m.away_score || 0;
       if ((m.batting_is_home ? home - away : away - home) <= -5) return DAGGER_CALL;
