@@ -452,10 +452,15 @@ function renderLive() {
   const when = "as of " + new Date(L.asOf).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago"}) + " CT";
   bar.innerHTML = `<label><input type="checkbox" id="liveOn"${state.showLive ? " checked" : ""}> Show the ${L.games.length} games in S${L.season} session ${L.session}</label><label><input type="checkbox" id="liveZoom"${state.zoom ? " checked" : ""}> Zoom in on them</label><span>${esc(when)}, ${dhm(liveElapsed())} into the session (${EMBED ? "a saved snapshot" : "updates every few minutes"})</span>` +
     (state.clock === "game" ? `<span class="bad">Live dots use the session clock: switch "Start the clock at" above.</span>` : "");
+  const allOn = L.games.length > 0 && L.games.every(g => state.sel.includes("L" + g.id));
   $("liveBtns").innerHTML = `<span class="note">Show a live game's path:</span>` + L.games.map(g => `<button class="chip btn${state.sel.includes("L" + g.id) ? " on" : ""}" type="button" data-id="L${g.id}" aria-pressed="${state.sel.includes("L" + g.id)}"><i style="background:${TEAMC(g.home)}"></i>${esc(g.away)} @ ${esc(g.home)}</button>`).join("") +
-    `<button class="chip btn" type="button" id="liveAll">All live games</button>`;
+    `<button class="chip btn${allOn ? " on" : ""}" type="button" id="liveAll" aria-pressed="${allOn}">All live games</button>`;
   $("liveBtns").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => toggleGame(b.dataset.id));
-  $("liveAll").onclick = () => { L.games.forEach(g => { if (!state.sel.includes("L" + g.id) && state.sel.length < MAX_SEL) state.sel.push("L" + g.id); }); refreshSel(); };
+  $("liveAll").onclick = () => {   /* a toggle: show every live game's path, or hide them all (past games stay) */
+    if (allOn) state.sel = state.sel.filter(id => typeof id !== "string");
+    else L.games.forEach(g => { if (!state.sel.includes("L" + g.id) && state.sel.length < MAX_SEL) state.sel.push("L" + g.id); });
+    refreshSel();
+  };
   $("liveOn").onchange = e => { state.showLive = e.target.checked; renderOuts(); renderLive(); };
   $("liveZoom").onchange = e => { state.zoom = e.target.checked; renderOuts(); };
   const show = state.showLive && state.clock === "session";
