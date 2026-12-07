@@ -49,6 +49,7 @@ from collections import Counter
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import push_format  # noqa: E402  custom notification layouts (prefs.fmt)
@@ -62,6 +63,7 @@ SEND_GAP = 1.0           # seconds between rounds of sends, so one device never 
 LABELS: dict = {}        # meta.json result_labels / result_short, set by main(), for the custom layouts
 SHORT: dict = {}
 MAX_NEW_FEATS = 40       # more new feats than this at once is a new feat type backfilling its history, not live play: send no feat alerts
+RECAP_WAIT_MIN = 30      # a recap waits this long after its game's picks were first seen (see key_moments_build._stamp_recap_seen)
 MAX_NEW_AWARDS = 9       # a session's three awards, a few sessions at most; more is a backfill, not news
 MAX_NEW_RECAPS = 16      # a session is 8 games; more than two sessions' worth at once is a backfill
 MAX_NEW_EVENTS = 250     # a rebuild that "creates" far more than this is a data reset, not live play: send nothing
@@ -392,19 +394,19 @@ def _plural(n: int, one: str, many: str | None = None) -> str:
 
 
 def award_stat_line(side: str, r: dict) -> str:
-    """The session line of a winner: 3-for-3 · 2B · 3B · 2 RBI  /  6.0 IP · 4 H · 0 ER · 7 K · W"""
+    """A winner's session line worded like the game slideshow's (app.js statTokens), commas between: 3-3, 3B, 2B, 2 RBI  /  6.0 IP, 4 H, 7 K.
+    Batters: H-AB then HR, 3B, 2B, BB, RBI, SB, CS, K, DP when not zero; pitchers: IP then H, ER, K, BB, DP when not zero. A count of one is
+    the bare label (2B), more is '2 2B'."""
+    cnt = lambda key, label: [label if r[key] == 1 else f"{r[key]} {label}"] if r.get(key) else []   # noqa: E731
     if side == "batting":
-        parts = [f'{r.get("h") or 0}-for-{r.get("ab") or 0}']
-        for key, one in (("2b", "2B"), ("3b", "3B"), ("hr", "HR")):
-            if r.get(key):
-                parts.append(one if r[key] == 1 else f"{r[key]} {one}")
-        for key, one in (("rbi", "RBI"), ("bb", "BB"), ("sb", "SB")):
-            if r.get(key):
-                parts.append(f"{r[key]} {one}" if one == "RBI" else (one if r[key] == 1 else f"{r[key]} {one}"))
-        return " · ".join(parts[:5])
-    parts = [f'{r.get("ip") or "0.0"} IP', f'{r.get("h") or 0} H', f'{r.get("er") or 0} ER', f'{r.get("k") or 0} K']
-    parts += [label for key, label in (("w", "W"), ("l", "L"), ("sv", "SV"), ("hd", "HD")) if r.get(key)]
-    return " · ".join(parts)
+        parts = [f'{r.get("h") or 0}-{r.get("ab") or 0}']
+        for key, label in (("hr", "HR"), ("3b", "3B"), ("2b", "2B"), ("bb", "BB"), ("rbi", "RBI"), ("sb", "SB"), ("cs", "CS"), ("k", "K"), ("gidp", "DP")):
+            parts += cnt(key, label)
+        return ", ".join(parts)
+    parts = [f'{r.get("ip") or "0.0"} IP']
+    for key, label in (("h", "H"), ("er", "ER"), ("k", "K"), ("bb", "BB"), ("dp", "DP")):
+        parts += cnt(key, label)
+    return ", ".join(parts)
 
 
 def award_event(key: tuple, side_row: tuple, players: dict, logos: dict | None = None) -> dict:
@@ -419,21 +421,35 @@ def award_event(key: tuple, side_row: tuple, players: dict, logos: dict | None =
         "url": SITE + "?" + urllib.parse.urlencode({"player": pid, "side": "awd"}), **icon_for(logos, team)}}   # opens the player's Awards tab
 
 
-def recap_ready(g: dict | None) -> bool:
-    """A finished game whose Games-tab picks are in: Player of the Game and both the winning and losing pitcher (saves, holds and honorable
-    mentions come and go from game to game, so they are shown when present, never waited for)."""
+def recap_ready(g: dict | None, built_at: str | None = None) -> bool:
+    """A finished game whose Games-tab picks are in (Player of the Game and both the winning and losing pitcher; saves, holds and honorable
+    mentions come and go from game to game, so they are shown when present, never waited for) and have been there for RECAP_WAIT_MIN minutes
+    as of `built_at` (the build's own time): the game's recap_seen stamp is when a build first saw any of the picks. With no built_at, the
+    wait is not checked."""
     if not g or not g.get("is_game_final"):
         return False
     dec = set((g.get("decisions") or {}).values())
-    return bool((g.get("game_awards") or {}).get("potg")) and {"W", "L"} <= dec
+    if not ((g.get("game_awards") or {}).get("potg") and {"W", "L"} <= dec):
+        return False
+    if built_at is None or not g.get("recap_seen"):   # no stamp: a game from before the wait existed, already settled
+        return True
+    try:
+        seen = datetime.fromisoformat(g["recap_seen"].replace("Z", "+00:00"))
+        now = datetime.fromisoformat(built_at.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return False
+    return (now - seen).total_seconds() >= RECAP_WAIT_MIN * 60
 
 
 def new_recaps(old_meta: dict, new_meta: dict) -> list:
-    """Final games that became recap-ready in this build. None unless the previous build already published game_awards (recap_v)."""
+    """Final games that became ready to recap in this build (the picks complete and settled for RECAP_WAIT_MIN). None unless the previous build
+    already published game_awards (recap_v). The sender keeps no state: a game sent earlier was already ready in the previous build."""
     if not old_meta.get("recap_v"):
         return []
     old = {g["game_code"]: g for games in (old_meta.get("games") or {}).values() for g in games}
-    out = [g for games in (new_meta.get("games") or {}).values() for g in games if recap_ready(g) and not recap_ready(old.get(g["game_code"]))]
+    ob, nb = old_meta.get("built_at"), new_meta.get("built_at")
+    out = [g for games in (new_meta.get("games") or {}).values() for g in games
+           if recap_ready(g, nb) and not recap_ready(old.get(g["game_code"]), ob)]
     return sorted(out, key=lambda g: g["game_code"])
 
 
@@ -690,6 +706,31 @@ def _collect_specials(raw: list[dict], titles: list[str], found: dict, logos: di
 SPECIAL_TITLES = {"NO-HIT BID", "PERFECT GAME BID", "NO-HIT BID BROKEN", "PERFECT GAME BROKEN", "FREE BASEBALL"}
 
 
+SESSION_EXAMPLE_TITLES = set(AWARD_TITLE.values()) | {"GAME RECAP"}
+
+
+def session_examples(titles: list[str], meta: dict, logos: dict | None) -> list[dict]:
+    """Real session award alerts (the newest session with awards) and up to three game recaps (the newest ready game, the newest with a save, the newest
+    with a hold) from the live site's data, for --test-examples. The recap wait is not applied."""
+    players = {p["id"]: p for p in read(LIVE_DATA, "players.json")}
+    out = []
+    aw = session_awards(meta)
+    latest = max((k[1] for k in aw), default=None)
+    for t in titles:
+        for award, title_text in AWARD_TITLE.items():
+            if t == title_text:
+                out += [award_event(k, v, players, logos) for k, v in aw.items() if k[1] == latest and k[3] == award]
+    if "GAME RECAP" in titles:
+        ready = sorted((g for gs in (meta.get("games") or {}).values() for g in gs if recap_ready(g)), key=lambda g: g["game_code"], reverse=True)
+        picks = []
+        for want in (None, "SV", "H"):
+            g = next((g for g in ready if g not in picks and (want is None or want in (g.get("decisions") or {}).values())), None)
+            if g:
+                picks.append(g)
+        out += [recap_event(g, players, logos) for g in picks]
+    return out
+
+
 def example_events(titles: list[str]) -> list[dict]:
     """One real key moment per wanted alert title, the newest on the live site that has it, as the events the sender builds. For checking
     how a title reads on a phone. A row from before is_half_inning_start existed gets it worked out from the play order."""
@@ -698,6 +739,9 @@ def example_events(titles: list[str]) -> list[dict]:
     LABELS, SHORT = meta.get("result_labels") or {}, meta.get("result_short") or {}
     push_format.set_teams(meta.get("teams"))   # the nicknames some custom calls use
     logos = {abbr: f"{SITE}data/push_icons/{abbr}.png" for abbr, t in (meta.get("teams") or {}).items() if t.get("logo_url")}
+    session_titles = [t for t in titles if t in SESSION_EXAMPLE_TITLES]
+    session_events = session_examples(session_titles, meta, logos) if session_titles else []
+    titles = [t for t in titles if t not in SESSION_EXAMPLE_TITLES]
     found: dict[str, dict] = {}
     found_special: dict[str, dict] = {}
     for sess in meta.get("sessions") or []:   # newest session first
@@ -733,7 +777,7 @@ def example_events(titles: list[str]) -> list[dict]:
     missing = [t for t in titles if t not in found and t not in found_special]
     if missing:
         print("push test: no play found for", missing)
-    return [found_special[t] if t in found_special else moment_event(found[t], logos) for t in titles if t in found or t in found_special]
+    return session_events + [found_special[t] if t in found_special else moment_event(found[t], logos) for t in titles if t in found or t in found_special]
 
 
 def send_examples(key_name: str, titles: list[str], dry_run: bool = False) -> int:

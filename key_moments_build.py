@@ -1485,6 +1485,30 @@ def _game_start_on_deck_moment(ref: dict, game: dict, game_lineup_rows: list[dic
 
 # ── build ─────────────────────────────────────────────────────────────────────
 
+RECAP_SEEN_URL = "https://mlngameday.com/data/meta.json"
+
+
+def _stamp_recap_seen(meta: dict) -> None:
+    """recap_seen on a final game's tile: when a build first saw any of its Player of the Game / winning pitcher / losing pitcher picks (carried
+    forward from the live site's previous meta.json). The push sender waits RECAP_WAIT_MIN from it before sending the game recap, so a
+    person still typing the picks in when a build runs doesn't get a half-filled recap. A live site that can't be read stamps nothing (a
+    restarted stamp could send a recap twice); a game with no stamp is treated by the sender as already settled."""
+    import urllib.request
+    prev: dict[str, str] = {}
+    try:
+        with urllib.request.urlopen(RECAP_SEEN_URL, timeout=30) as r:
+            for games in (json.load(r).get("games") or {}).values():
+                prev.update({g["game_code"]: g["recap_seen"] for g in games if g.get("recap_seen")})
+    except Exception as exc:  # noqa: BLE001
+        print(f"WARNING: could not read the live meta.json for recap_seen ({exc}); no stamps this build", file=sys.stderr)
+        return
+    for games in meta["games"].values():
+        for g in games:
+            dec = set((g.get("decisions") or {}).values())
+            if g.get("is_game_final") and ((g.get("game_awards") or {}).get("potg") or dec & {"W", "L"}):
+                g["recap_seen"] = prev.get(g["game_code"]) or meta["built_at"]
+
+
 def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
           teams_raw: list[dict] | None = None, players_raw: list[dict] | None = None,
           games_raw: list[dict] | None = None, plays_raw: list[dict] | None = None,
@@ -1789,6 +1813,8 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
     }
     if archive_season is not None:
         meta["is_archive"] = True
+    else:
+        _stamp_recap_seen(meta)
     # Live season too (career_build.py and the Stats/Records/Search game-type
     # filters read it); empty until the Games tab marks a session "Post".
     meta["post_sessions"] = sorted({
