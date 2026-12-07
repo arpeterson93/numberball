@@ -5630,249 +5630,78 @@ _PL_SIGNAL_SHORT_LABELS = {
     "delta_after_leverage": "Δ after leverage", "shadow_delta_after_result": "Shadow Δ",
     "league_fine": "League habits", "own_digits": "Own digits",
 }
-# Series drawn but hidden until clicked in the legend: the two number-habit signals are spiky (round numbers, repdigits)
-# and stretch the y-axis well past the other curves; Plotly's autorange ignores hidden traces.
-_PL_HIDDEN_BY_DEFAULT = ("league_fine", "own_digits")
 _PL_SIG_COLORS_LIGHT = ["#2a78d6", "#eb6834", "#1baf7a", "#8f3a85", "#4a3aa7", "#eda100", "#e87ba4",
                         "#6b6b6b", "#0a8f9c"]
 _PL_SIG_COLORS_DARK  = ["#3987e5", "#d95926", "#199e70", "#b352a6", "#9085e9", "#c98500", "#d55181",
                         "#9a9a9a", "#2bb5c4"]
 
 
-def pitch_likelihood_density_chart(
-    baseline, signals: list[dict], combined, title: str = "Combined Pitch Likelihood",
-    dark_mode: bool = False,
-) -> go.Figure:
-    """Predicted density across the 1-1000 pitch wheel: baseline (this
-    pitcher's own unconditioned history), each calibrated signal, and the
-    combined log-linear pool - see tools/pitch_likelihood_backtest.py.
-    signals: [{"name", "n_eff", "density"}, ...], any subset/order of
-    _PL_SIGNAL_ORDER (a signal with no history yet is just omitted)."""
-    text_color = "#e8e8e8" if dark_mode else "#2b2b2b"
-    grid_color = "rgba(255,255,255,0.12)" if dark_mode else "rgba(0,0,0,0.12)"
-    sig_colors = _PL_SIG_COLORS_DARK if dark_mode else _PL_SIG_COLORS_LIGHT
-    baseline_color = "#9aa4b6" if dark_mode else "#70788a"
-    combined_color = "#f3f5f8" if dark_mode else "#14161a"
-
-    x = list(range(1, 1001))
-    by_name = {s["name"]: s for s in signals}
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=x, y=baseline, mode="lines", name="Baseline (unconditioned)",
-                              line=dict(color=baseline_color, width=2, dash="dash")))
-    for i, name in enumerate(_PL_SIGNAL_ORDER):
-        s = by_name.get(name)
-        if s is None:
-            continue
-        fig.add_trace(go.Scatter(x=x, y=s["density"], mode="lines", name=_PL_SIGNAL_LABELS[name],
-                                  line=dict(color=sig_colors[i % len(sig_colors)], width=1.6),
-                                  visible="legendonly" if name in _PL_HIDDEN_BY_DEFAULT else True))
-    fig.add_trace(go.Scatter(x=x, y=combined, mode="lines", name="Combined prediction",
-                              line=dict(color=combined_color, width=3)))
-    _comb_peak_idx = int(np.argmax(combined))
-    fig.add_trace(go.Scatter(
-        x=[x[_comb_peak_idx]], y=[combined[_comb_peak_idx]], mode="markers+text",
-        marker=dict(symbol="star", size=12, color=combined_color, line=dict(color=text_color, width=1)),
-        text=[f"{x[_comb_peak_idx]}"], textposition="top center", textfont=dict(color=text_color, size=10),
-        name="Model peak", showlegend=False, hoverinfo="skip",
-    ))
-
-    fig.update_layout(
-        title=dict(text=title, x=0.5, xanchor="center", font=dict(color=text_color)),
-        xaxis=dict(title="Pitch value", range=[1, 1000], gridcolor=grid_color,
-                    tickfont=dict(color=text_color), title_font=dict(color=text_color)),
-        yaxis=dict(title="Probability", tickformat=".2%", gridcolor=grid_color,
-                    tickfont=dict(color=text_color), title_font=dict(color=text_color)),
-        height=430,
-        margin=dict(l=55, r=20, t=44, b=130),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        # Below the plot, not above it (contrast the title, which stays at
-        # the top) - up to 9 entries (uniform/baseline/7 signals/combined) in
-        # a horizontal legend wraps to 2-3 lines on anything narrower than a
-        # wide desktop window, and at y=1.02 (just above the plot) those
-        # wrapped lines run straight into the title text above them. b's
-        # large bottom margin gives those wrapped lines (plus the x-axis's
-        # own title/ticks, which also live down there) room to not collide.
-        legend=dict(orientation="h", yanchor="top", y=-0.22, xanchor="center", x=0.5,
-                     font=dict(color=text_color)),
-        hovermode="x unified",
-    )
-    return fig
-
-
-def pitch_likelihood_radial_chart(
-    baseline, signals: list[dict], combined, title: str = "Combined Pitch Likelihood (Radial)",
-    dark_mode: bool = False,
-) -> go.Figure:
-    """Same densities as pitch_likelihood_density_chart, polar projection -
-    angle = pitch value 1-1000 (1 at 12 o'clock, clockwise), radius =
-    probability, matching this app's other radial charts' own convention
-    (_pitch_value_ticks, direction=clockwise/rotation=90).
-
-    Unlike those other radial charts, the radial axis here is NOT pinned to
-    [0, max] - every curve on this 1-1000 grid hugs a shared baseline level
-    (the uniform 1/1000 a signal with no information collapses to), so a
-    zero-based axis spends most of its radius on the empty space below that
-    shared floor and compresses every curve's actual spread (where the
-    interesting disagreement between signals lives) into a thin band near
-    the rim - exactly the opposite of pitch_likelihood_density_chart's plain
-    Scatter, whose y-axis autoranges to the data's own min/max, not to zero.
-    radialaxis.range is instead set explicitly to [data min, data max]
-    (small padding each side), mirroring that cartesian autorange so the
-    same curves read with the same visual sensitivity in either view.
-
-    A dotted "Uniform" reference ring at r=1/1000 (every bin's share of a
-    flat distribution over this 1-1000 grid) is drawn as a full circle -
-    every signal's curve sitting ON that ring there is a visual flag for
-    "no information at that pitch value," the same floor the baseline and
-    combined curves themselves asymptote toward away from their own peaks.
-    """
-    text_color = "#e8e8e8" if dark_mode else "#2b2b2b"
-    grid_color = "rgba(255,255,255,0.15)" if dark_mode else "rgba(0,0,0,0.15)"
-    sig_colors = _PL_SIG_COLORS_DARK if dark_mode else _PL_SIG_COLORS_LIGHT
-    baseline_color = "#9aa4b6" if dark_mode else "#70788a"
-    combined_color = "#f3f5f8" if dark_mode else "#14161a"
-    uniform_color = "#6b7384" if dark_mode else "#9a9fab"
-
-    theta = [(v - 1) * 360.0 / 1000.0 for v in range(1, 1001)]
-    tickvals, ticktext = _pitch_value_ticks()
-    by_name = {s["name"]: s for s in signals}
-    uniform_r = 1.0 / 1000.0
-
-    all_vals = [np.asarray(baseline), np.asarray(combined)] + [np.asarray(s["density"]) for s in signals]
-    r_min = min(float(np.min(v)) for v in all_vals + [np.array([uniform_r])])
-    r_max = max(float(np.max(v)) for v in all_vals + [np.array([uniform_r])])
-    pad = (r_max - r_min) * 0.06 or r_max * 0.06
-    radial_range = [max(0.0, r_min - pad), r_max + pad]
-
-    fig = go.Figure()
-    fig.add_trace(go.Scatterpolar(
-        r=[uniform_r] * 361, theta=[i for i in range(361)], mode="lines", name="Uniform (1/1000)",
-        line=dict(color=uniform_color, width=1.3, dash="dot"), hoverinfo="skip",
-    ))
-    fig.add_trace(go.Scatterpolar(r=baseline, theta=theta, mode="lines", name="Baseline (unconditioned)",
-                                   line=dict(color=baseline_color, width=2, dash="dash")))
-    for i, name in enumerate(_PL_SIGNAL_ORDER):
-        s = by_name.get(name)
-        if s is None:
-            continue
-        fig.add_trace(go.Scatterpolar(r=s["density"], theta=theta, mode="lines", name=_PL_SIGNAL_LABELS[name],
-                                       line=dict(color=sig_colors[i % len(sig_colors)], width=1.6),
-                                       visible="legendonly" if name in _PL_HIDDEN_BY_DEFAULT else True))
-    fig.add_trace(go.Scatterpolar(r=combined, theta=theta, mode="lines", name="Combined prediction",
-                                   line=dict(color=combined_color, width=3)))
-    _comb_peak_idx = int(np.argmax(np.asarray(combined)))
-    fig.add_trace(go.Scatterpolar(
-        r=[combined[_comb_peak_idx]], theta=[theta[_comb_peak_idx]], mode="markers+text",
-        marker=dict(symbol="star", size=12, color=combined_color, line=dict(color=text_color, width=1)),
-        text=[f"{_comb_peak_idx + 1}"], textposition="top center", textfont=dict(color=text_color, size=10),
-        name="Model peak", showlegend=False, hoverinfo="skip",
-    ))
-
-    fig.update_layout(
-        title=dict(text=title, x=0.5, xanchor="center", font=dict(color=text_color)),
-        polar=dict(
-            hole=0.1,
-            bgcolor="rgba(0,0,0,0)",
-            angularaxis=dict(direction="clockwise", rotation=90, tickmode="array",
-                              tickvals=tickvals, ticktext=ticktext, gridcolor=grid_color,
-                              tickfont=dict(color=text_color)),
-            radialaxis=dict(showticklabels=False, ticks="", showline=False, gridcolor=grid_color,
-                             range=radial_range),
-        ),
-        height=490,
-        margin=dict(l=30, r=30, t=44, b=100),
-        paper_bgcolor="rgba(0,0,0,0)",
-        # Below the plot, not above it - see pitch_likelihood_density_chart's
-        # own legend comment for why (9 entries wraps to multiple lines,
-        # which at the old y=1.02-just-above-the-plot position ran into the
-        # title text sitting right above that).
-        legend=dict(orientation="h", yanchor="top", y=-0.12, xanchor="center", x=0.5,
-                     font=dict(color=text_color)),
-    )
-    return fig
+_PL_SWING_DEFAULT_SHOWN = ("pitch_sequence", "delta_sequence")
 
 
 def expected_swing_score_radial_chart(
     baseline_scores, signal_scores: list[dict], combined_scores, metric_label: str,
     title: str = "Expected Swing Score", dark_mode: bool = False, confidence_text: str = "",
+    shown: "list[str] | tuple[str, ...] | None" = None,
 ) -> go.Figure:
-    """Companion to pitch_likelihood_radial_chart, same angle convention
-    (swing value 1-1000, 1 at 12 o'clock, clockwise) but a different
-    quantity on the radius: utils.expected_swing_scores' own OBP/SLG
-    expected-score curve for baseline, each signal, and the combined model -
-    not probability density - the two aren't on the same scale (density
-    sums to 1 over 1000 tiny values; a score is a 0-1 OBP or 0-4 SLG
-    number), so this is its own chart rather than an overlay on the density
-    radial, but otherwise mirrors that chart's baseline/signals/combined
-    triad exactly, color-matched to the same palette.
+    """Radial of utils.expected_swing_scores' own OBP/SLG curves by swing value (1-1000, clockwise from 12 o'clock).
 
-    signal_scores: [{"name", "scores"}, ...] - any subset/order of
-    _PL_SIGNAL_ORDER, each "scores" already reduced through
-    expected_swing_scores from that signal's own RAW (unshrunk) density -
-    same caveat pitch_likelihood_radial_chart's own per-signal curves carry:
-    a thin/low-n_eff signal's raw score curve can look more confident here
-    than the signal actually is once the real model shrinks it toward
-    baseline, since that shrinkage only happens in combine_signals, not here.
+    shown picks which curves are drawn: any of "baseline", "combined" and _PL_SIGNAL_ORDER names (default
+    _PL_SWING_DEFAULT_SHOWN). The radial axis is fitted to the shown curves only. With exactly ONE indication shown
+    the line is replaced by a heat ring (_swing_score_heat_traces): wedge length and color both give the score,
+    around a dashed ring at that indication's average swing.
 
-    Unlike the density radial, every curve here already shares one
-    meaningful scale (whichever metric was picked), so a plain zero-based
-    axis would still be legitimate - but the radial axis is zoomed to the
-    data's own min/max anyway (same reasoning as the density radial: most of
-    a zero-based axis would be spent below every curve's shared floor,
-    compressing the actual baseline-vs-combined gap this chart exists to
-    show). A star marker (plus label) marks combined's own argmax - the swing
-    suggest_swing_from_density would actually pick; baseline and the
-    individual signals are shown as plain curves (no stars)."""
+    signal_scores: [{"name", "scores"}, ...], each "scores" reduced from that signal's own RAW (unshrunk) density -
+    a thin/low-n_eff signal can look more confident here than it is once the model shrinks it toward baseline."""
     text_color = "#e8e8e8" if dark_mode else "#2b2b2b"
     grid_color = "rgba(255,255,255,0.15)" if dark_mode else "rgba(0,0,0,0.15)"
     sig_colors = _PL_SIG_COLORS_DARK if dark_mode else _PL_SIG_COLORS_LIGHT
-    baseline_color = "#9aa4b6" if dark_mode else "#70788a"
-    combined_color = "#f3f5f8" if dark_mode else "#14161a"
 
-    baseline_scores = np.asarray(baseline_scores, dtype=float)
-    combined_scores = np.asarray(combined_scores, dtype=float)
+    curves = {"baseline": (f"Baseline-suggested ({metric_label})", np.asarray(baseline_scores, dtype=float),
+                           "#9aa4b6" if dark_mode else "#70788a", "dash", 2)}
+    by_name = {s["name"]: np.asarray(s["scores"], dtype=float) for s in signal_scores}
+    for i, name in enumerate(_PL_SIGNAL_ORDER):
+        if name in by_name:
+            curves[name] = (_PL_SIGNAL_LABELS[name], by_name[name], sig_colors[i % len(sig_colors)], "solid", 2)
+    curves["combined"] = (f"Model-suggested ({metric_label})", np.asarray(combined_scores, dtype=float),
+                          "#f3f5f8" if dark_mode else "#14161a", "solid", 2.5)
+    keys = [k for k in curves if k in set(_PL_SWING_DEFAULT_SHOWN if shown is None else shown)]
+    if not keys:                                    # nothing picked (or the picked signal has no history yet)
+        keys = ["combined"]
+
     theta = [(v - 1) * 360.0 / 1000.0 for v in range(1, 1001)]
     tickvals, ticktext = _pitch_value_ticks()
-    by_name = {s["name"]: np.asarray(s["scores"], dtype=float) for s in signal_scores}
-
-    all_vals = np.concatenate([baseline_scores, combined_scores] + list(by_name.values()))
+    all_vals = np.concatenate([curves[k][1] for k in keys])
     r_min, r_max = float(np.min(all_vals)), float(np.max(all_vals))
-    pad = (r_max - r_min) * 0.08 or (abs(r_max) * 0.08 or 0.01)
-    radial_range = [r_min - pad, r_max + pad]
-
-    comb_best_idx = int(np.argmax(combined_scores))
+    span = (r_max - r_min) or (abs(r_max) * 0.1 or 0.01)
+    single = len(keys) == 1
 
     fig = go.Figure()
-    fig.add_trace(go.Scatterpolar(
-        r=baseline_scores, theta=theta, mode="lines",
-        name=f"Baseline-suggested ({metric_label})",
-        line=dict(color=baseline_color, width=2, dash="dash"),
-    ))
-    for i, name in enumerate(_PL_SIGNAL_ORDER):
-        scores = by_name.get(name)
-        if scores is None:
-            continue
-        fig.add_trace(go.Scatterpolar(r=scores, theta=theta, mode="lines", name=_PL_SIGNAL_LABELS[name],
-                                       line=dict(color=sig_colors[i % len(sig_colors)], width=1.6)))
-    fig.add_trace(go.Scatterpolar(
-        r=combined_scores, theta=theta, mode="lines",
-        name=f"Model-suggested ({metric_label})",
-        line=dict(color=combined_color, width=2.5),
-    ))
-    fig.add_trace(go.Scatterpolar(
-        r=[combined_scores[comb_best_idx]], theta=[theta[comb_best_idx]], mode="markers+text",
-        marker=dict(symbol="star", size=11, color=combined_color, line=dict(color=text_color, width=1)),
-        text=[f"{comb_best_idx + 1}"], textposition="top center", textfont=dict(color=text_color, size=10),
-        name="Model best swing", showlegend=False, hoverinfo="skip",
-    ))
+    subtitle = []
+    if single:
+        label, scores = curves[keys[0]][0], curves[keys[0]][1]
+        radial_range = [r_min - 0.30 * span, r_max + 0.22 * span]
+        _swing_score_heat_traces(fig, scores, radial_range[0], metric_label, text_color, dark_mode)
+        subtitle.append(f"{label}: warm = better than its average swing ({float(scores.mean()):.3f}), blue = worse")
+    else:
+        radial_range = [r_min - 0.08 * span, r_max + 0.12 * span]
+        for k in keys:
+            label, scores, color, dash, width = curves[k]
+            fig.add_trace(go.Scatterpolar(r=scores, theta=theta, mode="lines", name=label, legendgroup=k,
+                                          line=dict(color=color, width=width, dash=dash)))
+        for k in keys[:4]:                          # more stars than this is unreadable
+            label, scores, color = curves[k][:3]
+            best = int(np.argmax(scores))
+            fig.add_trace(go.Scatterpolar(
+                r=[scores[best]], theta=[theta[best]], mode="markers+text", legendgroup=k, showlegend=False,
+                marker=dict(symbol="star", size=12, color=color, line=dict(color=text_color, width=1)),
+                text=[f"{best + 1}"], textposition="top center", textfont=dict(color=text_color, size=12),
+                hoverinfo="skip"))
 
-    # swing_confidence_text, when given, rides as a small second title line
-    # (the bot has no caption to put it in; the Streamlit page passes "" and
-    # shows the same text as a caption instead).
-    _top_margin = 44 if not confidence_text else (92 if chr(10) in confidence_text else 78)
-    _title_text = (f"{title}<br><sup>{confidence_text.replace(chr(10), '<br>')}</sup>"
-                   if confidence_text else title)
+    # swing_confidence_text, when given, rides under the title (the bot has no caption to put it in).
+    if confidence_text:
+        subtitle += confidence_text.split(chr(10))
+    _title_text = f"{title}<br><sup>{'<br>'.join(subtitle)}</sup>" if subtitle else title
 
     fig.update_layout(
         title=dict(text=_title_text, x=0.5, xanchor="center", font=dict(color=text_color)),
@@ -5880,21 +5709,65 @@ def expected_swing_score_radial_chart(
             hole=0.1,
             bgcolor="rgba(0,0,0,0)",
             angularaxis=dict(direction="clockwise", rotation=90, tickmode="array",
-                              tickvals=tickvals, ticktext=ticktext, gridcolor=grid_color,
-                              tickfont=dict(color=text_color)),
-            radialaxis=dict(showticklabels=False, ticks="", showline=False, gridcolor=grid_color,
-                             range=radial_range),
+                             tickvals=tickvals, ticktext=ticktext, gridcolor=grid_color,
+                             tickfont=dict(color=text_color)),
+            # labeled rings so a point's distance from the center reads as a number
+            radialaxis=dict(range=radial_range, gridcolor=grid_color, showline=False, ticks="", nticks=5,
+                            tickformat=".3f", angle=54, tickangle=0, tickfont=dict(color=text_color, size=10)),
+            bargap=0,
         ),
-        height=490,
-        margin=dict(l=30, r=30, t=_top_margin, b=100),
+        height=560,
+        margin=dict(l=30, r=30, t=50 + 18 * len(subtitle), b=70),
         paper_bgcolor="rgba(0,0,0,0)",
-        # Below the plot, not above it - same reason/sizing as
-        # pitch_likelihood_radial_chart's own legend (now also up to 9
-        # entries here: baseline/7 signals/combined).
-        legend=dict(orientation="h", yanchor="top", y=-0.12, xanchor="center", x=0.5,
-                     font=dict(color=text_color)),
+        showlegend=not single,
+        legend=dict(orientation="h", yanchor="top", y=-0.08, xanchor="center", x=0.5, font=dict(color=text_color)),
     )
     return fig
+
+
+def _swing_score_heat_traces(fig: go.Figure, scores: "numpy.ndarray", floor: float, metric_label: str,
+                             text_color: str, dark_mode: bool) -> None:
+    """One indication's score curve as colored wedges (4 swing values each, best value in the wedge) rising from
+    floor, a dashed ring at the average swing, and stars on up to three separate local peaks."""
+    step = 4
+    vals = scores.reshape(-1, step).max(axis=1)
+    mean = float(scores.mean())
+    reach = max(float(vals.max()) - mean, mean - float(vals.min()), 1e-6)
+    neutral = "#4a4641" if dark_mode else "#d9d6d0"
+    fig.add_trace(go.Barpolar(
+        theta=[(i * step + (step - 1) / 2) * 360.0 / 1000.0 for i in range(len(vals))],
+        r=vals - floor, base=floor, width=[1.25 * step * 360.0 / 1000.0] * len(vals), name=metric_label,
+        marker=dict(
+            color=vals, cmin=mean - reach, cmax=mean + reach, line=dict(width=0),
+            colorscale=[[0.0, "#2f6fd6"], [0.5, neutral], [0.72, "#e8742c"], [1.0, "#ffe23d"]],
+            colorbar=dict(title=dict(text=metric_label, font=dict(color=text_color)), tickformat=".3f",
+                          tickfont=dict(color=text_color), thickness=12, len=0.7, x=1.02),
+        ),
+        customdata=[[i * step + 1, i * step + step] for i in range(len(vals))],
+        hovertemplate="Swing %{customdata[0]}-%{customdata[1]}: %{marker.color:.3f}<extra></extra>",
+        showlegend=False,
+    ))
+    fig.add_trace(go.Scatterpolar(r=[mean] * 361, theta=list(range(361)), mode="lines", hoverinfo="skip",
+                                  line=dict(color=text_color, width=1.2, dash="dot"), showlegend=False))
+    # real local maxima only (highest value within 60 either side), so one broad hump is not labeled three times
+    window = np.max([np.roll(scores, k) for k in range(-60, 61)], axis=0)
+    peaks: list[int] = []
+    for i in np.argsort(scores)[::-1]:
+        if scores[i] < window[i] or scores[i] <= mean:
+            continue
+        if all(circular_diff(int(i) + 1, p + 1) >= 60 for p in peaks):
+            peaks.append(int(i))
+        if len(peaks) == 3:
+            break
+    angles = [p * 360.0 / 1000.0 for p in peaks]
+    lift = 0.09 * (float(scores.max()) - floor)
+    fig.add_trace(go.Scatterpolar(
+        r=[scores[p] for p in peaks], theta=angles, mode="markers", hoverinfo="skip", showlegend=False,
+        marker=dict(symbol="star", size=[17, 13, 13][:len(peaks)], color=text_color,
+                    line=dict(color="#000000" if dark_mode else "#ffffff", width=1))))
+    fig.add_trace(go.Scatterpolar(                  # labels sit just outside the wedges, where they can be read
+        r=[scores[p] + lift for p in peaks], theta=angles, mode="text", hoverinfo="skip", showlegend=False,
+        text=[f"{p + 1} ({scores[p]:.3f})" for p in peaks], textfont=dict(color=text_color, size=13)))
 
 
 def pitch_likelihood_breakdown_chart(

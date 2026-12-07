@@ -10,6 +10,7 @@ import database as db
 import manager_calc
 import substitutions
 import scouting_data
+import glance
 import utils
 
 # tools/ holds standalone CLI scripts, not an installed package - add it to
@@ -1658,6 +1659,62 @@ with tab_p:
         _cf_gs_away_p    = int(st.session_state.get("mgr_away_score", 0))
         _cf_gs_home_p    = int(st.session_state.get("mgr_home_score", 0))
 
+        # ── at a glance ──────────────────────────────────────────────────────────
+        st.divider()
+        _perf_mark("Pitcher: At a Glance")
+        # The page layout is centered (a ~730px column); this one section breaks out to the window's width so the radials
+        # are big and 5 fit across. Columns wrap below 230px each, so narrow windows and phones still read.
+        st.markdown("""<style>
+        @media (min-width: 900px) {
+          .st-key-glance_wide { width: 96vw !important; max-width: 96vw !important; position: relative; left: 50%;
+                                transform: translateX(-50%); }
+          .stApp:has([data-testid="stSidebar"][aria-expanded="true"]) .st-key-glance_wide {
+                                width: calc(96vw - 21rem) !important; max-width: calc(96vw - 21rem) !important; }
+        }
+        .st-key-glance_wide [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: 0.25rem; }
+        .st-key-glance_wide [data-testid="stColumn"] { min-width: 230px; flex: 1 1 230px; }
+        .st-key-glance_wide [data-testid="stVerticalBlock"] { gap: 0.25rem; }
+        </style>""", unsafe_allow_html=True)
+        with st.container(key="glance_wide"), st.expander("At a Glance", expanded=True):
+            @st.fragment
+            def _glance_section_p(df_):
+                _g1, _g2, _g3, _g4 = st.columns(4)
+                with _g1:
+                    _g_implied = st.toggle("Deltas as implied pitches", key="glance_implied_p", value=False,
+                                           help="Adds each delta to the last pitch (shadow: to the last swing), so "
+                                                "every radial reads on the same 1-1000 wheel.")
+                with _g2:
+                    _g_lev = st.number_input("Leverage at least", min_value=0.0, max_value=10.0, step=0.1,
+                                             value=glance.LEVERAGE_THRESHOLD, format="%.1f", key="glance_lev_p")
+                with _g3:
+                    _g_vw = st.selectbox("Previous pitch window", [50, 100, 125, 200, 250, 500], index=3,
+                                         key="glance_vw_p")
+                with _g4:
+                    _g_dw = st.selectbox("Previous delta window", [25, 50, 100, 125, 250, 500], index=2,
+                                         key="glance_dw_p")
+                if df_.empty:
+                    st.caption("No pitches before this point.")
+                    return
+                _g_ctx, _g_figs = glance.panels(df_, implied=_g_implied, leverage_threshold=float(_g_lev),
+                                                value_width=_g_vw, delta_width=_g_dw)
+                _g_key = " &nbsp; ".join(f"<span style='color:{c}'>&#9679;</span> {label}"
+                                         for label, c in glance.color_key())
+                _g_delta = "-" if _g_ctx["last_delta"] is None else f"{_g_ctx['last_delta']:+d}"
+                st.markdown(f"Last pitch **{_g_ctx['last_pitch']}** &middot; last delta **{_g_delta}** &middot; "
+                            f"last result **{_g_ctx['last_result'] or '-'}** &nbsp;&nbsp; {_g_key}",
+                            unsafe_allow_html=True)
+                st.caption(glance.COLOR_NOTE)
+                # row 1 pitches + shadow, row 2 deltas; the filters read left to right
+                for _g_keys in ([("pitch", k) for k in glance.ROW_KEYS] + [("shadow", "all")],
+                                [("delta", k) for k in glance.ROW_KEYS] + [None]):
+                    for _g_col, _g_k in zip(st.columns(5), _g_keys):
+                        if _g_k is not None:
+                            with _g_col:
+                                st.plotly_chart(_g_figs[_g_k], width="stretch", config={"displayModeBar": False},
+                                                key=f"glance_{_g_k[0]}_{_g_k[1]}_p")
+
+            _glance_section_p(df_p_pred)
+
         # ── combined pitch likelihood ────────────────────────────────────────────
         st.divider()
         _perf_mark("Pitcher: Combined Pitch Likelihood")
@@ -1705,17 +1762,6 @@ with tab_p:
                         f"combined **{_pl_payload['logloss_combined']:.3f}** "
                         f"({'better' if _better else 'worse'}) &middot; PIT **{_pl_payload['pit']:.3f}**"
                     )
-                st.plotly_chart(
-                    utils.pitch_likelihood_density_chart(
-                        _pl["baseline"], _pl["signals"], _pl["combined"], dark_mode=_dark_mode),
-                    width="stretch", config={"displayModeBar": False}, key="p_pl_density",
-                )
-                st.plotly_chart(
-                    utils.pitch_likelihood_radial_chart(
-                        _pl["baseline"], _pl["signals"], _pl["combined"], dark_mode=_dark_mode),
-                    width="stretch", config={"displayModeBar": False}, key="p_pl_radial",
-                )
-
                 if result_ranges:
                     st.markdown("**Expected Swing Score**")
                     st.caption("Combines pitch likelihoods and batter's ranges to optimize for either OBP/SLG.")
@@ -1746,15 +1792,25 @@ with tab_p:
                     _pl_conf_text = utils.swing_confidence_text(_pl_conf, _pl_swing_metric)
                     for _pl_conf_line in _pl_conf_text.split("\n"):
                         st.caption(_pl_conf_line)
+                    _pl_shown_options = (["baseline"] + [k for k in utils._PL_SIGNAL_ORDER
+                                          if k in {s["name"] for s in _pl_signal_scores}] + ["combined"])
+                    _pl_shown = st.pills(
+                        "Show on the radial", _pl_shown_options, selection_mode="multi",
+                        default=[k for k in utils._PL_SWING_DEFAULT_SHOWN if k in _pl_shown_options],
+                        format_func=lambda k: {"baseline": "Baseline", "combined": "Model (combined)"}.get(
+                            k, utils._PL_SIGNAL_LABELS.get(k, k)),
+                        key="p_pl_swing_shown",
+                        help="Pick just one to see it as a heat ring.",
+                    )
                     st.plotly_chart(
                         utils.expected_swing_score_radial_chart(
                             _pl_base_scores, _pl_signal_scores, _pl_comb_scores, _pl_swing_metric,
-                            dark_mode=_dark_mode),
+                            dark_mode=_dark_mode, shown=_pl_shown),
                         width="stretch", config={"displayModeBar": False}, key="p_pl_swing_radial",
                     )
 
                     # Every indication's own best swing in one place - the
-                    # chart above only stars baseline/combined (any more
+                    # chart above only stars what is picked (any more
                     # stars and it's unreadable), so this table is where the
                     # other 7 signals' own suggested swing actually shows.
                     _swing_table_rows = [{

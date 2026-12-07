@@ -27,6 +27,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from PIL import Image, ImageOps
 
+import glance
 import scouting_data
 import utils
 
@@ -125,17 +126,19 @@ def _match_app_slice_backdrop(fig: go.Figure) -> None:
     fig.update_polars(bgcolor="rgb({},{},{})".format(*APP_DISC))
     # Plotly always draws polar grid lines BENEATH the traces. In the app the translucent wedges let the faint rings and
     # spokes show through; opaque wedges hide them. So draw them as thin line traces just above the wedges (below the
-    # dots), at the radii/angles the axes would have used.
-    rng = fig.layout.polar.radialaxis.range
-    r_max = float(rng[1]) if rng else float(max(max(t.r) for t in wedges))
-    ring_r = [r for r in np.arange(10.0, r_max, 10.0)] or [r_max / 2]
+    # dots), at the radii/angles the axes would have used - for every polar subplot in the figure.
     sweep = np.linspace(0, 360, 181)
-    spokes = list(fig.layout.polar.angularaxis.tickvals or [])
     grid = dict(color="rgba(100,100,100,0.30)", width=1)
-    lines = [go.Scatterpolar(r=[r] * len(sweep), theta=sweep, mode="lines", line=grid, hoverinfo="skip", showlegend=False)
-             for r in ring_r]
-    lines += [go.Scatterpolar(r=[0, r_max], theta=[a, a], mode="lines", line=grid, hoverinfo="skip", showlegend=False)
-              for a in spokes]
+    lines = []
+    for name in dict.fromkeys(t.subplot or "polar" for t in wedges):
+        axes = fig.layout[name]
+        rng = axes.radialaxis.range
+        r_max = float(rng[1]) if rng else float(max(max(t.r) for t in wedges if (t.subplot or "polar") == name))
+        ring_r = [r for r in np.arange(10.0, r_max, 10.0)] or [r_max / 2]
+        lines += [go.Scatterpolar(r=[r] * len(sweep), theta=sweep, mode="lines", line=grid, hoverinfo="skip",
+                                  showlegend=False, subplot=name) for r in ring_r]
+        lines += [go.Scatterpolar(r=[0, r_max], theta=[a, a], mode="lines", line=grid, hoverinfo="skip",
+                                  showlegend=False, subplot=name) for a in list(axes.angularaxis.tickvals or [])]
     rest = [t for t in fig.data if all(t is not w for w in wedges)]
     fig.add_traces(lines)
     added = list(fig.data[-len(lines):])
@@ -228,23 +231,6 @@ def _pitch_likelihood_prediction(
     }
 
 
-def pitch_likelihood_density_fig(df: pd.DataFrame, live_ctx: dict | None = None) -> go.Figure | None:
-    pl = _pitch_likelihood_prediction(df, **(live_ctx or {}))
-    if pl is None:
-        return None
-    # dark_mode=True - see last2_digit_radial_fig's own comment on why (no
-    # Streamlit theme signal to read here, so default to what Discord's own
-    # default UI, and most viewers, actually use).
-    return utils.pitch_likelihood_density_chart(pl["baseline"], pl["signals"], pl["combined"], dark_mode=True)
-
-
-def pitch_likelihood_radial_fig(df: pd.DataFrame, live_ctx: dict | None = None) -> go.Figure | None:
-    pl = _pitch_likelihood_prediction(df, **(live_ctx or {}))
-    if pl is None:
-        return None
-    return utils.pitch_likelihood_radial_chart(pl["baseline"], pl["signals"], pl["combined"], dark_mode=True)
-
-
 def pitch_likelihood_breakdown_fig(df: pd.DataFrame, pitch_value: int | None = None,
                                     live_ctx: dict | None = None) -> go.Figure | None:
     """Defaults pitch_value to the model's own top-predicted value (same
@@ -260,7 +246,8 @@ def pitch_likelihood_breakdown_fig(df: pd.DataFrame, pitch_value: int | None = N
 
 
 def expected_swing_score_fig(df: pd.DataFrame, result_ranges: list | None = None, metric: str = "obp",
-                              live_ctx: dict | None = None) -> go.Figure | None:
+                              live_ctx: dict | None = None, indication: str = "pair") -> go.Figure | None:
+    """indication: "pair" (pitch + delta sequence), "all", or one of "baseline" / "combined" / a signal name."""
     pl = _pitch_likelihood_prediction(df, **(live_ctx or {}))
     if pl is None:
         return None
@@ -271,18 +258,26 @@ def expected_swing_score_fig(df: pd.DataFrame, result_ranges: list | None = None
         {"name": s["name"], "scores": utils.expected_swing_scores(s["density"], ranges, metric)}
         for s in pl["signals"]
     ]
-    # Pitcher-relative percentile needs the same last-N replay the backtest
-    # uses (one extra walk, a few seconds); the league lookup alone is
-    # instant, so a failed/short replay just drops the pitcher clause.
-    try:
-        history = _recent_pitch_pts(df, 100)
-    except Exception:
-        history = None
-    conf = utils.swing_confidence_summary(
-        pl["baseline"], pl["combined"], metric, result_ranges=ranges, history_points=history)
+    have = ["baseline", *(s["name"] for s in signal_scores), "combined"]
+    shown = (list(utils._PL_SWING_DEFAULT_SHOWN) if indication == "pair"
+             else have if indication == "all" else [indication])
+    if not set(shown) & set(have):                       # that signal has no history yet
+        return None
+    # The confidence lines describe the model's swing, so they only ride along when the model is drawn.
+    confidence_text = ""
+    if "combined" in shown:
+        # Pitcher-relative percentile needs the same last-N replay the backtest uses (one extra walk, a few
+        # seconds); the league lookup alone is instant, so a failed/short replay just drops the pitcher clause.
+        try:
+            history = _recent_pitch_pts(df, 100)
+        except Exception:
+            history = None
+        conf = utils.swing_confidence_summary(
+            pl["baseline"], pl["combined"], metric, result_ranges=ranges, history_points=history)
+        confidence_text = utils.swing_confidence_text(conf, metric.upper())
     return utils.expected_swing_score_radial_chart(
         base_scores, signal_scores, comb_scores, metric.upper(), dark_mode=True,
-        confidence_text=utils.swing_confidence_text(conf, metric.upper()))
+        confidence_text=confidence_text, shown=shown)
 
 
 def _recent_pitch_pts(df_hist: pd.DataFrame, n: int) -> list[dict]:
@@ -809,6 +804,67 @@ def cooldown_figs(df: pd.DataFrame, bucket: int = HOT_ZONE_DEFAULT_BUCKET,
             if not resolved.empty or not live.empty:
                 figs[f"cooldown_{cat}.png"] = utils.cooldown_cdf_chart(resolved, title=cat, live=live)
     return figs
+
+
+def glance_images(df: pd.DataFrame, implied: bool = False, leverage_threshold: float = glance.LEVERAGE_THRESHOLD,
+                  value_width: int | None = None, delta_width: int | None = None,
+                  layout: str = "phone") -> dict[str, go.Figure]:
+    """/pitcher glance: {filename: figure} of glance.panels tiled into sheets. layout "phone" = a pitches image (2x2) and
+    a deltas image (2x3 with shadow), each readable at phone width; "sheet" = everything on one 5x2 landscape image.
+    Each sheet is ONE figure with many polar subplots, so it costs one image export rather than one per radial."""
+    ctx, figs = glance.panels(df, n=RADIAL_DEFAULT_N, implied=implied, leverage_threshold=leverage_threshold,
+                              value_width=value_width or VALUE_DEFAULT_BUCKET,
+                              delta_width=delta_width or DELTA_DEFAULT_BUCKET)
+    pitcher = str(df["pitcher_name"].dropna().iloc[-1]) if "pitcher_name" in df.columns else "Pitcher"
+    delta = "-" if ctx["last_delta"] is None else f"{ctx['last_delta']:+d}"
+    state = f"Last pitch <b>{ctx['last_pitch']}</b>   Last delta <b>{delta}</b>   Last result <b>{ctx['last_result'] or '-'}</b>"
+    key = "   ".join(f"<span style='color:{c}'>●</span> {label}" for label, c in glance.color_key())
+    key = f"Dot = previous result:  {key}   (after-result chart: own result)"
+    cell_w, cell_h, head = 400, 400, 58       # cell = title line + spoke labels + a 348px wheel
+
+    def sheet(title: str, grid: list[list]) -> go.Figure:
+        width, height = cell_w * max(len(r) for r in grid), head + cell_h * len(grid)
+        fig, notes, n_polar = go.Figure(), [], 0
+        def note(text, x_px, y_px, size, anchor="left"):
+            notes.append(dict(text=text, x=x_px / width, y=1 - y_px / height, xref="paper", yref="paper",
+                              xanchor=anchor, yanchor="top", showarrow=False, font=dict(size=size)))
+        note(f"<b>{pitcher}</b> - {title}      {state}", 10, 6, 15)
+        note(key, 10, 32, 13)
+        for r, row in enumerate(grid):
+            for c, panel_key in enumerate(row):
+                if panel_key is None:
+                    continue
+                panel = figs[panel_key]
+                left, top = c * cell_w, head + r * cell_h
+                note(panel.layout.title.text, left + cell_w / 2, top + 4, 14, "center")
+                if not panel.data:
+                    note("No matching pitches", left + cell_w / 2, top + cell_h / 2, 14, "center")
+                    continue
+                n_polar += 1
+                name = "polar" if n_polar == 1 else f"polar{n_polar}"
+                for tr in panel.data:
+                    fig.add_trace(go.Scatterpolar(tr.to_plotly_json()) if tr.type == "scatterpolar"
+                                  else go.Barpolar(tr.to_plotly_json()))
+                    fig.data[-1].subplot = name
+                polar = panel.layout.polar.to_plotly_json()
+                polar["domain"] = dict(x=[(left + 26) / width, (left + cell_w - 26) / width],
+                                       y=[1 - (top + cell_h - 16) / height, 1 - (top + 36) / height])
+                fig.update_layout({name: polar})
+        fig.update_layout(width=width, height=height, margin=dict(l=0, r=0, t=0, b=0), showlegend=False,
+                          annotations=notes)
+        return fig
+
+    if layout == "sheet":
+        grid = [[("pitch", k) for k in glance.ROW_KEYS] + [("shadow", "all")],
+                [("delta", k) for k in glance.ROW_KEYS] + [None]]
+        return {"glance.png": sheet("at a glance", grid)}
+    return {
+        "glance_pitches.png": sheet("pitches", [[("pitch", "all"), ("pitch", "similar")],
+                                                [("pitch", "result"), ("pitch", "leverage")]]),
+        "glance_deltas.png": sheet("deltas", [[("delta", "all"), ("delta", "similar")],
+                                              [("delta", "result"), ("delta", "leverage")],
+                                              [("shadow", "all"), None]]),
+    }
 
 
 def obr_bounds(swing_val: int, result_ranges: list, obr_extra: frozenset = frozenset()) -> tuple[int, int] | None:

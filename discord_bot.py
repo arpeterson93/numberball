@@ -163,9 +163,10 @@ async def _run_chart_command(interaction: discord.Interaction, role: str, name: 
 
 
 async def _run_multi_chart_command(interaction: discord.Interaction, role: str, name: str | None,
-                                    builder, already_deferred: bool = False, **builder_kwargs) -> None:
-    """Like _run_chart_command, but builder returns {filename: fig|None} and every
-    non-None figure is sent as a separate attachment in one message."""
+                                    builder, already_deferred: bool = False, separate: bool = False, **builder_kwargs) -> None:
+    """Like _run_chart_command, but builder returns {filename: fig|PNG BytesIO|None} and every
+    non-None entry is sent as a separate attachment in one message. separate=True posts one message
+    per image instead, so each shows full width on a phone."""
     if not already_deferred:
         await interaction.response.defer()
 
@@ -187,9 +188,12 @@ async def _run_multi_chart_command(interaction: discord.Interaction, role: str, 
         for fname, fig in (figs or {}).items():
             if fig is None:
                 continue
-            buf = io.BytesIO()
-            _write_png(fig, buf)
-            buf.seek(0)
+            if isinstance(fig, io.BytesIO):
+                buf = fig
+            else:
+                buf = io.BytesIO()
+                _write_png(fig, buf)
+                buf.seek(0)
             files.append((fname, buf))
         if not files:
             return "no_figs", player
@@ -208,6 +212,10 @@ async def _run_multi_chart_command(interaction: discord.Interaction, role: str, 
         return
     player, files = payload
     discord_files = [discord.File(buf, filename=fname) for fname, buf in files]
+    if separate:
+        for i, f in enumerate(discord_files):
+            await interaction.followup.send(content=player if i == 0 else "", file=f)
+        return
     await interaction.followup.send(content=player, files=discord_files)
 
 
@@ -330,7 +338,7 @@ pitcher_analysis_group = app_commands.Group(name="pitcher-analysis",
                                              description="Pitcher heatmaps, swing & result analysis")
 pitcher_likelihood_group = app_commands.Group(
     name="pitcher-likelihood",
-    description="Pitch-likelihood model - combined prediction, radial view, breakdown, and swing scoring")
+    description="Pitch-likelihood model - swing scoring, breakdown, and backtest")
 batter_group = app_commands.Group(name="batter", description="Batter scouting charts")
 catcher_group = app_commands.Group(name="catcher", description="Catcher scouting charts")
 catcher_radial_group = app_commands.Group(name="catcher-radial", description="Catcher radial charts - throws & deltas")
@@ -382,6 +390,25 @@ async def pitcher_shadow(interaction: discord.Interaction, name: str | None = No
 @app_commands.autocomplete(name=_player_autocomplete)
 async def pitcher_shadow_result(interaction: discord.Interaction, name: str | None = None) -> None:
     await _run_chart_command(interaction, "pitcher", name, bot_charts.shadow_delta_result_fig, "shadow_result.png")
+
+
+@pitcher_group.command(name="glance", description="Your go-to radials on one page: pitches and deltas by filter")
+@app_commands.describe(name=_NAME_HELP.format(role="pitcher"),
+                        implied="Show deltas as implied next pitches (last pitch + delta)",
+                        leverage_threshold="Leverage row keeps pitches at or above this (default 1.5)",
+                        value_width="Window around the last pitch (default 200)",
+                        delta_width="Window around the last delta (default 100)",
+                        layout="Two phone-sized images (default) or one wide sheet")
+@app_commands.choices(value_width=_value_bucket_choices, delta_width=_delta_bucket_choices,
+                       layout=[app_commands.Choice(name="Phone (2 images)", value="phone"),
+                               app_commands.Choice(name="One sheet", value="sheet")])
+@app_commands.autocomplete(name=_player_autocomplete)
+async def pitcher_glance(interaction: discord.Interaction, name: str | None = None, implied: bool = False,
+                          leverage_threshold: float = 1.5, value_width: int | None = None,
+                          delta_width: int | None = None, layout: str = "phone") -> None:
+    await _run_multi_chart_command(interaction, "pitcher", name, bot_charts.glance_images, separate=True,
+                                    implied=implied, leverage_threshold=leverage_threshold,
+                                    value_width=value_width, delta_width=delta_width, layout=layout)
 
 
 @pitcher_radial_group.command(name="pitches", description="Recent pitches, radial view")
@@ -547,28 +574,6 @@ _PL_GAME_CODE_DESCRIBE = ("Live game to activate the leverage signal from (defau
                           "matchup loaded)")
 
 
-@pitcher_likelihood_group.command(name="density", description="Combined pitch-likelihood prediction (linear)")
-@app_commands.describe(name=_NAME_HELP.format(role="pitcher"), game_code=_PL_GAME_CODE_DESCRIBE)
-@app_commands.autocomplete(name=_player_autocomplete)
-async def pitcher_likelihood_density(interaction: discord.Interaction, name: str | None = None,
-                                      game_code: int | None = None) -> None:
-    await interaction.response.defer()
-    ctx = await asyncio.to_thread(_live_ctx_from_game_code, game_code)
-    await _run_chart_command(interaction, "pitcher", name, bot_charts.pitch_likelihood_density_fig,
-                              "pitch_likelihood.png", already_deferred=True, live_ctx=ctx)
-
-
-@pitcher_likelihood_group.command(name="radial", description="Combined pitch-likelihood prediction, radial view")
-@app_commands.describe(name=_NAME_HELP.format(role="pitcher"), game_code=_PL_GAME_CODE_DESCRIBE)
-@app_commands.autocomplete(name=_player_autocomplete)
-async def pitcher_likelihood_radial(interaction: discord.Interaction, name: str | None = None,
-                                     game_code: int | None = None) -> None:
-    await interaction.response.defer()
-    ctx = await asyncio.to_thread(_live_ctx_from_game_code, game_code)
-    await _run_chart_command(interaction, "pitcher", name, bot_charts.pitch_likelihood_radial_fig,
-                              "pitch_likelihood_radial.png", already_deferred=True, live_ctx=ctx)
-
-
 @pitcher_likelihood_group.command(name="breakdown",
                                    description="How each signal pushes the combined prediction at one pitch value")
 @app_commands.describe(name=_NAME_HELP.format(role="pitcher"),
@@ -584,24 +589,33 @@ async def pitcher_likelihood_breakdown(interaction: discord.Interaction, name: s
                               pitch_value=pitch_value, live_ctx=ctx)
 
 
+_swing_indication_choices = (
+    [app_commands.Choice(name="Pitch + Delta sequence", value="pair")]
+    + [app_commands.Choice(name=utils._PL_SIGNAL_LABELS[k], value=k) for k in utils._PL_SIGNAL_ORDER]
+    + [app_commands.Choice(name="Model (combined)", value="combined"),
+       app_commands.Choice(name="Baseline", value="baseline"),
+       app_commands.Choice(name="Everything", value="all")])
+
+
 @pitcher_likelihood_group.command(name="swing-score",
                                    description="Expected OBP/SLG by swing value, from the pitch-likelihood model")
 @app_commands.describe(name=_NAME_HELP.format(role="pitcher"), metric="Score to optimize",
+                        indication="What to draw (default: Pitch + Delta sequence; one indication = heat ring)",
                         swing_type="Ranges table to use",
                         game_code="Game to pull live ranges AND leverage context from "
                                   "(defaults to the active game set via /game set, else the "
                                   "generic ranges table with no leverage context)")
-@app_commands.choices(metric=_metric_choices, swing_type=_swing_type_choices)
+@app_commands.choices(metric=_metric_choices, swing_type=_swing_type_choices, indication=_swing_indication_choices)
 @app_commands.autocomplete(name=_player_autocomplete)
 async def pitcher_likelihood_swing_score(interaction: discord.Interaction, name: str | None = None,
                                           metric: str = "obp", swing_type: str = "Normal Swing",
-                                          game_code: int | None = None) -> None:
+                                          game_code: int | None = None, indication: str = "pair") -> None:
     await interaction.response.defer()
     ranges = await asyncio.to_thread(_resolve_result_ranges, game_code, swing_type)
     ctx = await asyncio.to_thread(_live_ctx_from_game_code, game_code)
     await _run_chart_command(interaction, "pitcher", name, bot_charts.expected_swing_score_fig,
                               "expected_swing_score.png", already_deferred=True,
-                              result_ranges=ranges, metric=metric, live_ctx=ctx)
+                              result_ranges=ranges, metric=metric, live_ctx=ctx, indication=indication)
 
 
 @pitcher_likelihood_group.command(
