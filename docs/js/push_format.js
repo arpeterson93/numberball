@@ -29,7 +29,8 @@
   };
   var BARE_PHRASE = ["SINGLE", "DOUBLE", "TRIPLE"];
   var LAST_INNING = 6;   // MLN games are six innings; the home team batting in the last inning or later is playing for the win
-  var STEAL_TITLE = { SB3: "STEAL OF THIRD", SB4: "STEAL OF HOME" };   // any other stolen base is STOLEN BASE
+  var STEAL_BASE = { SB: "2ND", SB2: "2ND", SB3: "3RD", SB4: "HOME", CS: "2ND", CS2: "2ND", CS3: "3RD", CS4: "HOME" };   // the base stolen / the base he was thrown out at
+  // a stolen base is SWIPES 2ND / 3RD / HOME; any other code (a double steal) is STOLEN BASE
   var BASE_NAME = ["3RD", "2ND", "1ST"];   // the obc string is 3rd, 2nd, 1st
   var OUT_WORD = { K: ["K", "STRIKEOUT"], GO: ["GROUNDOUT", "GROUNDOUT"], FO: ["FLYOUT", "FLYOUT"], DFO: ["FLYOUT", "FLYOUT"], PO: ["POPOUT", "POPOUT"] };
   // custom calls: famous broadcast lines that replace the title of a few important plays (see callTitle and call_title in tools/push_format.py - keep them the same)
@@ -41,6 +42,7 @@
   var DAGGER_CALL = "IS THIS THE DAGGER?";
   var STRIKEOUT_CALLS = ["HE GONE!", "GRAB SOME PINE, MEAT", "STRIIIIKE THREE!", "RUNG 'EM UP", "PUNCHED OUT"];
   var DOUBLE_PLAY_CALLS = ["2 FOR THE PRICE OF 1", "PITCHER'S BEST FRIEND", "[TEAM] TURN 2"];
+  var CAUGHT_STEALING_CALLS = ["GUNNED DOWN", "CUT DOWN AT [BASE]", "NOT TODAY", "NO SOUP FOR YOU"];   // every caught stealing draws one ([BASE] is 2ND, 3RD or HOME)
   var PLAIN_HOMERS = ["SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER"];
   // the first run of the game: it replaces the GO-AHEAD title every time, unless a call above (the homer tiers) already took the play; [OFF] is the batting team's abbreviation
   var FIRST_RUN_CALLS = ["[OFF] DRAWS 1ST BLOOD", "[OFF] STRIKES FIRST", "[OFF] PUSHES 1ST ACROSS", "[OFF] OPENS THE SCORING", "[OFF] SCORES FIRST", "[OFF] ON THE BOARD 1ST"];
@@ -283,7 +285,7 @@
     if (result === "K" && m.obc_before === "111" && m.is_key_moment) return "BASES-LOADED K";
     if (tag("bases_loaded") && !scored) return "BASES LOADED";   // a run that scores says more than the situation (RBI SINGLE, WALK-IN RUN)
     if (tag("double_play")) return "DOUBLE PLAY";
-    if (result.slice(0, 2) === "SB" && tag("steal")) return has(STEAL_TITLE, result) ? STEAL_TITLE[result] : "STOLEN BASE";
+    if (result.slice(0, 2) === "SB" && tag("steal")) return has(STEAL_BASE, result) ? "SWIPES " + STEAL_BASE[result] : "STOLEN BASE";
     if (result.slice(0, 2) === "CS" && tag("steal")) return "CAUGHT STEALING";
     if (tag("steal")) return "STEAL";
     if (scored) {
@@ -339,6 +341,11 @@
       if (!nick) return "";
       call = call.replace("[TEAM]", nick.toUpperCase());
     }
+    if (call.indexOf("[BASE]") !== -1) {
+      var bs = STEAL_BASE[String(m.result || "")] || "";
+      if (!bs) return "";
+      call = call.replace("[BASE]", bs);
+    }
     if (call.indexOf("[OFF]") !== -1) {
       var ab = m.off_team_abbr || "";
       if (!ab) return "";
@@ -367,6 +374,7 @@
     function tag(t) { return tags.indexOf(t) !== -1; }
     if (result === null || result === undefined) return "";
     var h = mix(m.play_num), lev = m.leverage || 0;
+    if (String(result).slice(0, 2) === "CS" && tag("steal")) return pick(CAUGHT_STEALING_CALLS, h, m);
     if (result === "HR") {
       var base = title(m), home = m.home_score || 0, away = m.away_score || 0;
       if ((m.batting_is_home ? home - away : away - home) <= -5) return DAGGER_CALL;

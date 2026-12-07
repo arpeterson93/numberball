@@ -43,7 +43,8 @@ SCORE_PHRASE = {
 # With no prefix a hit is an "RBI SINGLE", a scoring walk a "WALK-IN RUN"; the phrases that already say RBI are kept as they are
 BARE_PHRASE = {"SINGLE", "DOUBLE", "TRIPLE"}
 LAST_INNING = 6   # MLN games are six innings; the home team batting in the last inning or later is playing for the win
-STEAL_TITLE = {"SB3": "STEAL OF THIRD", "SB4": "STEAL OF HOME"}   # any other stolen base is STOLEN BASE
+STEAL_BASE = {"SB": "2ND", "SB2": "2ND", "SB3": "3RD", "SB4": "HOME", "CS": "2ND", "CS2": "2ND", "CS3": "3RD", "CS4": "HOME"}   # the base stolen / the base he was thrown out at
+# a stolen base is SWIPES 2ND / 3RD / HOME; any other code (a double steal) is STOLEN BASE
 BASE_NAME = ("3RD", "2ND", "1ST")   # the obc string is 3rd, 2nd, 1st
 # plain outs that can be named in a situation title: result -> (short, long)
 OUT_WORD = {"K": ("K", "STRIKEOUT"), "GO": ("GROUNDOUT", "GROUNDOUT"), "FO": ("FLYOUT", "FLYOUT"), "DFO": ("FLYOUT", "FLYOUT"), "PO": ("POPOUT", "POPOUT")}
@@ -58,6 +59,7 @@ GRAND_SLAM_CALL = "GRAND SALAMI"   # a grand slam that changes the lead
 DAGGER_CALL = "IS THIS THE DAGGER?"   # a trailing team's homer that still leaves it down 5 or more
 STRIKEOUT_CALLS = ("HE GONE!", "GRAB SOME PINE, MEAT", "STRIIIIKE THREE!", "RUNG 'EM UP", "PUNCHED OUT")
 DOUBLE_PLAY_CALLS = ("2 FOR THE PRICE OF 1", "PITCHER'S BEST FRIEND", "[TEAM] TURN 2")
+CAUGHT_STEALING_CALLS = ("GUNNED DOWN", "CUT DOWN AT [BASE]", "NOT TODAY", "NO SOUP FOR YOU")   # every caught stealing draws one ([BASE] is 2ND, 3RD or HOME)
 PLAIN_HOMERS = ("SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER")
 # The first run of the game: it replaces the GO-AHEAD title every time, unless a call above (the homer tiers) already took the play. [OFF] is the
 # batting team's abbreviation (2 to 4 letters), so every call fits in a title.
@@ -301,7 +303,7 @@ def title(m: dict) -> str:
     if "double_play" in tags:
         return "DOUBLE PLAY"
     if result[:2] == "SB" and "steal" in tags:
-        return STEAL_TITLE.get(result, "STOLEN BASE")
+        return f"SWIPES {STEAL_BASE[result]}" if result in STEAL_BASE else "STOLEN BASE"
     if result[:2] == "CS" and "steal" in tags:
         return "CAUGHT STEALING"
     if "steal" in tags:
@@ -369,6 +371,11 @@ def _expand(call: str, m: dict) -> str:
         if not nick:
             return ""
         call = call.replace("[TEAM]", nick.upper())
+    if "[BASE]" in call:
+        base = STEAL_BASE.get(str(m.get("result") or ""), "")
+        if not base:
+            return ""
+        call = call.replace("[BASE]", base)
     if "[OFF]" in call:
         abbr = m.get("off_team_abbr") or ""
         if not abbr:
@@ -412,6 +419,8 @@ def _play_call(m: dict) -> str:
         return ""
     h = _mix(m.get("play_num"))
     lev = m.get("leverage") or 0
+    if str(result)[:2] == "CS" and "steal" in tags:
+        return _pick(CAUGHT_STEALING_CALLS, h, m)
     if result == "HR":
         base = title(m)
         home, away = m.get("home_score") or 0, m.get("away_score") or 0
