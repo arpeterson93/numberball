@@ -47,7 +47,7 @@
   // Batted-ball descriptions, from a play's flight summary (tools/flight_summary.py, the same numbers the animation draws; m.flight = {la, ev, dist, zone, over}).
   // They reword the headline of a hit or home run when the new wording fits a title (see flight_title in tools/push_format.py - keep them the same).
   var BLOOP_LA = 12, BLOOP_DIST = 170, BLOOP_EV = 90, SEEING_EYE_LA = 0, WALL_FT = 355, GAP_FT = 335;
-  var HR_NO_DOUBT_FT = 436, HR_MOONSHOT_LA = 31, HR_LASER_LA = 24, HR_LASER_EV = 100, HR_SCRAPER_FT = 395;
+  var HR_NO_DOUBT_FT = 436, HR_MOONSHOT_LA = 31, HR_LASER_LA = 24, HR_LASER_EV = 100, HR_SCRAPER_FT = 385;
   var HIT_NOUN = { "1B": "SINGLE", "2B": "DOUBLE", "2BWH": "DOUBLE", "3B": "TRIPLE" };
   var HR_WORD = { inside_park: "INSIDE-THE-PARK HR", no_doubter: "NO-DOUBTER", moonshot: "MOONSHOT", laser: "LASER", scraper: "WALL-SCRAPER" };
   var CAUGHT_STEALING_CALLS = ["GUNNED DOWN", "CUT DOWN AT [BASE]", "NOT TODAY", "NO SOUP FOR YOU", "NOT IN MY HOUSE", "YOU SHALL NOT PASS", "TOO SLOW"];   // every caught stealing draws one ([BASE] is 2ND, 3RD or HOME)
@@ -379,10 +379,10 @@
     var la = fl.la, ev = fl.ev, dist = fl.dist, zone = fl.zone || "";
     if (result === "HR") {
       if (!fl.over) return "inside_park";
+      if (dist <= HR_SCRAPER_FT) return "scraper";
       if (dist >= HR_NO_DOUBT_FT) return "no_doubter";
       if (la >= HR_MOONSHOT_LA) return "moonshot";
-      if (la <= HR_LASER_LA && ev >= HR_LASER_EV) return "laser";
-      return dist <= HR_SCRAPER_FT ? "scraper" : "";
+      return la <= HR_LASER_LA && ev >= HR_LASER_EV ? "laser" : "";
     }
     if (result === "1B") {
       if (la >= BLOOP_LA && dist <= BLOOP_DIST && ev <= BLOOP_EV) return "bloop";

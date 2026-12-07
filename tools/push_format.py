@@ -68,7 +68,7 @@ SEEING_EYE_LA = 0                                     # a single on the ground (
 WALL_FT, GAP_FT = 355, 335                            # a double or triple at least this far: off the wall / a gapper (in a gap zone) at least this far
 HR_NO_DOUBT_FT, HR_MOONSHOT_LA = 436, 31              # a home run at least this far / this high
 HR_LASER_LA, HR_LASER_EV = 24, 100                    # a home run no higher than this and at least this hard
-HR_SCRAPER_FT = 395                                   # a home run no farther than this (the fence is 375): a wall-scraper
+HR_SCRAPER_FT = 385                                   # a home run no farther than this (the fence is 375): a wall-scraper, checked before the others
 HIT_NOUN = {"1B": "SINGLE", "2B": "DOUBLE", "2BWH": "DOUBLE", "3B": "TRIPLE"}   # a well-hit single (1BWH) and an infield single get no description
 HR_WORD = {"inside_park": "INSIDE-THE-PARK HR", "no_doubter": "NO-DOUBTER", "moonshot": "MOONSHOT", "laser": "LASER", "scraper": "WALL-SCRAPER"}
 CAUGHT_STEALING_CALLS = ("GUNNED DOWN", "CUT DOWN AT [BASE]", "NOT TODAY", "NO SOUP FOR YOU", "NOT IN MY HOUSE", "YOU SHALL NOT PASS", "TOO SLOW")   # every caught stealing draws one ([BASE] is 2ND, 3RD or HOME)
@@ -471,13 +471,13 @@ def flight_kind(m: dict) -> str:
     if result == "HR":
         if not fl.get("over"):
             return "inside_park"
+        if dist <= HR_SCRAPER_FT:
+            return "scraper"
         if dist >= HR_NO_DOUBT_FT:
             return "no_doubter"
         if la >= HR_MOONSHOT_LA:
             return "moonshot"
-        if la <= HR_LASER_LA and ev >= HR_LASER_EV:
-            return "laser"
-        return "scraper" if dist <= HR_SCRAPER_FT else ""
+        return "laser" if la <= HR_LASER_LA and ev >= HR_LASER_EV else ""
     if result == "1B":
         if la >= BLOOP_LA and dist <= BLOOP_DIST and ev <= BLOOP_EV:
             return "bloop"
