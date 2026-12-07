@@ -186,7 +186,7 @@ input[type=number]{font:500 14px var(--mono);background:var(--surface);color:var
     <li>Every finished regular-season game from Season 11 on (<span id="mN"></span> games). Plays from Season 11 on carry the time their result was posted, to the minute. A game reaches N outs recorded at the first play that leaves N or more outs recorded, and ends at its last play. Postseason games are left out.</li>
     <li>A session starts at the earliest play of any of its games, and live games use the same clock. <span id="mLate"></span>, so the "game's first move" clock is offered as a second view.</li>
     <li>Offense adjustment: plate appearances are plays other than steals, caught stealing, balks and catcher autos. With it on, a game that reached a state with P plate appearances is compared only with games that reached the same state with P &plusmn; 2 (widened until at least 20 games match). At a fixed out count, each plate appearance beyond typical has cost about 3.5 hours, and the count explains roughly a quarter of the spread. More offense also brings more pitching changes and substitutions, which this credits as offense too.</li>
-    <li>On the chart, an adjusted dot moves by the gap between the similar-offense median and the overall median at its state, so a high-scoring game slides down toward the bands and a quiet one rises.</li>
+    <li>On the chart, an adjusted dot moves by the gap between the similar-offense median and the overall median at its state: a game with more plate appearances than typical moves down (credited for its offense) and one with fewer moves up. Game lines, past and live, are shifted the same way at every checkpoint, so a live line ends at its adjusted dot. A big-offense inning can bend a line backward in time: the credit grew faster than the clock.</li>
     <li>These are real waits under today's 12h timer. A different timer would move every number here, so read them as the baseline a proposal would be measured against.</li>
     <li>The lookup assumes a game in a given state is a random draw of games that reached that state. It cannot know how long the game has been sitting there, and a slow game tends to stay slow, so the projection leans optimistic for games that are already behind.</li>
     <li>Rebuilt with the site by <span style="font-family:var(--mono)">tools/pace_checkpoints.py</span>, so each session joins the baseline once its games are final.</li>
@@ -329,10 +329,10 @@ function renderOuts() {
     if (!m) return;
     if (lg) {   /* a live game: the hour it reached each out count so far (the session clock, or since its own first play) */
       const cap = Math.min(lg.reach.length - 1, zoom ? xMax : ext ? oMax : 36);
-      for (let o = 1; o <= cap; o++) pts.push([X(o), Y(Math.min(Math.max(0, lg.reach[o] - (state.clock === "game" ? lg.off : 0)), top))]);
-      if (state.clock === "session" && Math.min(lg.o, 36) <= cap) pts.push([X(Math.min(lg.o, 36)), Y(Math.min(liveElapsed(), top))]);   /* flat tail: the wait in its current state, up to its live dot */
+      for (let o = 1; o <= cap; o++) pts.push([X(o), Y(Math.min(Math.max(0, lg.reach[o] - (state.clock === "game" ? lg.off : 0) - (state.adj ? credit(o, lg.paAt[o]) : 0)), top))]);
+      if (state.clock === "session" && Math.min(lg.o, 36) <= cap) pts.push([X(Math.min(lg.o, 36)), Y(Math.min(Math.max(0, adjT(lg, liveElapsed())), top))]);   /* flat tail: the wait in its current state, up to its live dot */
     } else {
-      for (let o = 1; o <= (ext ? 36 : last); o++) pts.push([X(o), Y(Math.min(R(i, o), top))]);
+      for (let o = 1; o <= (ext ? 36 : last); o++) pts.push([X(o), Y(Math.min(Math.max(0, R(i, o) - (state.adj ? credit(o, PA(i, o)) : 0)), top))]);
       if (ext && XG[i]) XG[i].forEach((h, k) => pts.push([X(37 + k), Y(Math.min(RX(i, 37 + k), top))]));
     }
     const pl = pts.map(p => p.join(",")).join(" "), end = pts[pts.length - 1];
@@ -384,7 +384,7 @@ function renderOuts() {
   if (lo && lo.o >= 1 && lo.o <= Math.min(36, xMax) && state.t <= top && !liveOn) s += `<circle cx="${X(lo.o)}" cy="${Y(Math.min(state.t, top))}" r="6" fill="var(--hot)" stroke="var(--surface)" stroke-width="2"/><text class="tx fg" x="${Math.min(X(lo.o) + 10, W - 110)}" y="${Y(Math.min(state.t, top)) - 8}">your game</text>`;
   $("fanSvg").innerHTML = s;
   const f = all[36];
-  $("fanNote").textContent = "Line: median game. Dark band: middle 50%. Light band: middle 80%." + (liveOn && state.adj ? " Offense adjustment on: each live game sits where it would with typical offense, on a dotted stem from its real point on the now line; more plate appearances than typical moves it down." : "") + (ext ? " Past the dashed line, the bands cover only the games that got that far (at least " + EXT_MIN + "), and each thin gray line is one extra-inning game." : state.extras && zoom ? " Extra innings show with Zoom off." : "") + " A median game is over at " + dhm(f[2]) + ". The quickest 10% finish by " + dhm(f[0]) + ", the slowest 10% take " + dhm(f[4]) + " or longer. Half the games reach the 6th inning by " + dhm(all[29][2]) + ".";
+  $("fanNote").textContent = "Line: median game. Dark band: middle 50%. Light band: middle 80%." + (liveOn && state.adj ? " Offense adjustment on: each game's line, past and live, is shifted at every checkpoint to where it would be with typical offense, and each live dot sits at its adjusted hour on a dotted stem from its real point on the now line; more plate appearances than typical moves it down." : "") + (ext ? " Past the dashed line, the bands cover only the games that got that far (at least " + EXT_MIN + "), and each thin gray line is one extra-inning game." : state.extras && zoom ? " Extra innings show with Zoom off." : "") + " A median game is over at " + dhm(f[2]) + ". The quickest 10% finish by " + dhm(f[0]) + ", the slowest 10% take " + dhm(f[4]) + " or longer. Half the games reach the 6th inning by " + dhm(all[29][2]) + ".";
   let h = `<thead><tr><th>Checkpoint</th><th>Innings done</th><th>Fastest 10%</th><th>25th</th><th>Median</th><th>75th</th><th>Slowest 10%</th></tr></thead><tbody>`;
   const rows = []; for (let k = 1; k <= 12; k++) rows.push([k * 3, (k % 2 ? "Top " : "Bottom ") + Math.ceil(k / 2) + " over", all[k * 3 - 1]]);
   if (ext) xq.filter(r => r.o % 3 === 0).forEach(r => { const k = r.o / 3; rows.push([r.o, (k % 2 ? "Top " : "Bottom ") + Math.ceil(k / 2) + " over<small>" + r.n + " games</small>", r.q]); });
@@ -415,6 +415,8 @@ function stats(o, t, dl, pa) {
           behindShare: reached.filter(x => x < t).length / n, remMed: quant(rem, 50), by: rem.filter(r => t + r <= dl).length / n};
 }
 /* the hour a live game would sit at if its offense were typical: shifted by the similar-offense median minus the overall median */
+/* the offense credit at a checkpoint: how much later the similar-offense median reaches out count o than the overall median does */
+const credit = (o, pa) => o >= 1 ? stats(Math.min(o, 36), 0, state.dl, pa).medReach - stats(Math.min(o, 36), 0, state.dl, null).medReach : 0;   /* the Final column uses the 6th-inning credit */
 const adjT = (g, t) => state.adj && g.o >= 1 ? t - (stats(g.o, t, state.dl, g.pa).medReach - stats(g.o, t, state.dl, null).medReach) : t;
 const gname = m => m.away + " @ " + m.home;
 const gtag = m => "S" + m.s + " #" + String(m.n).padStart(2, "0");
@@ -500,14 +502,16 @@ async function startLive() {
       const stamped = (byGame[g.game_code] || []).filter(p => p.timestamp);
       const hh = stamped.map(p => (centralToUtc(p.timestamp) - start) / 3600000), oas = stamped.map(p => ((p.inning || 1) - 1) * 6 + (p.half === "bottom" ? 3 : 0) + (p.outs_after || 0));
       const first = hh.map((_, i) => Math.min(...hh.slice(i))), reach = [0];   /* reach[o] = hours into the session when the game had o outs recorded */
-      for (let k = 1; k <= Math.max(0, ...oas); k++) reach.push(Math.round(first[oas.findIndex(x => x >= k)] * 100) / 100);
+      const cum = []; let run = 0; stamped.forEach(p => { if (!NON_PA.test(String(p.result))) run++; cum.push(run); });
+      const paAt = [0];   /* paAt[o] = plate appearances when the game had o outs recorded */
+      for (let k = 1; k <= Math.max(0, ...oas); k++) { const i = oas.findIndex(x => x >= k); reach.push(Math.round(first[i] * 100) / 100); paAt.push(cum[i]); }
       (byGame[g.game_code] || []).forEach(p => {
         if (!NON_PA.test(String(p.result))) paNow++;
         const oa = ((p.inning || 1) - 1) * 6 + (p.half === "bottom" ? 3 : 0) + (p.outs_after || 0);
         if (at == null && oa >= o) at = paNow;
       });
       pa = o < 1 ? 0 : at == null ? paNow : at;
-      return {id: g.game_code, away: g.away_team_abbr, home: g.home_team_abbr, o, pa, paNow, awayScore: g.away_score, homeScore: g.home_score, final: false, reach, off: hh.length ? Math.min(...hh) : 0};
+      return {id: g.game_code, away: g.away_team_abbr, home: g.home_team_abbr, o, pa, paNow, awayScore: g.away_score, homeScore: g.home_score, final: false, reach, paAt, off: hh.length ? Math.min(...hh) : 0};
     });
     if (start == null || !games.length) { state.live = null; state.liveErr = "No games in progress in S" + meta.season + " session " + session + "."; }
     else {
