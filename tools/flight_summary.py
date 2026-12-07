@@ -98,6 +98,12 @@ def _stations_lookup(stations: list[dict], q: float) -> dict:
     return last
 
 
+def flight_for_play(play: dict, tables: dict | None) -> dict | None:
+    """The compact form stored on a play in the site data: {"la", "ev", "dist", "zone", "over"} (degrees, mph, feet), None when there is no batted ball."""
+    s = flight_summary(play, tables)
+    return None if s is None else {k: s[k] for k in ("la", "ev", "dist", "zone", "over")}
+
+
 def flight_summary(play: dict, tables: dict | None) -> dict | None:
     result = play.get("result")
     if not tables or result in (tables.get("excluded") or []):

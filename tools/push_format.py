@@ -15,10 +15,11 @@ upgrade() turns those into the current form: an option value becomes the matchin
 """
 from __future__ import annotations
 
+import math
 import re
 
 COMPONENTS = ["score", "inning", "batter", "batter_last", "result", "result_full", "pitcher", "pitcher_last", "scoring", "bases", "bases_words", "outs",
-              "wpa", "lev", "wp", "wp_change", "diff", "diff_short", "tags", "or"]
+              "wpa", "lev", "wp", "wp_change", "diff", "diff_short", "tags", "la", "ev", "dist", "flight", "or"]
 OR = "or"   # not a component: it splits a line into alternatives, and the first alternative that has any text is the one shown
 MAX_LINES = 5
 
@@ -43,8 +44,9 @@ SCORE_PHRASE = {
 # With no prefix a hit is an "RBI SINGLE", a scoring walk a "WALK-IN RUN"; the phrases that already say RBI are kept as they are
 BARE_PHRASE = {"SINGLE", "DOUBLE", "TRIPLE"}
 LAST_INNING = 6   # MLN games are six innings; the home team batting in the last inning or later is playing for the win
+STEAL_TITLE = {"SB3": "STEAL OF THIRD", "SB4": "STEAL OF HOME"}   # a stolen base with no call: any other is STOLEN BASE; a caught stealing with no call is CAUGHT STEALING
 STEAL_BASE = {"SB": "2ND", "SB2": "2ND", "SB3": "3RD", "SB4": "HOME", "CS": "2ND", "CS2": "2ND", "CS3": "3RD", "CS4": "HOME"}   # the base stolen / the base he was thrown out at
-# a stolen base is SWIPES 2ND / 3RD / HOME; any other code (a double steal) is STOLEN BASE
+STEAL_CALL_PERIOD = {"SB": 3, "SB2": 3, "CS": 2, "CS2": 2}   # a steal of 2nd draws a call 1 time in 3, a caught stealing at 2nd 1 in 2; the rarer bases always do
 BASE_NAME = ("3RD", "2ND", "1ST")   # the obc string is 3rd, 2nd, 1st
 # plain outs that can be named in a situation title: result -> (short, long)
 OUT_WORD = {"K": ("K", "STRIKEOUT"), "GO": ("GROUNDOUT", "GROUNDOUT"), "FO": ("FLYOUT", "FLYOUT"), "DFO": ("FLYOUT", "FLYOUT"), "PO": ("POPOUT", "POPOUT")}
@@ -59,6 +61,16 @@ GRAND_SLAM_CALL = "GRAND SALAMI"   # a grand slam that changes the lead
 DAGGER_CALL = "IS THIS THE DAGGER?"   # a trailing team's homer that still leaves it down 5 or more
 STRIKEOUT_CALLS = ("HE GONE!", "GRAB SOME PINE, MEAT", "STRIIIIKE THREE!", "RUNG 'EM UP", "PUNCHED OUT")
 DOUBLE_PLAY_CALLS = ("2 FOR THE PRICE OF 1", "PITCHER'S BEST FRIEND", "[TEAM] TURN 2")
+# Batted-ball descriptions, from a play's flight summary (tools/flight_summary.py: the same launch angle, exit velocity, distance and spray zone the
+# Gameday animation draws; m["flight"] = {la, ev, dist, zone, over}). They reword the headline of a hit or home run when the new wording fits a title.
+BLOOP_LA, BLOOP_DIST, BLOOP_EV = 12, 170, 90          # a single hit at least this high, no farther than this, no harder than this: a bloop
+SEEING_EYE_LA = 0                                     # a single on the ground (launch angle at or below this): seeing-eye
+WALL_FT, GAP_FT = 355, 335                            # a double or triple at least this far: off the wall / a gapper (in a gap zone) at least this far
+HR_NO_DOUBT_FT, HR_MOONSHOT_LA = 436, 31              # a home run at least this far / this high
+HR_LASER_LA, HR_LASER_EV = 24, 100                    # a home run no higher than this and at least this hard
+HR_SCRAPER_FT = 395                                   # a home run no farther than this (the fence is 375): a wall-scraper
+HIT_NOUN = {"1B": "SINGLE", "2B": "DOUBLE", "2BWH": "DOUBLE", "3B": "TRIPLE"}   # a well-hit single (1BWH) and an infield single get no description
+HR_WORD = {"inside_park": "INSIDE-THE-PARK HR", "no_doubter": "NO-DOUBTER", "moonshot": "MOONSHOT", "laser": "LASER", "scraper": "WALL-SCRAPER"}
 CAUGHT_STEALING_CALLS = ("GUNNED DOWN", "CUT DOWN AT [BASE]", "NOT TODAY", "NO SOUP FOR YOU", "NOT IN MY HOUSE", "YOU SHALL NOT PASS", "TOO SLOW")   # every caught stealing draws one ([BASE] is 2ND, 3RD or HOME)
 STOLEN_BASE_CALLS = ("SWIPES [BASE]", "OFF TO THE RACES", "RUNNING WILD!")   # every stolen base (not a double steal) draws one
 PLAIN_HOMERS = ("SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER")
@@ -304,7 +316,7 @@ def title(m: dict) -> str:
     if "double_play" in tags:
         return "DOUBLE PLAY"
     if result[:2] == "SB" and "steal" in tags:
-        return f"SWIPES {STEAL_BASE[result]}" if result in STEAL_BASE else "STOLEN BASE"
+        return STEAL_TITLE.get(result, "STOLEN BASE")
     if result[:2] == "CS" and "steal" in tags:
         return "CAUGHT STEALING"
     if "steal" in tags:
@@ -421,9 +433,9 @@ def _play_call(m: dict) -> str:
     h = _mix(m.get("play_num"))
     lev = m.get("leverage") or 0
     if str(result)[:2] == "CS" and "steal" in tags:
-        return _pick(CAUGHT_STEALING_CALLS, h, m)
+        return _pick(CAUGHT_STEALING_CALLS, h, m) if h % STEAL_CALL_PERIOD.get(result, 1) == 0 else ""
     if result in ("SB", "SB2", "SB3", "SB4") and "steal" in tags:
-        return _pick(STOLEN_BASE_CALLS, h, m)
+        return _pick(STOLEN_BASE_CALLS, h, m) if h % STEAL_CALL_PERIOD.get(result, 1) == 0 else ""
     if result == "HR":
         base = title(m)
         home, away = m.get("home_score") or 0, m.get("away_score") or 0
@@ -449,11 +461,92 @@ def _play_call(m: dict) -> str:
     return ""
 
 
+def flight_kind(m: dict) -> str:
+    """What the batted ball was, "" for nothing worth saying: bloop / seeing_eye (singles), wall / line / gap (doubles and triples), and for home runs
+    inside_park / no_doubter / moonshot / laser / scraper, the first that applies."""
+    fl, result = m.get("flight"), m.get("result")
+    if not fl:
+        return ""
+    la, ev, dist, zone = fl["la"], fl["ev"], fl["dist"], fl.get("zone") or ""
+    if result == "HR":
+        if not fl.get("over"):
+            return "inside_park"
+        if dist >= HR_NO_DOUBT_FT:
+            return "no_doubter"
+        if la >= HR_MOONSHOT_LA:
+            return "moonshot"
+        if la <= HR_LASER_LA and ev >= HR_LASER_EV:
+            return "laser"
+        return "scraper" if dist <= HR_SCRAPER_FT else ""
+    if result == "1B":
+        if la >= BLOOP_LA and dist <= BLOOP_DIST and ev <= BLOOP_EV:
+            return "bloop"
+        return "seeing_eye" if la <= SEEING_EYE_LA else ""
+    if result in HIT_NOUN:
+        if dist >= WALL_FT:
+            return "wall"
+        if "LINE" in zone:
+            return "line"
+        return "gap" if "GAP" in zone and dist >= GAP_FT else ""
+    return ""
+
+
+def _flight_tails(kind: str, noun: str) -> tuple:
+    """Wordings for a hit's description, {N} the result noun. The first that fits a title is used; the pool rotates by play number."""
+    if kind == "bloop":
+        return ("BLOOP {N}", "TEXAS LEAGUER")
+    if kind == "seeing_eye":
+        return ("SEEING-EYE {N}",)
+    if kind == "wall":
+        return ("{N} OFF THE WALL", "OFF THE WALL")
+    if kind == "line":
+        return ("{N} INTO THE CORNER", "INTO THE CORNER") if noun == "TRIPLE" else ("{N} DOWN THE LINE", "DOWN THE LINE")
+    return ("{N} IN THE GAP",) if noun == "TRIPLE" else ("GAPPER", "{N} IN THE GAP")
+
+
+def flight_title(m: dict, base: str) -> str:
+    """The headline `base` (title()) with the batted ball worked in when it fits in TITLE_MAX characters: RBI SINGLE -> RBI BLOOP SINGLE, GO-AHEAD DOUBLE ->
+    GO-AHEAD GAPPER, SOLO HOMER -> SOLO NO-DOUBTER. A headline that does not name the hit (TIED UP, HIGH LEVERAGE, a grand slam) is left as it is, and so is
+    one the new wording would make too long: the body still shows the result, and the flight components can show the numbers."""
+    kind = flight_kind(m)
+    if not kind:
+        return base
+    result = m.get("result")
+    if result == "HR":
+        for noun in ("HOMER", "HOME RUN"):
+            if base == noun or base.endswith(" " + noun):
+                prefix = base[:-len(noun)].strip()
+                new = f"{prefix} {HR_WORD[kind]}".strip()
+                return new if len(new) <= TITLE_MAX else base
+        return base
+    noun = HIT_NOUN[result]
+    if base and base != noun and not base.endswith(" " + noun):
+        return base
+    prefix = "" if base == noun or not base else base[:-len(noun)].strip()
+    tails = _flight_tails(kind, noun)
+    start = (_mix(m.get("play_num")) // 64) % len(tails)
+    for i in range(len(tails)):
+        new = f"{prefix} {tails[(start + i) % len(tails)].replace('{N}', noun)}".strip()
+        if len(new) <= TITLE_MAX:
+            return new
+    return base
+
+
+def headline(m: dict) -> str:
+    """The alert's title line: a custom call when the play drew one, else title() with the batted ball worked in."""
+    return call_title(m) or flight_title(m, title(m))
+
+
+def _round(x: float) -> int:
+    return math.floor(x + 0.5)   # half up, the same as Math.floor(x + 0.5) in push_format.js
+
+
 def parts(m: dict, labels: dict, short: dict, f: dict) -> dict[str, str]:
     full, last = _people(m, "full"), _people(m, "last")
     names = m.get("scoring_names") or []   # last names only, so a big inning stays short
     scoring = "" if not names else (f"{names[0]} scores" if len(names) == 1 else f"{', '.join(names)} score")
     pitch, swing, diff = m.get("pitch"), m.get("swing"), m.get("diff")
+    fl = m.get("flight")   # the batted ball (tools/flight_summary.py), on hits and outs in play
     lev = m.get("leverage_after")   # leverage of the situation the play leaves behind
     if f["pv"] == "feat":
         abbr, wpa, after = m.get("featured_team_abbr"), m.get("featured_wpa"), m.get("featured_wp_after")
@@ -483,7 +576,11 @@ def parts(m: dict, labels: dict, short: dict, f: dict) -> dict[str, str]:
                  else f'Throw {m["throw_num"]} · Steal {m["steal_num"]} · Diff {diff}' if m.get("throw_num") and m.get("steal_num") and diff is not None else ""),   # a steal's diff is the throw against the steal roll
         "diff_short": (f"P {pitch} · S {swing} · D {diff}" if pitch and swing and diff is not None
                        else f'T {m["throw_num"]} · S {m["steal_num"]} · D {diff}' if m.get("throw_num") and m.get("steal_num") and diff is not None else ""),
-        "tags": call_title(m) or title(m),
+        "tags": headline(m),
+        "la": f'{_round(fl["la"])}°' if fl else "",
+        "ev": f'{_round(fl["ev"])} mph' if fl else "",
+        "dist": f'{_round(fl["dist"])} ft' if fl else "",
+        "flight": f'{_round(fl["ev"])} mph · {_round(fl["la"])}° · {_round(fl["dist"])} ft' if fl else "",
     }
 
 

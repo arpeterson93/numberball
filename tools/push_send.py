@@ -766,7 +766,7 @@ def example_events(titles: list[str]) -> list[dict]:
         for m in sorted(rows, key=lambda r: (r["timestamp"], r["play_num"]), reverse=True):   # the newest play with each title
             if not m.get("is_key_moment"):
                 continue
-            for t in (push_format.call_title(m), push_format.title(m)):   # a custom call or the title it replaces
+            for t in (push_format.call_title(m), push_format.headline(m), push_format.title(m)):   # a custom call, the headline with the batted ball in it, or the title it replaces
                 if t in titles and t not in found:
                     found[t] = m
     local = sorted(glob.glob(os.path.join(ROOT, "docs", "data", "s*", "plays_*.json")), reverse=True)   # older sessions, for a rare alert the live sessions do not have yet

@@ -282,7 +282,7 @@
   // ── own notification layout (prefs.fmt, rendered by tools/push_format.py for the real alerts, docs/js/push_format.js for the preview) ──
   var F = window.MLNPushFmt, compLabel = {}, MAX_LINES = 5;
   var PAL_GROUPS = [["Game", ["score", "inning", "bases", "bases_words", "outs"]], ["Matchup", ["batter", "batter_last", "pitcher", "pitcher_last"]],
-    ["Result", ["result", "result_full", "scoring", "diff", "diff_short", "tags"]], ["Analytics", ["lev", "wpa", "wp", "wp_change"]],
+    ["Result", ["result", "result_full", "scoring", "diff", "diff_short", "tags"]], ["Batted ball", ["la", "ev", "dist", "flight"]], ["Analytics", ["lev", "wpa", "wp", "wp_change"]],
     ["Logic", ["or"]]];   // "or" is not a component: it splits a line into alternatives, and the first one with any text is shown (push_format.py)
   if (F) F.COMPONENTS.forEach(function (c) { compLabel[c[0]] = c[1]; });
   // two layouts are designed here: "fmt" (regular plays, Classic until changed) and "fmtk" (key moments, Spotlight until changed); feat alerts are fixed

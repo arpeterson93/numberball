@@ -9,6 +9,7 @@
     ["pitcher", "vs Pitcher"], ["pitcher_last", "vs Pitcher (last name)"], ["scoring", "Who scored"],
     ["bases", "Bases ◇ ◆ ◇"], ["bases_words", "Bases (words)"], ["outs", "Outs"], ["wpa", "WPA"], ["lev", "Leverage"],
     ["wp", "Win prob"], ["wp_change", "Win prob (before → after)"], ["diff", "Pitch · swing · diff"], ["diff_short", "P · S · D (short)"], ["tags", "Key moment tags"],
+    ["la", "Launch angle"], ["ev", "Exit velocity"], ["dist", "Distance"], ["flight", "Exit velo · angle · distance"],
     ["or", "or"]   // not a component: splits a line into alternatives, the first with any text is shown (see render)
   ];
   var MAX_LINES = 5;
@@ -29,8 +30,9 @@
   };
   var BARE_PHRASE = ["SINGLE", "DOUBLE", "TRIPLE"];
   var LAST_INNING = 6;   // MLN games are six innings; the home team batting in the last inning or later is playing for the win
+  var STEAL_TITLE = { SB3: "STEAL OF THIRD", SB4: "STEAL OF HOME" };   // a stolen base with no call: any other is STOLEN BASE; a caught stealing with no call is CAUGHT STEALING
   var STEAL_BASE = { SB: "2ND", SB2: "2ND", SB3: "3RD", SB4: "HOME", CS: "2ND", CS2: "2ND", CS3: "3RD", CS4: "HOME" };   // the base stolen / the base he was thrown out at
-  // a stolen base is SWIPES 2ND / 3RD / HOME; any other code (a double steal) is STOLEN BASE
+  var STEAL_CALL_PERIOD = { SB: 3, SB2: 3, CS: 2, CS2: 2 };   // a steal of 2nd draws a call 1 time in 3, a caught stealing at 2nd 1 in 2; the rarer bases always do
   var BASE_NAME = ["3RD", "2ND", "1ST"];   // the obc string is 3rd, 2nd, 1st
   var OUT_WORD = { K: ["K", "STRIKEOUT"], GO: ["GROUNDOUT", "GROUNDOUT"], FO: ["FLYOUT", "FLYOUT"], DFO: ["FLYOUT", "FLYOUT"], PO: ["POPOUT", "POPOUT"] };
   // custom calls: famous broadcast lines that replace the title of a few important plays (see callTitle and call_title in tools/push_format.py - keep them the same)
@@ -42,6 +44,12 @@
   var DAGGER_CALL = "IS THIS THE DAGGER?";
   var STRIKEOUT_CALLS = ["HE GONE!", "GRAB SOME PINE, MEAT", "STRIIIIKE THREE!", "RUNG 'EM UP", "PUNCHED OUT"];
   var DOUBLE_PLAY_CALLS = ["2 FOR THE PRICE OF 1", "PITCHER'S BEST FRIEND", "[TEAM] TURN 2"];
+  // Batted-ball descriptions, from a play's flight summary (tools/flight_summary.py, the same numbers the animation draws; m.flight = {la, ev, dist, zone, over}).
+  // They reword the headline of a hit or home run when the new wording fits a title (see flight_title in tools/push_format.py - keep them the same).
+  var BLOOP_LA = 12, BLOOP_DIST = 170, BLOOP_EV = 90, SEEING_EYE_LA = 0, WALL_FT = 355, GAP_FT = 335;
+  var HR_NO_DOUBT_FT = 436, HR_MOONSHOT_LA = 31, HR_LASER_LA = 24, HR_LASER_EV = 100, HR_SCRAPER_FT = 395;
+  var HIT_NOUN = { "1B": "SINGLE", "2B": "DOUBLE", "2BWH": "DOUBLE", "3B": "TRIPLE" };
+  var HR_WORD = { inside_park: "INSIDE-THE-PARK HR", no_doubter: "NO-DOUBTER", moonshot: "MOONSHOT", laser: "LASER", scraper: "WALL-SCRAPER" };
   var CAUGHT_STEALING_CALLS = ["GUNNED DOWN", "CUT DOWN AT [BASE]", "NOT TODAY", "NO SOUP FOR YOU", "NOT IN MY HOUSE", "YOU SHALL NOT PASS", "TOO SLOW"];   // every caught stealing draws one ([BASE] is 2ND, 3RD or HOME)
   var STOLEN_BASE_CALLS = ["SWIPES [BASE]", "OFF TO THE RACES", "RUNNING WILD!"];   // every stolen base (not a double steal) draws one
   var PLAIN_HOMERS = ["SOLO HOMER", "2-RUN HOMER", "3-RUN HOMER"];
@@ -100,7 +108,8 @@
       batter_name: "Copernicus Hel", batter_last: "Hel", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: ["Hayes", "Kerrigan"], scoring_full: ["Orb Hayes", "Milo Kerrigan"],
       obc_after: "010", outs_after: 1, featured_name: "Copernicus Hel", featured_last: "Hel", featured_side: "batting", featured_team_abbr: "RLY", off_team_abbr: "RLY",
       wpa: 0.187, win_prob_before: 0.523, win_prob_after: 0.71, featured_wpa: 0.187, featured_wp_after: 0.71,
-      leverage_after: 2.6, pitch: 477, swing: 382, diff: 95, tags: ["risp", "run_scored", "lead_change", "high_leverage"] } },
+      leverage_after: 2.6, pitch: 477, swing: 382, diff: 95, tags: ["risp", "run_scored", "lead_change", "high_leverage"],
+      flight: { la: 21.4, ev: 102.4, dist: 352, zone: "RF_GAP", over: false } } },
     { name: "Strikeout", m: { result: "K", half: "top", inning: 6, away_team_abbr: "SUN", home_team_abbr: "RLY", away_score: 2, home_score: 3,
       batter_name: "Orb Hayes", batter_last: "Hayes", pitcher_name: "Eldritch Dancer", pitcher_last: "Dancer", scoring_names: [], scoring_full: [], obc_after: "011", outs_after: 3,
       featured_name: "Eldritch Dancer", featured_last: "Dancer", featured_side: "fielding", featured_team_abbr: "RLY", off_team_abbr: "SUN",
@@ -286,7 +295,7 @@
     if (result === "K" && m.obc_before === "111" && m.is_key_moment) return "BASES-LOADED K";
     if (tag("bases_loaded") && !scored) return "BASES LOADED";   // a run that scores says more than the situation (RBI SINGLE, WALK-IN RUN)
     if (tag("double_play")) return "DOUBLE PLAY";
-    if (result.slice(0, 2) === "SB" && tag("steal")) return has(STEAL_BASE, result) ? "SWIPES " + STEAL_BASE[result] : "STOLEN BASE";
+    if (result.slice(0, 2) === "SB" && tag("steal")) return has(STEAL_TITLE, result) ? STEAL_TITLE[result] : "STOLEN BASE";
     if (result.slice(0, 2) === "CS" && tag("steal")) return "CAUGHT STEALING";
     if (tag("steal")) return "STEAL";
     if (scored) {
@@ -364,6 +373,63 @@
   }
   // a custom call for an important play, "" for most plays (see call_title in push_format.py)
   function callTitle(m) { return playCall(m) || firstRunCall(m); }
+  function flightKind(m) {
+    var fl = m.flight, result = m.result;
+    if (!fl) return "";
+    var la = fl.la, ev = fl.ev, dist = fl.dist, zone = fl.zone || "";
+    if (result === "HR") {
+      if (!fl.over) return "inside_park";
+      if (dist >= HR_NO_DOUBT_FT) return "no_doubter";
+      if (la >= HR_MOONSHOT_LA) return "moonshot";
+      if (la <= HR_LASER_LA && ev >= HR_LASER_EV) return "laser";
+      return dist <= HR_SCRAPER_FT ? "scraper" : "";
+    }
+    if (result === "1B") {
+      if (la >= BLOOP_LA && dist <= BLOOP_DIST && ev <= BLOOP_EV) return "bloop";
+      return la <= SEEING_EYE_LA ? "seeing_eye" : "";
+    }
+    if (has(HIT_NOUN, result)) {
+      if (dist >= WALL_FT) return "wall";
+      if (zone.indexOf("LINE") !== -1) return "line";
+      return zone.indexOf("GAP") !== -1 && dist >= GAP_FT ? "gap" : "";
+    }
+    return "";
+  }
+  function flightTails(kind, noun) {
+    if (kind === "bloop") return ["BLOOP {N}", "TEXAS LEAGUER"];
+    if (kind === "seeing_eye") return ["SEEING-EYE {N}"];
+    if (kind === "wall") return ["{N} OFF THE WALL", "OFF THE WALL"];
+    if (kind === "line") return noun === "TRIPLE" ? ["{N} INTO THE CORNER", "INTO THE CORNER"] : ["{N} DOWN THE LINE", "DOWN THE LINE"];
+    return noun === "TRIPLE" ? ["{N} IN THE GAP"] : ["GAPPER", "{N} IN THE GAP"];
+  }
+  function endsWith(s, t) { return s.length >= t.length && s.slice(s.length - t.length) === t; }
+  function flightTitle(m, base) {
+    var kind = flightKind(m);
+    if (!kind) return base;
+    var result = m.result, nn, prefix;
+    if (result === "HR") {
+      var nouns = ["HOMER", "HOME RUN"];
+      for (var i = 0; i < nouns.length; i++) {
+        nn = nouns[i];
+        if (base === nn || endsWith(base, " " + nn)) {
+          prefix = base.slice(0, base.length - nn.length).trim();
+          var nw = (prefix + " " + HR_WORD[kind]).trim();
+          return nw.length <= TITLE_MAX ? nw : base;
+        }
+      }
+      return base;
+    }
+    var noun = HIT_NOUN[result];
+    if (base && base !== noun && !endsWith(base, " " + noun)) return base;
+    prefix = !base || base === noun ? "" : base.slice(0, base.length - noun.length).trim();
+    var tails = flightTails(kind, noun), start = Math.floor(mix(m.play_num) / 64) % tails.length;
+    for (var k = 0; k < tails.length; k++) {
+      var t = (prefix + " " + tails[(start + k) % tails.length].replace("{N}", noun)).trim();
+      if (t.length <= TITLE_MAX) return t;
+    }
+    return base;
+  }
+  function headline(m) { return callTitle(m) || flightTitle(m, title(m)); }
   // the first run of the game, 0-0 before the play: its GO-AHEAD title is replaced every time (a rarer title, such as NOBLETIGER or WALK-OFF, stays)
   function firstRunCall(m) {
     if ((m.runs || 0) <= 0 || (m.home_score || 0) + (m.away_score || 0) !== m.runs) return "";
@@ -375,8 +441,9 @@
     function tag(t) { return tags.indexOf(t) !== -1; }
     if (result === null || result === undefined) return "";
     var h = mix(m.play_num), lev = m.leverage || 0;
-    if (String(result).slice(0, 2) === "CS" && tag("steal")) return pick(CAUGHT_STEALING_CALLS, h, m);
-    if ((result === "SB" || result === "SB2" || result === "SB3" || result === "SB4") && tag("steal")) return pick(STOLEN_BASE_CALLS, h, m);
+    var stealPeriod = has(STEAL_CALL_PERIOD, result) ? STEAL_CALL_PERIOD[result] : 1;
+    if (String(result).slice(0, 2) === "CS" && tag("steal")) return h % stealPeriod === 0 ? pick(CAUGHT_STEALING_CALLS, h, m) : "";
+    if ((result === "SB" || result === "SB2" || result === "SB3" || result === "SB4") && tag("steal")) return h % stealPeriod === 0 ? pick(STOLEN_BASE_CALLS, h, m) : "";
     if (result === "HR") {
       var base = title(m), home = m.home_score || 0, away = m.away_score || 0;
       if ((m.batting_is_home ? home - away : away - home) <= -5) return DAGGER_CALL;
@@ -431,7 +498,11 @@
         m.throw_num && m.steal_num && !nul(m.diff) ? "Throw " + m.throw_num + " · Steal " + m.steal_num + " · Diff " + m.diff : "",   // a steal's diff is the throw against the steal roll
       diff_short: m.pitch && m.swing && !nul(m.diff) ? "P " + m.pitch + " · S " + m.swing + " · D " + m.diff :
         m.throw_num && m.steal_num && !nul(m.diff) ? "T " + m.throw_num + " · S " + m.steal_num + " · D " + m.diff : "",
-      tags: callTitle(m) || title(m)
+      tags: headline(m),
+      la: m.flight ? Math.floor(m.flight.la + 0.5) + "°" : "",
+      ev: m.flight ? Math.floor(m.flight.ev + 0.5) + " mph" : "",
+      dist: m.flight ? Math.floor(m.flight.dist + 0.5) + " ft" : "",
+      flight: m.flight ? Math.floor(m.flight.ev + 0.5) + " mph · " + Math.floor(m.flight.la + 0.5) + "° · " + Math.floor(m.flight.dist + 0.5) + " ft" : ""
     };
   }
   var ALIASES = [["GRAND SLAM", "HOME RUN"], ["HOMER", "HOME RUN"], ["SAC", "SACRIFICE"], ["K", "STRIKEOUT"]];
@@ -472,5 +543,5 @@
     return { title: lines[0], body: lines.slice(1) };
   }
 
-  window.MLNPushFmt = { COMPONENTS: COMPONENTS, PRESETS: PRESETS, SAMPLES: SAMPLES, CLASSIC: CLASSIC, SPOTLIGHT: SPOTLIGHT, normalize: normalize, render: render, setTeams: setTeams, callTitle: callTitle };
+  window.MLNPushFmt = { headline: headline, COMPONENTS: COMPONENTS, PRESETS: PRESETS, SAMPLES: SAMPLES, CLASSIC: CLASSIC, SPOTLIGHT: SPOTLIGHT, normalize: normalize, render: render, setTeams: setTeams, callTitle: callTitle };
 })();

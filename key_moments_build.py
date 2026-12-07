@@ -35,6 +35,7 @@ import utils
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
 import push_format  # noqa: E402  (the alert titles: situation_repeat is worked out here so every renderer agrees)
+import flight_summary  # noqa: E402  (the batted ball per play: la / ev / dist / zone / over, for the push alerts)
 
 # ── configuration ─────────────────────────────────────────────────────────────
 
@@ -1811,6 +1812,10 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
             for s in sessions
         },
     }
+    for m in rows:   # the batted ball as the animation draws it, for the push alerts' hit descriptions and the notification designer
+        fl = flight_summary.flight_for_play(m, meta["flight"]) if m.get("result") is not None else None
+        if fl:
+            m["flight"] = fl
     if archive_season is not None:
         meta["is_archive"] = True
     else:

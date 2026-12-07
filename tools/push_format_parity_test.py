@@ -16,6 +16,7 @@ import quickjs
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import push_format as pf  # noqa: E402
+import flight_summary as fs  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -33,6 +34,10 @@ def main() -> int:
     plays = []
     for f in sorted(glob.glob(os.path.join(ROOT, "docs", "data", "s*", "plays_*.json"))):
         plays += [m for m in json.load(open(f, encoding="utf-8")) if m.get("result") is not None]
+    for m in plays:   # the batted ball each play gets in the site build (rows on disk from before the build added it)
+        fl = fs.flight_for_play(m, meta["flight"])
+        if fl:
+            m["flight"] = fl
     games, seen = {}, set()
     for m in sorted(plays, key=lambda r: (str(r.get("game_code")), r.get("play_num") or 0)):   # rows from before these flags existed
         k = (m.get("game_code"), m.get("inning"), m.get("half"))
@@ -52,6 +57,12 @@ def main() -> int:
     call_bad = sum(pf.call_title(m) != j for m, j in zip(cand, js_calls))
     called = [m for m in plays if pf.call_title(m)]
     print(f"{len(cand)} plays that can have a call: {len(called)} have one, {call_bad} mismatches")
+    hits = [m for m in plays if m.get("flight") and m["result"] in ("1B", "2B", "2BWH", "3B", "HR")]
+    ctx.eval(f"var HITS = {json.dumps([{**{k: m.get(k) for k in keys}, 'flight': m['flight']} for m in hits])};")
+    js_heads = json.loads(ctx.eval("JSON.stringify(HITS.map(function (m) { return window.MLNPushFmt.headline(m); }))"))
+    head_bad = sum(pf.headline(m) != j for m, j in zip(hits, js_heads))
+    changed = [(pf.title(m), pf.headline(m)) for m in hits if pf.headline(m) != (pf.call_title(m) or pf.title(m))]
+    print(f"{len(hits)} hits and homers with a batted ball: {len(changed)} reworded by the flight, {head_bad} headline mismatches; e.g. {changed[:3]}")
     random.seed(7)
     plays = samples + random.sample(plays, min(1500, len(plays))) + random.sample(called, min(300, len(called)))
     for m in plays:   # rows from a build before leverage_after existed: borrow the old field so the component is exercised
@@ -85,7 +96,7 @@ def main() -> int:
                 if bad <= 5:
                     print("MISMATCH", fmt, "\n  py:", py, "\n  js:", js)
     print(f"{n} renders compared, {bad} mismatches")
-    return 1 if bad or call_bad else 0
+    return 1 if bad or call_bad or head_bad else 0
 
 
 if __name__ == "__main__":
