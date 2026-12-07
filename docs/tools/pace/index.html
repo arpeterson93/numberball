@@ -82,6 +82,8 @@ svg{display:block;max-width:100%;height:auto}
 .chip i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--fg);flex:none}
 .chip b{font-weight:500;color:var(--muted);padding:0 4px}
 .chip:hover{border-color:var(--hot)}
+.chip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
+.chip.btn{padding:4px 10px}
 .tools{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end}
 .tools .ctl{min-width:130px;flex:1 1 130px}
 .livebar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font:500 12px var(--mono);color:var(--muted)}
@@ -147,12 +149,13 @@ input[type=number]{font:500 14px var(--mono);background:var(--surface);color:var
     <div class="tools">
       <div class="ctl"><label for="pkS">Season</label><select id="pkS"></select></div>
       <div class="ctl"><label for="pkN">Session</label><select id="pkN"></select></div>
-      <div class="ctl" style="flex:2 1 220px"><label for="pkG">Add a past game</label><select id="pkG"></select></div>
+      <div class="ctl" style="flex:2 1 220px"><label for="pkG">Add a game</label><select id="pkG"></select></div>
       <div class="seg"><button class="segbtn" type="button" id="pkSlow">Slowest game</button><button class="segbtn" type="button" id="pkFast">Fastest game</button><button class="segbtn" type="button" id="pkClear">Clear</button></div>
       <label class="adjtog" title="Extends the chart past the 6th inning; shows with Zoom off"><input type="checkbox" id="extOn"> Show extra innings</label>
     </div>
     <div class="chips" id="chips"></div>
     <div class="livebar" id="liveBar"></div>
+    <div class="chips" id="liveBtns"></div>
     <div class="tablewrap"><svg id="fanSvg" viewBox="0 0 720 322" role="img" aria-label="Hours to reach each half-inning, percentile bands"></svg></div>
     <div class="note" id="fanNote"></div>
   </div>
@@ -322,12 +325,19 @@ function renderOuts() {
   }
   if (!zoom && !ext) s += `<text class="tx" x="${X(37)}" y="${T + ph + 18}" text-anchor="end">Final</text>`;
   state.sel.forEach(i => {
-    const m = DATA.meta[i], c = TEAMC(m.home), pts = [[X(0), Y(0)]];
-    for (let o = 1; o <= (ext ? 36 : last); o++) pts.push([X(o), Y(Math.min(R(i, o), top))]);
-    if (ext && XG[i]) XG[i].forEach((h, k) => pts.push([X(37 + k), Y(Math.min(RX(i, 37 + k), top))]));
+    const lg = liveG(i), m = selMeta(i), c = m && TEAMC(m.home), pts = [[X(0), Y(0)]];
+    if (!m) return;
+    if (lg) {   /* a live game: the hour it reached each out count so far (the session clock, or since its own first play) */
+      const cap = Math.min(lg.reach.length - 1, zoom ? xMax : ext ? oMax : 36);
+      for (let o = 1; o <= cap; o++) pts.push([X(o), Y(Math.min(Math.max(0, lg.reach[o] - (state.clock === "game" ? lg.off : 0)), top))]);
+      if (state.clock === "session" && Math.min(lg.o, 36) <= cap) pts.push([X(Math.min(lg.o, 36)), Y(Math.min(liveElapsed(), top))]);   /* flat tail: the wait in its current state, up to its live dot */
+    } else {
+      for (let o = 1; o <= (ext ? 36 : last); o++) pts.push([X(o), Y(Math.min(R(i, o), top))]);
+      if (ext && XG[i]) XG[i].forEach((h, k) => pts.push([X(37 + k), Y(Math.min(RX(i, 37 + k), top))]));
+    }
     const pl = pts.map(p => p.join(",")).join(" "), end = pts[pts.length - 1];
     s += `<polyline fill="none" stroke="var(--surface)" stroke-width="5.5" stroke-linejoin="round" points="${pl}"/><polyline fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" points="${pl}"/>` +
-         `<text class="tx fg" x="${end[0] - 4}" y="${end[1] - 7}" text-anchor="end">${esc(gname(m))}</text>`;
+         (lg ? "" : `<text class="tx fg" x="${end[0] - 4}" y="${end[1] - 7}" text-anchor="end">${esc(gname(m))}</text>`);   /* a live game's dot carries its label */
   });
   if (liveOn) {
     /* dots with the same outs sit on top of each other: stack them. Labels go right of the dot, else left, else up or down on a leader line. */
@@ -412,28 +422,40 @@ const gtag = m => "S" + m.s + " #" + String(m.n).padStart(2, "0");
 /* ---------- past games picker and live games ---------- */
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])); }
 function renderPicker() {
-  const seasons = [...new Set(DATA.meta.map(m => m.s))].sort((a, b) => b - a);
+  const ls = state.live, seasons = [...new Set(DATA.meta.map(m => m.s).concat(ls ? [ls.season] : []))].sort((a, b) => b - a);
   if (!seasons.includes(state.pkS)) state.pkS = seasons[0];
-  const sessions = [...new Set(DATA.meta.filter(m => m.s === state.pkS).map(m => m.n))].sort((a, b) => a - b);
-  if (!sessions.includes(state.pkN)) state.pkN = sessions[0];
+  const sessions = [...new Set(DATA.meta.filter(m => m.s === state.pkS).map(m => m.n).concat(ls && ls.season === state.pkS ? [ls.session] : []))].sort((a, b) => a - b);
+  if (!sessions.includes(state.pkN)) state.pkN = sessions[sessions.length - 1];
   $("pkS").innerHTML = seasons.map(s => `<option value="${s}">Season ${s}</option>`).join(""); $("pkS").value = state.pkS;
-  $("pkN").innerHTML = sessions.map(n => `<option value="${n}">Session ${n}</option>`).join(""); $("pkN").value = state.pkN;
+  $("pkN").innerHTML = sessions.map(n => `<option value="${n}">Session ${n}${ls && ls.season === state.pkS && ls.session === n ? " (live)" : ""}</option>`).join(""); $("pkN").value = state.pkN;
   const idx = []; DATA.meta.forEach((m, i) => { if (m.s === state.pkS && m.n === state.pkN) idx.push(i); });
-  $("pkG").innerHTML = `<option value="">Choose a game (${idx.length})</option>` +
+  const lives = ls && ls.season === state.pkS && ls.session === state.pkN ? ls.games : [];
+  $("pkG").innerHTML = `<option value="">Choose a game (${idx.length + lives.length})</option>` +
+    lives.map(g => `<option value="L${g.id}"${state.sel.includes("L" + g.id) ? " disabled" : ""}>${esc(g.away)} @ ${esc(g.home)} · ${label(g.o)} (live)</option>`).join("") +
     idx.map(i => `<option value="${i}"${state.sel.includes(i) ? " disabled" : ""}>${esc(gname(DATA.meta[i]))} · over in ${dhm(R(i, 37))}</option>`).join("");
-  $("chips").innerHTML = state.sel.length ? state.sel.map(i => { const m = DATA.meta[i];
-    return `<button class="chip" type="button" data-i="${i}" title="Remove"><i style="background:${TEAMC(m.home)}"></i>${esc(gname(m))}<b>${gtag(m)} · ${dhm(R(i, 37))}</b>✕</button>`; }).join("")
-    : `<span class="note">No past game added yet. Pick a season, session and game above.</span>`;
-  $("chips").querySelectorAll(".chip").forEach(b => b.onclick = () => { state.sel = state.sel.filter(i => i !== +b.dataset.i); renderOuts(); renderPicker(); });
+  const shown = state.sel.filter(selMeta);
+  $("chips").innerHTML = shown.length ? shown.map(i => { const m = selMeta(i), g = liveG(i);
+    return `<button class="chip" type="button" data-i="${i}" title="Remove"><i style="background:${TEAMC(m.home)}"></i>${esc(gname(m))}<b>${g ? "live · " + label(g.o) : gtag(m) + " · " + dhm(R(i, 37))}</b>✕</button>`; }).join("")
+    : `<span class="note">No game added yet. Pick a season, session and game above, or use the live game buttons below.</span>`;
+  $("chips").querySelectorAll(".chip").forEach(b => b.onclick = () => { state.sel = state.sel.filter(i => String(i) !== b.dataset.i); refreshSel(); });
 }
-function addGame(i) { if (i == null || state.sel.includes(i) || state.sel.length >= 6) return; state.sel.push(i); renderOuts(); renderPicker(); }
+const MAX_SEL = 10;   /* ids in state.sel: a number is a baseline game's index, "L<game code>" a live game */
+const liveG = id => (state.live && typeof id === "string") ? state.live.games.find(g => "L" + g.id === id) : null;
+const selMeta = id => typeof id === "string" ? (liveG(id) ? {away: liveG(id).away, home: liveG(id).home, s: state.live.season, n: state.live.session} : null) : DATA.meta[id];
+function addGame(i) { if (i == null || state.sel.includes(i) || state.sel.length >= MAX_SEL) return; state.sel.push(i); refreshSel(); }
+function toggleGame(id) { if (state.sel.includes(id)) state.sel = state.sel.filter(x => x !== id); else if (state.sel.length < MAX_SEL) state.sel.push(id); refreshSel(); }
+function refreshSel() { renderOuts(); renderPicker(); renderLive(); }
 function liveElapsed() { return state.live ? (Date.parse(state.live.asOf) - Date.parse(state.live.sessionStart)) / 3600000 : 0; }
 function renderLive() {
   const bar = $("liveBar"), L = state.live;
-  if (!L) { bar.textContent = state.liveErr || "Live games: loading..."; $("livePanel").hidden = true; return; }
+  if (!L) { bar.textContent = state.liveErr || "Live games: loading..."; $("livePanel").hidden = true; $("liveBtns").innerHTML = ""; return; }
   const when = "as of " + new Date(L.asOf).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago"}) + " CT";
   bar.innerHTML = `<label><input type="checkbox" id="liveOn"${state.showLive ? " checked" : ""}> Show the ${L.games.length} games in S${L.season} session ${L.session}</label><label><input type="checkbox" id="liveZoom"${state.zoom ? " checked" : ""}> Zoom in on them</label><span>${esc(when)}, ${dhm(liveElapsed())} into the session (${EMBED ? "a saved snapshot" : "updates every few minutes"})</span>` +
     (state.clock === "game" ? `<span class="bad">Live dots use the session clock: switch "Start the clock at" above.</span>` : "");
+  $("liveBtns").innerHTML = `<span class="note">Show a live game's path:</span>` + L.games.map(g => `<button class="chip btn${state.sel.includes("L" + g.id) ? " on" : ""}" type="button" data-id="L${g.id}" aria-pressed="${state.sel.includes("L" + g.id)}"><i style="background:${TEAMC(g.home)}"></i>${esc(g.away)} @ ${esc(g.home)}</button>`).join("") +
+    `<button class="chip btn" type="button" id="liveAll">All live games</button>`;
+  $("liveBtns").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => toggleGame(b.dataset.id));
+  $("liveAll").onclick = () => { L.games.forEach(g => { if (!state.sel.includes("L" + g.id) && state.sel.length < MAX_SEL) state.sel.push("L" + g.id); }); refreshSel(); };
   $("liveOn").onchange = e => { state.showLive = e.target.checked; renderOuts(); renderLive(); };
   $("liveZoom").onchange = e => { state.zoom = e.target.checked; renderOuts(); };
   const show = state.showLive && state.clock === "session";
@@ -441,10 +463,11 @@ function renderLive() {
   if (!show) return;
   const t = liveElapsed(), rows = L.games.map(g => ({g, s: stats(g.o, t, state.dl, g.pa)})).sort((a, b) => b.s.lag - a.s.lag);
   $("liveTbl").innerHTML = `<thead><tr><th>Game</th><th>State</th><th>Score</th><th>PAs<small>typical here</small></th><th>Hours per PA<small>league ${HPA.toFixed(1)}</small></th><th>${state.adj ? "Similar-offense median" : "Median game"}<small>got here at</small></th><th>This game</th><th>Finish by day ${(state.dl / 24).toFixed(1)}</th></tr></thead><tbody>` +
-    rows.map(({g, s}) => `<tr><td><span class="sw" style="background:${TEAMC(g.home)}"></span>${esc(g.away)} @ ${esc(g.home)}</td><td>${g.final ? "Final" : label(g.o)}</td><td>${esc(g.awayScore)}-${esc(g.homeScore)}</td>` +
+    rows.map(({g, s}) => `<tr class="pick${state.sel.includes("L" + g.id) ? " sel" : ""}" data-id="L${g.id}" title="Show this game's path"><td><span class="sw" style="background:${TEAMC(g.home)}"></span>${esc(g.away)} @ ${esc(g.home)}</td><td>${g.final ? "Final" : label(g.o)}</td><td>${esc(g.awayScore)}-${esc(g.homeScore)}</td>` +
       `<td>${g.pa}<small>${typPa(Math.min(g.o, 36))}</small></td><td class="${g.hpa > HPA * 1.25 ? "bad" : g.hpa < HPA * 0.8 ? "ok" : ""}">${g.paNow ? g.hpa.toFixed(1) + "h" : "-"}<small>${g.paNow} PAs</small></td>` +
       `<td>${dhm(s.medReach)}${s.w != null ? `<small>${s.n} games, ${g.pa - s.w}-${g.pa + s.w} PAs</small>` : ""}</td>` +
       `<td class="${s.lag > 12 ? "bad" : s.lag < -12 ? "ok" : ""}">${Math.abs(s.lag) < 1 ? "on pace" : dhm(Math.abs(s.lag)) + (s.lag > 0 ? " behind" : " ahead")}</td><td>${g.final ? "-" : pctS(s.by)}</td></tr>`).join("") + "</tbody>";
+  $("liveTbl").querySelectorAll("tr.pick").forEach(r => r.onclick = () => toggleGame(r.dataset.id));
 }
 /* Live games: the newest session in this site's data (or the snapshot the claude.ai copy embeds). Play timestamps are Central with no
    zone; the session starts at its earliest play, the clock the baseline uses. pa = plate appearances when the game reached its current
@@ -469,13 +492,17 @@ async function startLive() {
     const games = (meta.games[session] || []).filter(g => g.game_code && !g.is_game_final).map(g => {
       const h = g.inning || 1, o = (h - 1) * 6 + (g.half === "bottom" ? 3 : 0) + (g.outs_after || 0);
       let pa = 0, paNow = 0, at = null;
+      const stamped = (byGame[g.game_code] || []).filter(p => p.timestamp);
+      const hh = stamped.map(p => (centralToUtc(p.timestamp) - start) / 3600000), oas = stamped.map(p => ((p.inning || 1) - 1) * 6 + (p.half === "bottom" ? 3 : 0) + (p.outs_after || 0));
+      const first = hh.map((_, i) => Math.min(...hh.slice(i))), reach = [0];   /* reach[o] = hours into the session when the game had o outs recorded */
+      for (let k = 1; k <= Math.max(0, ...oas); k++) reach.push(Math.round(first[oas.findIndex(x => x >= k)] * 100) / 100);
       (byGame[g.game_code] || []).forEach(p => {
         if (!NON_PA.test(String(p.result))) paNow++;
         const oa = ((p.inning || 1) - 1) * 6 + (p.half === "bottom" ? 3 : 0) + (p.outs_after || 0);
         if (at == null && oa >= o) at = paNow;
       });
       pa = o < 1 ? 0 : at == null ? paNow : at;
-      return {id: g.game_code, away: g.away_team_abbr, home: g.home_team_abbr, o, pa, paNow, awayScore: g.away_score, homeScore: g.home_score, final: false};
+      return {id: g.game_code, away: g.away_team_abbr, home: g.home_team_abbr, o, pa, paNow, awayScore: g.away_score, homeScore: g.home_score, final: false, reach, off: hh.length ? Math.min(...hh) : 0};
     });
     if (start == null || !games.length) { state.live = null; state.liveErr = "No games in progress in S" + meta.season + " session " + session + "."; }
     else {
@@ -530,11 +557,11 @@ $("adjOn").onchange = e => { state.adj = e.target.checked; renderAll(); };
 $("extOn").onchange = e => { state.extras = e.target.checked; renderOuts(); };
 $("pkS").onchange = e => { state.pkS = +e.target.value; state.pkN = 0; renderPicker(); };
 $("pkN").onchange = e => { state.pkN = +e.target.value; renderPicker(); };
-$("pkG").onchange = e => { if (e.target.value !== "") addGame(+e.target.value); e.target.value = ""; };
+$("pkG").onchange = e => { const v = e.target.value; if (v !== "") addGame(v[0] === "L" ? v : +v); e.target.value = ""; };
 const order = () => DATA.meta.map((m, i) => i).sort((a, b) => R(a, 37) - R(b, 37));
 $("pkSlow").onclick = () => { const o = order().reverse().find(i => !state.sel.includes(i)); addGame(o); };
 $("pkFast").onclick = () => { const o = order().find(i => !state.sel.includes(i)); addGame(o); };
-$("pkClear").onclick = () => { state.sel = []; renderOuts(); renderPicker(); };
+$("pkClear").onclick = () => { state.sel = []; refreshSel(); };
 renderAll();
 startLive();
 })();
