@@ -282,7 +282,9 @@ function renderWhere() {
     if (c) s += `<text class="tx fg" x="${x + (bw - 6) / 2}" y="${y - 4}" text-anchor="middle">${c}</text>`;
     s += `<text class="tx" x="${x + (bw - 6) / 2}" y="${T + ph + 16}" text-anchor="middle">${names[i]}</text>`;
     (byB[i] || []).forEach(({g, o}, n) => {   /* a live game: a team-colored dot above the bar (and its count) */
-      s += `<circle cx="${x + (bw - 6) / 2}" cy="${y - (c ? 22 : 10) - n * 16}" r="6.5" fill="${TEAMC(g.home)}" stroke="var(--fg)" stroke-width="1.2"><title>${esc(g.away)} @ ${esc(g.home)}: ${label(o)} (live)</title></circle>`;
+      const cx = x + (bw - 6) / 2, cy = y - (c ? 22 : 10) - n * 16, gw = 13 + 4 + Math.max(...byB[i].map(d => d.g.home.length)) * 6.6, dx = cx - gw / 2 + 6.5;   /* the dot and its home-team label, centered over the bar */
+      s += `<circle cx="${dx}" cy="${cy}" r="6.5" fill="${TEAMC(g.home)}" stroke="var(--fg)" stroke-width="1.2"><title>${esc(g.away)} @ ${esc(g.home)}: ${label(o)} (live)</title></circle>` +
+           `<text class="tx fg" x="${dx + 10}" y="${cy + 4}">${esc(g.home)}</text>`;
     });
   });
   s += `<text class="tx" x="${L}" y="${H - (liveAt.length || later ? 22 : 6)}">Games by half-inning (T = top, B = bottom, Ext = extra innings), at hour ${t}</text>`;
