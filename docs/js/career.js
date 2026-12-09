@@ -901,9 +901,14 @@
       var d = res[0];
       pm.data = d;
       pm.loading = false;
-      // Open on whichever side has the bigger body of work.
-      var batPA = d.bat.reduce(function (a, r) { return a + (r.pa || 0); }, 0);
-      pm.side = d.pit.length > d.bat.length || (!batPA && d.pit.length) ? "pit" : "bat";
+      // Open on whichever side the player worked more in their most recent season (games on each side; a tie goes to batting
+      // when they have any plate appearances there).
+      var last = 0;
+      d.bat.concat(d.pit).forEach(function (r) { if (r.s > last) last = r.s; });
+      var recent = function (rows) { return rows.filter(function (r) { return r.s === last; }); };
+      var rb = recent(d.bat), rp = recent(d.pit);
+      var rbPA = rb.reduce(function (a, r) { return a + (r.pa || 0); }, 0);
+      pm.side = rp.length > rb.length || (!rbPA && rp.length) ? "pit" : "bat";
       // a shared link can ask for a side / view, honoured when this player has rows for it
       if (opts && opts.side && d[opts.side] && d[opts.side].length) pm.side = opts.side;
       if (opts && opts.side === "awd" && awardsFor(d).any) pm.side = "awd";
