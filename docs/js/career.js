@@ -72,7 +72,7 @@
     s.obp = (ab + bb + sf) ? (h + bb) / (ab + bb + sf) : null;
     s.slg = ab ? tb / ab : null;
     s.ops = s.obp != null && s.slg != null ? s.obp + s.slg : null;
-    s.dpa = s.dn ? s.ds / s.dn : null;
+    s.dpa = s.dn ? (s.ds || 0) / s.dn : null;   // addInto skips zeros, so ds is undefined when every diff was 0
     return withGaps(s);
   }
   /* Runs / WPA against the calculator model's expectation (absent where a season has no modelled swings). */
@@ -87,7 +87,7 @@
     s.ip = fmtIP(outs);
     s.era = outs ? (s.er || 0) * 6 / (outs / 3) : null;       // per 6 innings: the league's game length
     s.whip = outs ? ((s.bb || 0) + (s.h || 0)) / (outs / 3) : null;
-    s.dpa = s.dn ? s.ds / s.dn : null;
+    s.dpa = s.dn ? (s.ds || 0) / s.dn : null;
     return withGaps(s);
   }
 
