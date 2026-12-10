@@ -186,6 +186,7 @@ input[type=number]{font:500 14px var(--mono);background:var(--surface);color:var
   <ul class="plain">
     <li>Offense adjustment: plate appearances are plays other than steals, caught stealing, balks and catcher autos. With it on, a game that reached a state with P plate appearances is compared only with games that reached the same state with P &plusmn; 2 (widened until at least 20 games match). At a fixed out count, each plate appearance beyond typical has cost about 3.5 hours, and the count explains roughly a quarter of the spread. More offense also brings more pitching changes and substitutions, which this credits as offense too.</li>
     <li>On the chart, an adjusted dot moves by the gap between the similar-offense median and the overall median at its state: a game with more plate appearances than typical moves down (credited for its offense) and one with fewer moves up. Game lines, past and live, are shifted the same way at every checkpoint, so a live line ends at its adjusted dot. A big-offense inning can bend a line backward in time: the credit grew faster than the clock.</li>
+    <li>Pace percentile (live games table): the share of past games that reached this game's current state later than this game has, counting the wait in that state up to now, so higher is faster and 50th is right on the median. With the offense adjustment on, it is measured against only the games that got there with about as many plate appearances.</li>
   </ul>
 </section>
 
@@ -238,6 +239,7 @@ const inn = o => o >= FINAL ? "6.0+" : (o / 6).toFixed(1);
 function dur(h) { return h < 48 ? Math.round(h) + "h" : (h / 24).toFixed(1) + "d"; }
 function dhm(h) { const t = Math.round(h), d = Math.floor(t / 24), r = t - d * 24; return d ? d + "d " + r + "h" : r + "h"; }
 const pctS = x => Math.round(x * 100) + "%";
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10 > 3 ? 0 : n % 10]);
 function seg(el, opts, key, after) {
   el.innerHTML = "";
   opts.forEach(([v, text]) => {
@@ -480,11 +482,11 @@ function renderLive() {
   $("livePanel").hidden = !show;
   if (!show) return;
   const t = liveElapsed(), rows = L.games.map(g => ({g, s: stats(g.o, t, state.dl, g.pa)})).sort((a, b) => b.s.lag - a.s.lag);
-  $("liveTbl").innerHTML = `<thead><tr><th>Game</th><th>State</th><th>Score</th><th>PAs<small>typical here</small></th><th>Hours per PA<small>league ${HPA.toFixed(1)}</small></th><th>${state.adj ? "Similar-offense median" : "Median game"}<small>got here at</small></th><th>This game</th><th>Finish by day ${(state.dl / 24).toFixed(1)}</th></tr></thead><tbody>` +
+  $("liveTbl").innerHTML = `<thead><tr><th>Game</th><th>State</th><th>Score</th><th>PAs<small>typical here</small></th><th>Hours per PA<small>league ${HPA.toFixed(1)}</small></th><th>${state.adj ? "Similar-offense median" : "Median game"}<small>got here at</small></th><th>This game</th><th title="Share of past games that reached this state later than this game is reaching it (higher = faster)">Pace pctile<small>${state.adj ? "similar offense" : "this state"}</small></th><th>Finish by day ${(state.dl / 24).toFixed(1)}</th></tr></thead><tbody>` +
     rows.map(({g, s}) => `<tr class="pick${state.sel.includes("L" + g.id) ? " sel" : ""}" data-id="L${g.id}" title="Show this game's path"><td><span class="sw" style="background:${TEAMC(g.home)}"></span>${esc(g.away)} @ ${esc(g.home)}</td><td>${g.final ? "Final" : label(g.o)}</td><td>${esc(g.awayScore)}-${esc(g.homeScore)}</td>` +
       `<td>${g.pa}<small>${typPa(Math.min(g.o, 36))}</small></td><td class="${g.hpa > HPA * 1.25 ? "bad" : g.hpa < HPA * 0.8 ? "ok" : ""}">${g.paNow ? g.hpa.toFixed(1) + "h" : "-"}<small>${g.paNow} PAs</small></td>` +
       `<td>${dhm(s.medReach)}${s.w != null ? `<small>${s.n} games, ${g.pa - s.w}-${g.pa + s.w} PAs</small>` : ""}</td>` +
-      `<td class="${s.lag > 12 ? "bad" : s.lag < -12 ? "ok" : ""}">${Math.abs(s.lag) < 1 ? "on pace" : dhm(Math.abs(s.lag)) + (s.lag > 0 ? " behind" : " ahead")}</td><td>${g.final ? "-" : pctS(s.by)}</td></tr>`).join("") + "</tbody>";
+      `<td class="${s.lag > 12 ? "bad" : s.lag < -12 ? "ok" : ""}">${Math.abs(s.lag) < 1 ? "on pace" : dhm(Math.abs(s.lag)) + (s.lag > 0 ? " behind" : " ahead")}</td><td class="${s.aheadShare >= 0.75 ? "ok" : s.aheadShare <= 0.25 ? "bad" : ""}">${ordinal(Math.round(s.aheadShare * 100))}<small>of ${s.n} games</small></td><td>${g.final ? "-" : pctS(s.by)}</td></tr>`).join("") + "</tbody>";
   $("liveTbl").querySelectorAll("tr.pick").forEach(r => r.onclick = () => toggleGame(r.dataset.id));
 }
 /* Live games: the newest session in this site's data (or the snapshot the claude.ai copy embeds). Play timestamps are Central with no
