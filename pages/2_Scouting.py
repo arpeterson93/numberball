@@ -1684,10 +1684,21 @@ with tab_p:
                                            help="Adds each delta to the last pitch (shadow: to the last swing), so "
                                                 "every radial reads on the same 1-1000 wheel.")
                 with _g2:
-                    _g_lev = st.number_input("Leverage at least", min_value=0.0, max_value=10.0, step=0.1,
-                                             value=glance.LEVERAGE_THRESHOLD, format="%.1f", key="glance_lev_p")
+                    # Same estimate the pitch model buckets history with (state only, no matchup ranges)
+                    _g_now = utils.compute_leverage_re24(
+                        utils.remaining_half_innings(_cf_gs_inn_p, _cf_gs_half_p,
+                                                     utils.game_innings(st.session_state.get("mgr_league", "MLN"))),
+                        _cf_gs_outs_p, _cf_gs_obc_p,
+                        _cf_gs_home_p - _cf_gs_away_p if _cf_gs_half_p == "bottom" else _cf_gs_away_p - _cf_gs_home_p)
+                    _g_auto = ("Current game" if _g_now is None else
+                               f"Current: {utils.leverage_level(_g_now).title()} ({_g_now:.2f})")
+                    _g_level = st.selectbox(
+                        "Leverage", ["auto", *utils.LEVERAGE_LEVELS], key="glance_levlvl_p",
+                        format_func=lambda v: _g_auto if v == "auto" else v.title(),
+                        help="The pitch model's buckets: low under 0.5, med 0.5 to 1.0, high 1.0 and up. Current follows "
+                             "the game state on the Manager tab (or the fetched live matchup).")
                 with _g3:
-                    _g_vw = st.selectbox("Previous pitch window", [50, 100, 125, 200, 250, 500], index=3,
+                    _g_vw = st.selectbox("Previous pitch window", [50, 100, 125, 200, 250, 500], index=1,
                                          key="glance_vw_p")
                 with _g4:
                     _g_dw = st.selectbox("Previous delta window", [25, 50, 100, 125, 250, 500], index=2,
@@ -1695,7 +1706,7 @@ with tab_p:
                 if df_.empty:
                     st.caption("No pitches before this point.")
                     return
-                _g_ctx, _g_figs = glance.panels(df_, implied=_g_implied, leverage_threshold=float(_g_lev),
+                _g_ctx, _g_figs = glance.panels(df_, implied=_g_implied, leverage=_g_now, level=None if _g_level == "auto" else _g_level,
                                                 value_width=_g_vw, delta_width=_g_dw)
                 _g_key = " &nbsp; ".join(f"<span style='color:{c}'>&#9679;</span> {label}"
                                          for label, c in glance.color_key())
@@ -1706,12 +1717,11 @@ with tab_p:
                 st.caption(glance.COLOR_NOTE)
                 # row 1 pitches + shadow, row 2 deltas; the filters read left to right
                 for _g_keys in ([("pitch", k) for k in glance.ROW_KEYS] + [("shadow", "all")],
-                                [("delta", k) for k in glance.ROW_KEYS] + [None]):
+                                [("delta", k) for k in glance.ROW_KEYS] + [("trace", "all")]):
                     for _g_col, _g_k in zip(st.columns(5), _g_keys):
-                        if _g_k is not None:
-                            with _g_col:
-                                st.plotly_chart(_g_figs[_g_k], width="stretch", config={"displayModeBar": False},
-                                                key=f"glance_{_g_k[0]}_{_g_k[1]}_p")
+                        with _g_col:
+                            st.plotly_chart(_g_figs[_g_k], width="stretch", config={"displayModeBar": False},
+                                            key=f"glance_{_g_k[0]}_{_g_k[1]}_p")
 
             _glance_section_p(df_p_pred)
 

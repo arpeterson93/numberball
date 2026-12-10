@@ -110,22 +110,10 @@ GRID_SIZE = 1000  # matches the app's 1-1000 pitch-value domain throughout
 # delta_after_leverage matches on a THREE-bucket leverage grouping (low / med /
 # high) instead of a fixed +/- window around the current leverage: a fixed
 # window held ~half of a pitcher's whole history at LI ~0.5 (no information)
-# but almost nothing above LI ~1.5. Cuts picked by head-to-head log-loss gain
-# over baseline across candidate cut pairs (<0.5 / 0.5-1.0 / 1.0+ won, with
-# roughly even-sized groups: ~47% / ~36% / ~16.5% of plays) - redo that
-# comparison before moving them.
-LEVERAGE_BUCKET_EDGES = (0.5, 1.0)
-
-
-def leverage_bucket_bounds(leverage: float) -> tuple[float, float]:
-    """[lo, hi) of the leverage bucket this leverage falls in (hi=inf for the
-    top bucket, lo=0 for the bottom one)."""
-    lo = 0.0
-    for edge in LEVERAGE_BUCKET_EDGES:
-        if leverage < edge:
-            return lo, edge
-        lo = edge
-    return lo, math.inf
+# but almost nothing above LI ~1.5. The cuts and the bucket lookup live in utils,
+# shared with the At a Glance leverage row.
+LEVERAGE_BUCKET_EDGES = utils.LEVERAGE_BUCKET_EDGES
+leverage_bucket_bounds = utils.leverage_bucket_bounds
 
 # tools/pitch_likelihood_calibrate.py's fit-weights result at sigma=75/
 # pitch_width=100/cooldown_radius=50/min_effective_n=20/ (delta_after_leverage

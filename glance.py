@@ -1,8 +1,8 @@
 """At a Glance: the pitcher radials looked at most often, built once for both the Scouting page and the bot's /pitcher glance.
 
 Columns are Pitches and Deltas, rows are the filters (all, after a similar previous value, after the same previous result,
-leverage at or above a threshold), plus one unfiltered Shadow delta radial. The filters fill themselves in from the last
-play in df. Dot color is the PREVIOUS result, except in the after-same-result row, where every dot shares that previous
+the current game's leverage bucket), plus one unfiltered Shadow delta radial and a last-30-pitches trace. The filters fill
+themselves in from the last play in df and the leverage passed in. Dot color is the PREVIOUS result, except in the after-same-result row, where every dot shares that previous
 result and so the color is the result of the pitch itself. Radius is recency, as on every other radial.
 """
 from __future__ import annotations
@@ -12,9 +12,9 @@ import plotly.graph_objects as go
 
 import utils
 
-VALUE_WIDTH = 200          # total width of the "similar previous pitch" window
+VALUE_WIDTH = 100          # total width of the "similar previous pitch" window
 DELTA_WIDTH = 100          # total width of the "similar previous delta" window
-LEVERAGE_THRESHOLD = 1.5
+TRACE_N = 30               # pitches on the trace panel
 HEIGHT = 360               # px of one panel on the Scouting page
 ROW_KEYS = ("all", "similar", "result", "leverage")
 COLOR_NOTE = "Dot color = previous result (in the after-same-result charts: that pitch's own result). Outer = newest."
@@ -32,9 +32,12 @@ def _last(df: pd.DataFrame, col: str) -> int | None:
     return int(s.iloc[-1]) if len(s) else None
 
 
-def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage_threshold: float = LEVERAGE_THRESHOLD,
-           value_width: int = VALUE_WIDTH, delta_width: int = DELTA_WIDTH) -> tuple[dict, dict]:
-    """(context, {(kind, row_key): figure}) for kind "pitch" / "delta" (every row) and "shadow" ("all" only).
+def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage: float | None = None,
+           level: str | None = None, value_width: int = VALUE_WIDTH, delta_width: int = DELTA_WIDTH) -> tuple[dict, dict]:
+    """(context, {(kind, row_key): figure}) for kind "pitch" / "delta" (every row), "shadow" and "trace" ("all" only).
+
+    The leverage row keeps pitches thrown in one of the pitch model's buckets (utils.LEVERAGE_BUCKET_EDGES): level
+    ("low" / "med" / "high") if given, else the bucket of `leverage` (the current game's), else high.
 
     implied=True draws the delta and shadow radials as implied next pitches (last pitch + delta; for shadow, last swing +
     shadow delta), putting every radial on the same 1-1000 wheel."""
@@ -45,6 +48,15 @@ def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage_thresh
         "last_swing": _last(base, "swing"),
         "last_result": utils.seq_result_category(results.iloc[-1]) if len(results) else None,
     }
+
+    ctx["level"] = level or (utils.leverage_level(leverage) if leverage is not None else "high")
+    ctx["leverage"] = leverage
+    idx = utils.LEVERAGE_LEVELS.index(ctx["level"])
+    lev_lo = (0.0, *utils.LEVERAGE_BUCKET_EDGES)[idx]
+    lev_hi = (*utils.LEVERAGE_BUCKET_EDGES, float("inf"))[idx]
+    lo_edge, hi_edge = utils.LEVERAGE_BUCKET_EDGES
+    lev_range = {"low": f"< {lo_edge:g}", "med": f"{lo_edge:g}-{hi_edge:g}", "high": f"{hi_edge:g}+"}[ctx["level"]]
+    lev_label = f"{ctx['level'].title()} leverage ({lev_range})"
 
     def narrowed(kind: str, row: str) -> pd.DataFrame | None:
         if row == "all":
@@ -63,7 +75,10 @@ def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage_thresh
             if ctx["last_result"] is None:
                 return None
             return utils.filter_by_prior_context(base, prev_result_cat=ctx["last_result"])
-        return utils.filter_by_prior_context(base, leverage_bucket="high", leverage_threshold=leverage_threshold)
+        if "_leverage" not in base.columns:
+            return None
+        return base[(base["_leverage"] >= lev_lo) & (base["_leverage"] < lev_hi)]
+
 
     labels = {
         ("pitch", "similar"): f"After {ctx['last_pitch']} (+/-{value_width // 2})",
@@ -73,7 +88,7 @@ def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage_thresh
     out = {}
     for kind, row in [(k, r) for r in ROW_KEYS for k in ("pitch", "delta")] + [("shadow", "all")]:
         label = labels.get((kind, row)) or {"all": "All", "result": f"After {ctx['last_result']}",
-                                             "leverage": f"Leverage >= {leverage_threshold:g}"}[row]
+                                             "leverage": lev_label}[row]
         name = {"pitch": "Pitches", "delta": "Deltas", "shadow": "Shadow deltas"}[kind]
         if implied and kind != "pitch":
             name += " (implied)"
@@ -90,7 +105,23 @@ def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage_thresh
                 fig = utils.radial_recent_deltas_chart(df_f, n=n, delta_col=col, value_col=value_col,
                                                        center_on_prev=implied, anchor=anchor, color_by=color_by)
         out[(kind, row)] = _compact(fig, f"{name} - {label}", count)
+    out[("trace", "all")] = _trace(df)
     return ctx, out
+
+
+def _trace(df: pd.DataFrame) -> go.Figure:
+    """The High / Low Streaks trace, sized and titled like the radials around it."""
+    fig = utils.highlow_trace_chart(df, n=TRACE_N)
+    if not fig.data:
+        return _compact(fig, "Last pitches", 0)
+    fig.update_layout(
+        title=dict(text=f"Last {len(fig.data[-1].y)} pitches (dotted = new game)", x=0.5, xanchor="center", y=0.99,
+                   yanchor="top", font=dict(size=13)),
+        height=HEIGHT, margin=dict(l=34, r=10, t=40, b=24), showlegend=False,
+    )
+    fig.update_xaxes(title=None, zeroline=False)
+    fig.update_yaxes(title=None)
+    return fig
 
 
 def _compact(fig: go.Figure, title: str, count: int) -> go.Figure:

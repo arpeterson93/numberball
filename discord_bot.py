@@ -219,6 +219,18 @@ async def _run_multi_chart_command(interaction: discord.Interaction, role: str, 
     await interaction.followup.send(content=player, files=discord_files)
 
 
+def _game_leverage(game_code: int) -> float | None:
+    """Leverage entering the live game's next play - the same state-only estimate the pitch model buckets history with."""
+    state = scouting_data.resolve_game_state(game_code)
+    if not state:
+        return None
+    half = str(state["half"]).lower()
+    lead = state["home_score"] - state["away_score"]
+    return utils.compute_leverage_re24(
+        utils.remaining_half_innings(int(state["inning"]), half, utils.game_innings(state["league"])),
+        int(state["outs"]), str(state["obc"]), lead if half == "bottom" else -lead)
+
+
 _SACF_EXTRA = frozenset({"SacF", "DSacF", "GORA"})
 
 
@@ -395,19 +407,26 @@ async def pitcher_shadow_result(interaction: discord.Interaction, name: str | No
 @pitcher_group.command(name="glance", description="Your go-to radials on one page: pitches and deltas by filter")
 @app_commands.describe(name=_NAME_HELP.format(role="pitcher"),
                         implied="Show deltas as implied next pitches (last pitch + delta)",
-                        leverage_threshold="Leverage row keeps pitches at or above this (default 1.5)",
-                        value_width="Window around the last pitch (default 200)",
+                        leverage="Leverage row bucket (default: the current game's)",
+                        game_code="Game whose leverage to use (defaults to the active game set via /game set)",
+                        value_width="Window around the last pitch (default 100)",
                         delta_width="Window around the last delta (default 100)",
                         layout="Two phone-sized images (default) or one wide sheet")
 @app_commands.choices(value_width=_value_bucket_choices, delta_width=_delta_bucket_choices,
                        layout=[app_commands.Choice(name="Phone (2 images)", value="phone"),
-                               app_commands.Choice(name="One sheet", value="sheet")])
+                               app_commands.Choice(name="One sheet", value="sheet")],
+                       leverage=[app_commands.Choice(name="Low (under 0.5)", value="low"),
+                                 app_commands.Choice(name="Med (0.5 to 1.0)", value="med"),
+                                 app_commands.Choice(name="High (1.0 and up)", value="high")])
 @app_commands.autocomplete(name=_player_autocomplete)
 async def pitcher_glance(interaction: discord.Interaction, name: str | None = None, implied: bool = False,
-                          leverage_threshold: float = 1.5, value_width: int | None = None,
-                          delta_width: int | None = None, layout: str = "phone") -> None:
+                          leverage: str | None = None, value_width: int | None = None,
+                          delta_width: int | None = None, layout: str = "phone", game_code: int | None = None) -> None:
+    await interaction.response.defer()
+    gid = game_code if game_code is not None else _active_game_code
+    now = await asyncio.to_thread(_game_leverage, gid) if leverage is None and gid is not None else None
     await _run_multi_chart_command(interaction, "pitcher", name, bot_charts.glance_images, separate=True,
-                                    implied=implied, leverage_threshold=leverage_threshold,
+                                    already_deferred=True, implied=implied, leverage=now, level=leverage,
                                     value_width=value_width, delta_width=delta_width, layout=layout)
 
 

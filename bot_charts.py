@@ -806,25 +806,28 @@ def cooldown_figs(df: pd.DataFrame, bucket: int = HOT_ZONE_DEFAULT_BUCKET,
     return figs
 
 
-def glance_images(df: pd.DataFrame, implied: bool = False, leverage_threshold: float = glance.LEVERAGE_THRESHOLD,
+def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | None = None, level: str | None = None,
                   value_width: int | None = None, delta_width: int | None = None,
                   layout: str = "phone") -> dict[str, go.Figure]:
     """/pitcher glance: {filename: figure} of glance.panels tiled into sheets. layout "phone" = a pitches image (2x2) and
     a deltas image (2x3 with shadow), each readable at phone width; "sheet" = everything on one 5x2 landscape image.
     Each sheet is ONE figure with many polar subplots, so it costs one image export rather than one per radial."""
-    ctx, figs = glance.panels(df, n=RADIAL_DEFAULT_N, implied=implied, leverage_threshold=leverage_threshold,
-                              value_width=value_width or VALUE_DEFAULT_BUCKET,
+    ctx, figs = glance.panels(df, n=RADIAL_DEFAULT_N, implied=implied, leverage=leverage, level=level,
+                              value_width=value_width or glance.VALUE_WIDTH,
                               delta_width=delta_width or DELTA_DEFAULT_BUCKET)
     pitcher = str(df["pitcher_name"].dropna().iloc[-1]) if "pitcher_name" in df.columns else "Pitcher"
     delta = "-" if ctx["last_delta"] is None else f"{ctx['last_delta']:+d}"
     state = f"Last pitch <b>{ctx['last_pitch']}</b>   Last delta <b>{delta}</b>   Last result <b>{ctx['last_result'] or '-'}</b>"
     key = "   ".join(f"<span style='color:{c}'>●</span> {label}" for label, c in glance.color_key())
     key = f"Dot = previous result:  {key}   (after-result chart: own result)"
+    if level is None:
+        key += "   |   No live game" if leverage is None else f"   |   Game leverage <b>{leverage:.2f}</b>"
     cell_w, cell_h, head = 400, 400, 58       # cell = title line + spoke labels + a 348px wheel
 
     def sheet(title: str, grid: list[list]) -> go.Figure:
         width, height = cell_w * max(len(r) for r in grid), head + cell_h * len(grid)
         fig, notes, n_polar = go.Figure(), [], 0
+        shapes: list[dict] = []
         def note(text, x_px, y_px, size, anchor="left"):
             notes.append(dict(text=text, x=x_px / width, y=1 - y_px / height, xref="paper", yref="paper",
                               xanchor=anchor, yanchor="top", showarrow=False, font=dict(size=size)))
@@ -840,6 +843,21 @@ def glance_images(df: pd.DataFrame, implied: bool = False, leverage_threshold: f
                 if not panel.data:
                     note("No matching pitches", left + cell_w / 2, top + cell_h / 2, 14, "center")
                     continue
+                if panel_key[0] == "trace":          # the one x/y panel on the sheet
+                    for tr in panel.data:
+                        fig.add_trace(go.Scatter(tr.to_plotly_json()))
+                    x_dom = [(left + 44) / width, (left + cell_w - 12) / width]
+                    y_dom = [1 - (top + cell_h - 30) / height, 1 - (top + 36) / height]
+                    fig.update_layout(xaxis=dict(domain=x_dom, anchor="y", showgrid=False, zeroline=False, dtick=5),
+                                      yaxis=dict(domain=y_dom, anchor="x", range=[0, 1000], dtick=250))
+                    for sh in panel.layout.shapes:
+                        d = sh.to_plotly_json()
+                        if d.get("yref") == "y domain":      # game divider: spans the panel
+                            d.update(yref="paper", y0=y_dom[0], y1=y_dom[1], xref="x")
+                        else:                                # threshold line
+                            d.update(xref="paper", x0=x_dom[0], x1=x_dom[1], yref="y")
+                        shapes.append(d)
+                    continue
                 n_polar += 1
                 name = "polar" if n_polar == 1 else f"polar{n_polar}"
                 for tr in panel.data:
@@ -851,19 +869,19 @@ def glance_images(df: pd.DataFrame, implied: bool = False, leverage_threshold: f
                                        y=[1 - (top + cell_h - 16) / height, 1 - (top + 36) / height])
                 fig.update_layout({name: polar})
         fig.update_layout(width=width, height=height, margin=dict(l=0, r=0, t=0, b=0), showlegend=False,
-                          annotations=notes)
+                          annotations=notes, shapes=shapes)
         return fig
 
     if layout == "sheet":
         grid = [[("pitch", k) for k in glance.ROW_KEYS] + [("shadow", "all")],
-                [("delta", k) for k in glance.ROW_KEYS] + [None]]
+                [("delta", k) for k in glance.ROW_KEYS] + [("trace", "all")]]
         return {"glance.png": sheet("at a glance", grid)}
     return {
         "glance_pitches.png": sheet("pitches", [[("pitch", "all"), ("pitch", "similar")],
                                                 [("pitch", "result"), ("pitch", "leverage")]]),
         "glance_deltas.png": sheet("deltas", [[("delta", "all"), ("delta", "similar")],
                                               [("delta", "result"), ("delta", "leverage")],
-                                              [("shadow", "all"), None]]),
+                                              [("shadow", "all"), ("trace", "all")]]),
     }
 
 

@@ -972,6 +972,27 @@ def compute_leverage_re24(
     return compute_leverage(ranges, remaining, outs, obc, batting_lead)
 
 
+# The pitch model's three leverage buckets: low < 0.5 <= med < 1.0 <= high. Cuts picked by head-to-head log-loss gain
+# over baseline across candidate cut pairs (roughly 47% / 36% / 16.5% of plays) - redo that comparison before moving them.
+LEVERAGE_BUCKET_EDGES = (0.5, 1.0)
+LEVERAGE_LEVELS = ("low", "med", "high")
+
+
+def leverage_bucket_bounds(leverage: float) -> tuple[float, float]:
+    """[lo, hi) of the leverage bucket this leverage falls in (hi=inf for the top bucket, lo=0 for the bottom one)."""
+    lo = 0.0
+    for edge in LEVERAGE_BUCKET_EDGES:
+        if leverage < edge:
+            return lo, edge
+        lo = edge
+    return lo, float("inf")
+
+
+def leverage_level(leverage: float) -> str:
+    """"low" / "med" / "high" - the model bucket this leverage falls in."""
+    return LEVERAGE_LEVELS[sum(leverage >= edge for edge in LEVERAGE_BUCKET_EDGES)]
+
+
 def compute_play_leverage(df: pd.DataFrame) -> pd.Series:
     """Leverage Index entering each row's play, via compute_leverage_re24 - the
     pre-play game state (inning/half/outs/obc/score), not a matchup-specific
@@ -4541,6 +4562,11 @@ def last_n_delta_chart(
     return fig
 
 
+# Last-N chart: the dots are the data, the lines only join them
+_LN_PITCH_LINE = "rgba(214,96,77,0.35)"
+_LN_SWING_LINE = "rgba(33,102,172,0.45)"
+
+
 def last_n_combined_chart(
     df: pd.DataFrame,
     n: int = 50,
@@ -4691,20 +4717,20 @@ def last_n_combined_chart(
                 x=p_sx, y=p_sy, mode="lines+markers+text", name=value_label,
                 legendgroup="pitch",
                 text=_text(p_sy), textposition="top center", textfont=dict(size=10),
-                line=dict(color="#d6604d", width=2), marker=dict(size=5),
+                line=dict(color=_LN_PITCH_LINE, width=1), marker=dict(size=9, color="#d6604d"),
             ), row=1, col=1)
             if p_dx:
                 fig.add_trace(go.Scatter(
                     x=p_dx, y=p_dy, mode="lines",
                     legendgroup="pitch", showlegend=False, hoverinfo="skip",
-                    line=dict(color="#d6604d", width=2, dash="dash"),
+                    line=dict(color=_LN_PITCH_LINE, width=1, dash="dash"),
                 ), row=1, col=1)
         else:
             fig.add_trace(go.Scatter(
                 x=x_all, y=pitches, mode="lines+markers+text", name=value_label,
                 legendgroup="pitch",
                 text=[str(p) for p in pitches], textposition="top center",
-                textfont=dict(size=10), line=dict(color="#d6604d", width=2), marker=dict(size=5),
+                textfont=dict(size=10), line=dict(color=_LN_PITCH_LINE, width=1), marker=dict(size=9, color="#d6604d"),
             ), row=1, col=1)
 
     if show_opp:
@@ -4717,19 +4743,19 @@ def last_n_combined_chart(
                 fig.add_trace(go.Scatter(
                     x=s_sx, y=s_sy, mode="lines", name=swing_name,
                     legendgroup="swing",
-                    line=dict(color="#2166ac", width=2), showlegend=True, hoverinfo="skip",
+                    line=dict(color=_LN_SWING_LINE, width=1), showlegend=True, hoverinfo="skip",
                 ), row=1, col=1)
                 if s_dx:
                     fig.add_trace(go.Scatter(
                         x=s_dx, y=s_dy, mode="lines",
                         legendgroup="swing", showlegend=False, hoverinfo="skip",
-                        line=dict(color="#2166ac", width=2, dash="dash"),
+                        line=dict(color=_LN_SWING_LINE, width=1, dash="dash"),
                     ), row=1, col=1)
             else:
                 fig.add_trace(go.Scatter(
                     x=swing_x, y=swing_y, mode="lines", name=swing_name,
                     legendgroup="swing",
-                    line=dict(color="#2166ac", width=2), showlegend=True, hoverinfo="skip",
+                    line=dict(color=_LN_SWING_LINE, width=1), showlegend=True, hoverinfo="skip",
                 ), row=1, col=1)
             _cx = [x for x, h in zip(swing_x, highlight_mask) if not h]
             _cy = [y for y, h in zip(swing_y, highlight_mask) if not h]
@@ -4739,7 +4765,7 @@ def last_n_combined_chart(
                     x=_cx, y=_cy, mode="markers+text", text=_ct,
                     legendgroup="swing",
                     textposition="bottom center", textfont=dict(size=10),
-                    marker=dict(size=5, color="#2166ac"),
+                    marker=dict(size=9, color="#2166ac"),
                     showlegend=False, name=swing_name, hoverinfo="skip",
                 ), row=1, col=1)
             _hx = [x for x, h in zip(swing_x, highlight_mask) if h]
@@ -4750,7 +4776,7 @@ def last_n_combined_chart(
                     x=_hx, y=_hy, mode="markers+text", text=_ht,
                     legendgroup="swing",
                     textposition="bottom center", textfont=dict(size=10),
-                    marker=dict(symbol="star", size=10, color="#2166ac",
+                    marker=dict(symbol="star", size=13, color="#2166ac",
                                 line=dict(color="white", width=0.5)),
                     showlegend=False, name=swing_name, hoverinfo="skip",
                 ), row=1, col=1)
@@ -4761,20 +4787,20 @@ def last_n_combined_chart(
                     x=s_sx, y=s_sy, mode="lines+markers+text", name=swing_name,
                     legendgroup="swing",
                     text=_text(s_sy), textposition="bottom center", textfont=dict(size=10),
-                    line=dict(color="#2166ac", width=2), marker=dict(size=5),
+                    line=dict(color=_LN_SWING_LINE, width=1), marker=dict(size=9, color="#2166ac"),
                 ), row=1, col=1)
                 if s_dx:
                     fig.add_trace(go.Scatter(
                         x=s_dx, y=s_dy, mode="lines",
                         legendgroup="swing", showlegend=False, hoverinfo="skip",
-                        line=dict(color="#2166ac", width=2, dash="dash"),
+                        line=dict(color=_LN_SWING_LINE, width=1, dash="dash"),
                     ), row=1, col=1)
             else:
                 fig.add_trace(go.Scatter(
                     x=swing_x, y=swing_y, mode="lines+markers+text", name=swing_name,
                     legendgroup="swing",
                     text=swing_text, textposition="bottom center",
-                    textfont=dict(size=10), line=dict(color="#2166ac", width=2), marker=dict(size=5),
+                    textfont=dict(size=10), line=dict(color=_LN_SWING_LINE, width=1), marker=dict(size=9, color="#2166ac"),
                 ), row=1, col=1)
 
     if model_swing_overlay and show_value:
@@ -4791,8 +4817,8 @@ def last_n_combined_chart(
                 x=model_x, y=model_y, mode="lines+markers+text", name="Model Swing",
                 legendgroup="model_swing",
                 text=[str(v) for v in model_y], textposition="middle right", textfont=dict(size=10),
-                line=dict(color="#2ca25f", width=2),
-                marker=dict(symbol="diamond", size=6, color="#2ca25f"),
+                line=dict(color="rgba(44,162,95,0.4)", width=1),
+                marker=dict(symbol="diamond", size=9, color="#2ca25f"),
                 hovertext=model_hover, hoverinfo="text",
             ), row=1, col=1)
 
