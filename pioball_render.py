@@ -1228,3 +1228,57 @@ def render_wildcard(layout: dict, info: dict[str, dict], league_names: dict[str,
     d.text((_px(pad), _px(H - 12)), "Top two (green) make the playoffs as seeds 3 and 4.  GB is measured from the last wild "
            "card spot; + means ahead of it.  † placed by a tiebreaker.", font=_font(10), fill=_MUTED, anchor="lm")
     return _finish(img)
+
+
+def render_draft_by_team(rows: list[dict], info: dict[str, dict], title: str) -> io.BytesIO:
+    """The draft order regrouped by the team holding each pick: one card per team (four across), ordered by each team's
+    first pick, listing round.pick, overall number and, for an acquired pick, whose slot it is. rows:
+    draft_order.compute_draft_order's; info: team_info()."""
+    held: dict[str, list[dict]] = {}
+    for r in sorted(rows, key=lambda r: r["overall"]):
+        held.setdefault(r["team"], []).append(r)
+    teams = list(held) + sorted(set(info) - set(held))      # a team that traded every pick away still gets a card
+    cols, cw, gap, pad, head, lh = 4, 270, 10, 12, 34, 20
+    lines = [teams[i:i + cols] for i in range(0, len(teams), cols)]
+    heights = [head + 8 + lh * max(max(len(held.get(a, [])) for a in line), 1) for line in lines]
+    H = 40 + sum(h + gap for h in heights) + 18
+    img = Image.new("RGB", ((cols * cw + (cols - 1) * gap + 2 * pad) * _S, H * _S), _BG)
+    d = ImageDraw.Draw(img)
+    d.text((_px(pad), _px(20)), title, font=_font(16, True), fill=_TEXT, anchor="lm")
+    conditional = (242, 201, 76)                            # amber, as in the draft order table
+    y = 40
+    for line, h in zip(lines, heights):
+        for col, a in enumerate(line):
+            x = pad + col * (cw + gap)
+            picks, team = held.get(a, []), info[a]
+            d.rectangle((_px(x), _px(y), _px(x + cw), _px(y + h)), fill=_ROW_A)
+            d.rectangle((_px(x), _px(y), _px(x + cw), _px(y + head)), fill=_NAVY)
+            d.rectangle((_px(x), _px(y + head), _px(x + cw), _px(y + head + 2)), fill=_TEAL)
+            if team["logo"]:
+                sz = _px(head - 8)
+                lg = Image.open(team["logo"]).convert("RGBA")
+                lg.thumbnail((sz, sz), Image.LANCZOS)
+                img.paste(lg, (_px(x + 6) + (sz - lg.width) // 2, _px(y + 4) + (sz - lg.height) // 2), lg)
+            count = f"{len(picks)} pick{'' if len(picks) == 1 else 's'}"
+            d.text((_px(x + cw - 8), _px(y + head / 2)), count, font=_font(10), fill=_MUTED, anchor="rm")
+            name, f = team["name"], _font(12, True)
+            while d.textlength(name, font=f) > _px(cw - 36 - 56) and len(name) > 4:
+                name = name[:-2]
+            d.text((_px(x + 36), _px(y + head / 2)), name, font=f, fill=_TEXT, anchor="lm")
+            if not picks:
+                d.text((_px(x + 10), _px(y + head + 16)), "No picks", font=_font(11), fill=_MUTED, anchor="lm")
+            for i, r in enumerate(picks):
+                yy = y + head + 6 + i * lh + lh / 2
+                own = r["original_team"] == a
+                ink = conditional if r.get("conditional") else _TEXT
+                d.text((_px(x + 10), _px(yy)), f"Rd {r['round']}", font=_font(11), fill=_MUTED, anchor="lm")
+                d.text((_px(x + 52), _px(yy)), f"{r['round']}.{r['pick']:02d}", font=_font(12, True), fill=ink, anchor="lm")
+                d.text((_px(x + 106), _px(yy)), f"#{r['overall']}", font=_font(12), fill=ink, anchor="lm")
+                if not own:
+                    via = f"from {r['original_team']}" + (" (conditional)" if r.get("conditional") else "")
+                    d.text((_px(x + cw - 8), _px(yy)), via, font=_font(10), fill=conditional if r.get("conditional") else _BASE_ON,
+                           anchor="rm")
+        y += h + gap
+    d.text((_px(pad), _px(H - 10)), "Teams in order of their first pick. Round.pick, then overall. Blue: acquired by trade; "
+           "amber: conditional.", font=_font(10), fill=_MUTED, anchor="lm")
+    return _finish(img)

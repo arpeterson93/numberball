@@ -1395,17 +1395,20 @@ async def league_postseason(interaction: discord.Interaction, season: int | None
         names = {"GL": "Galactic League", "LL": "Liberty League"}
         standings_buf = pioball_render.render_standings(result["layout"], info, names, f"Season {season} Standings{basis_label}")
         wildcard_buf = pioball_render.render_wildcard(result["layout"], info, names, f"Season {season} Wild Card Standings{basis_label}")
-        return "ok", (buf, pages, [bracket_buf, standings_buf, wildcard_buf])
+        by_team_buf = pioball_render.render_draft_by_team(
+            rows, info, f"Season {season + 1} Draft Picks by Team{basis_label}" + ("" if live else " (no pick trades applied)"))
+        return "ok", (buf, by_team_buf, pages, [bracket_buf, standings_buf, wildcard_buf])
 
     status, payload = await asyncio.to_thread(_build)
     if status == "bad_team_count":
         await interaction.followup.send(
             f"Expected {draft_order.TEAMS_PER_ROUND} teams for season {season}, found {payload}.", ephemeral=True)
         return
-    buf, pages, leading = payload
+    buf, by_team_buf, pages, leading = payload
     files = [discord.File(f, filename=n) for f, n in zip(leading, ("playoff_bracket.png", "standings.png", "wildcard.png"))]
     files.append(discord.File(buf, filename="draft_order.png"))
-    files += [discord.File(p, filename=f"tiebreaks_{i}.png") for i, p in enumerate(pages[:6], start=1)]
+    files.append(discord.File(by_team_buf, filename="draft_by_team.png"))
+    files += [discord.File(p, filename=f"tiebreaks_{i}.png") for i, p in enumerate(pages[:5], start=1)]   # Discord takes 10 files a message
     await interaction.followup.send(files=files)
 
 
