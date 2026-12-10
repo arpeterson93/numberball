@@ -186,7 +186,7 @@ input[type=number]{font:500 14px var(--mono);background:var(--surface);color:var
   <ul class="plain">
     <li>Offense adjustment: plate appearances are plays other than steals, caught stealing, balks and catcher autos. With it on, a game that reached a state with P plate appearances is compared only with games that reached the same state with P &plusmn; 2 (widened until at least 20 games match). At a fixed out count, each plate appearance beyond typical has cost about 3.5 hours, and the count explains roughly a quarter of the spread. More offense also brings more pitching changes and substitutions, which this credits as offense too.</li>
     <li>On the chart, an adjusted dot moves by the gap between the similar-offense median and the overall median at its state: a game with more plate appearances than typical moves down (credited for its offense) and one with fewer moves up. Game lines, past and live, are shifted the same way at every checkpoint, so a live line ends at its adjusted dot. A big-offense inning can bend a line backward in time: the credit grew faster than the clock.</li>
-    <li>Pace percentile (live games table): the share of past games that reached this game's current state later than this game has, counting the wait in that state up to now, so higher is faster and 50th is right on the median. With the offense adjustment on, it is measured against only the games that got there with about as many plate appearances.</li>
+    <li>Pace percentile (live games table): the share of past games that reached this game's current state later than this game has, counting the wait in that state up to now, so higher is faster and 50th is right on the median. A finished game is compared on its finishing time. With the offense adjustment on, it is measured against only the games that got there with about as many plate appearances.</li>
   </ul>
 </section>
 
@@ -270,7 +270,7 @@ function renderWhere() {
     const tt = t + (state.clock === "game" ? g.off : 0);
     if (tt > nowH + 0.5 || !g.reach) return;
     let o = 0; for (let k = 1; k < g.reach.length; k++) { if (g.reach[k] <= tt) o = k; else break; }
-    const b = o >= 36 ? 12 : HALF(o); (byB[b] = byB[b] || []).push({g, o}); liveAt.push(g);
+    const over = g.final && tt >= g.end, b = over ? 13 : o >= 36 ? 12 : HALF(o); if (over) o = FINAL; (byB[b] = byB[b] || []).push({g, o}); liveAt.push(g);
   });
   const stack = Math.max(0, ...Object.values(byB).map(a => a.length)), later = !!state.live && !liveAt.length;
   const W = 720, L = 34, Rr = 12, T = 16 + stack * 16, B = (liveAt.length || later) ? 60 : 44, ph = 192, H = T + ph + B, pw = W - L - Rr;
@@ -285,13 +285,13 @@ function renderWhere() {
     s += `<text class="tx" x="${x + (bw - 6) / 2}" y="${T + ph + 16}" text-anchor="middle">${names[i]}</text>`;
     (byB[i] || []).forEach(({g, o}, n) => {   /* a live game: a team-colored dot above the bar (and its count) */
       const cx = x + (bw - 6) / 2, cy = y - (c ? 22 : 10) - n * 16, gw = 13 + 4 + Math.max(...byB[i].map(d => d.g.home.length)) * 6.6, dx = cx - gw / 2 + 6.5;   /* the dot and its home-team label, centered over the bar */
-      s += `<circle cx="${dx}" cy="${cy}" r="6.5" fill="${TEAMC(g.home)}" stroke="var(--fg)" stroke-width="1.2"><title>${esc(g.away)} @ ${esc(g.home)}: ${label(o)} (live)</title></circle>` +
+      s += `<circle cx="${dx}" cy="${cy}" r="6.5" fill="${TEAMC(g.home)}" stroke="var(--fg)" stroke-width="1.2"><title>${esc(g.away)} @ ${esc(g.home)}: ${o === FINAL ? "finished " + clockAt(g.end) + " CT" : label(o) + (g.final ? "" : " (live)")}</title></circle>` +
            `<text class="tx fg" x="${dx + 10}" y="${cy + 4}">${esc(g.home)}</text>`;
     });
   });
   s += `<text class="tx" x="${L}" y="${H - (liveAt.length || later ? 22 : 6)}">Games by half-inning (T = top, B = bottom, Ext = extra innings), at hour ${t}</text>`;
-  if (liveAt.length) s += `<text class="tx" x="${L}" y="${H - 6}">Dots: ${liveAt.length} live game${liveAt.length === 1 ? "" : "s"} in S${state.live.season} session ${state.live.session}, where each stood at this hour</text>`;
-  else if (later) s += `<text class="tx" x="${L}" y="${H - 6}">Live games show up to the current hour (${dhm(nowH)}); move the clock back to see them</text>`;
+  if (liveAt.length) s += `<text class="tx" x="${L}" y="${H - 6}">Dots: ${liveAt.length} game${liveAt.length === 1 ? "" : "s"} in S${state.live.season} session ${state.live.session}, where each stood at this hour</text>`;
+  else if (later) s += `<text class="tx" x="${L}" y="${H - 6}">This session's games show up to the current hour (${dhm(nowH)}); move the clock back to see them</text>`;
   $("distSvg").innerHTML = s;
   const mk = p => { const o = quant(sts, p); return [label(o), inn(o)]; };
   $("distKpis").innerHTML = [[10, "Slowest 10%"], [25, "25th percentile"], [50, "Median game"], [75, "75th percentile"], [90, "Fastest 10%"]]
@@ -312,14 +312,15 @@ function outStats(o) { const a = []; for (let g = 0; g < N; g++) a.push(R(g, o))
 function renderOuts() {
   const all = []; for (let o = 1; o <= 37; o++) all.push(outStats(o).q);
   const liveOn = !!(state.live && state.showLive && state.clock === "session"), zoom = liveOn && state.zoom, tNow = liveOn ? liveElapsed() : 0;
+  const fin = liveOn && state.live.games.some(g => g.final), tight = zoom && !fin;   /* finished games need the Final column, so zoom then only tightens the hours */
   const ext = !!state.extras && !zoom, xq = ext ? extQuants() : [], oMax = ext ? Math.ceil(XMAXO / 3) * 3 : 36;
-  const tTop = liveOn ? Math.max(tNow, ...state.live.games.map(g => adjT(g, tNow))) : 0;
-  const xMax = zoom ? Math.min(36, Math.max(12, Math.ceil((Math.max(...state.live.games.map(g => Math.min(g.o, 36))) + 4) / 3) * 3)) : 36, last = zoom ? xMax : ext ? oMax : 37;
+  const tTop = liveOn ? Math.max(tNow, ...state.live.games.map(g => adjT(g, g.final ? g.end : tNow))) : 0;
+  const xMax = tight ? Math.min(36, Math.max(12, Math.ceil((Math.max(...state.live.games.map(g => Math.min(g.o, 36))) + 4) / 3) * 3)) : 36, last = tight ? xMax : ext ? oMax : 37;
   const top = zoom ? Math.ceil(Math.max(tTop * 1.3, all[xMax - 1][4] * 1.05) / 12) * 12
     : Math.ceil(Math.max(...all.map(q => q[4]), ...(ext ? Object.keys(XG).map(g => RX(+g, 36 + XG[g].length)) : [])) / 48) * 48;
   const step = top <= 48 ? 6 : top <= 120 ? 12 : top <= 240 ? 24 : 48;
   const W = 720, H = 322, L = 46, Rr = 14, T = 14, B = 30, pw = W - L - Rr, ph = H - T - B;
-  const X = o => zoom ? L + o / xMax * pw : ext ? L + o / oMax * pw : (o >= 37 ? L + pw : L + o / 36 * (pw - 44)), Y = h => T + ph - h / top * ph;
+  const X = o => tight ? L + o / xMax * pw : ext ? L + o / oMax * pw : (o >= 37 ? L + pw : L + o / 36 * (pw - 44)), Y = h => T + ph - h / top * ph;
   const hl = h => top <= 72 ? h + "h" : (h % 24 ? (h / 24).toFixed(1) : h / 24) + "d";
   let s = "";
   for (let h = 0; h <= top; h += step) s += `<line class="gl" x1="${L}" x2="${W - Rr}" y1="${Y(h)}" y2="${Y(h)}"/><text class="tx" x="${L - 6}" y="${Y(h) + 4}" text-anchor="end">${hl(h)}</text>`;
@@ -336,14 +337,17 @@ function renderOuts() {
     const o = k * 3; if (o > last || (!ext && o > 36)) continue;
     s += `<line class="ax" x1="${X(o)}" x2="${X(o)}" y1="${T + ph}" y2="${T + ph + 5}"/><text class="tx" x="${X(o - 1.5)}" y="${T + ph + 18}" text-anchor="middle">${(k % 2 ? "T" : "B") + Math.ceil(k / 2)}</text>`;
   }
-  if (!zoom && !ext) s += `<text class="tx" x="${X(37)}" y="${T + ph + 18}" text-anchor="end">Final</text>`;
+  if (!tight && !ext) s += `<text class="tx" x="${X(37)}" y="${T + ph + 18}" text-anchor="end">Final</text>`;
   state.sel.forEach(i => {
     const lg = liveG(i), m = selMeta(i), c = m && TEAMC(m.home), pts = [[X(0), Y(0)]];
     if (!m) return;
     if (lg) {   /* a live game: the hour it reached each out count so far (the session clock, or since its own first play) */
       const cap = Math.min(lg.reach.length - 1, zoom ? xMax : ext ? oMax : 36);
       for (let o = 1; o <= cap; o++) pts.push([X(o), Y(Math.min(Math.max(0, lg.reach[o] - (state.clock === "game" ? lg.off : 0) - (state.adj ? credit(o, lg.paAt[o]) : 0)), top))]);
-      if (state.clock === "session" && Math.min(lg.o, 36) <= cap) pts.push([X(Math.min(lg.o, 36)), Y(Math.min(Math.max(0, adjT(lg, liveElapsed())), top))]);   /* flat tail: the wait in its current state, up to its live dot */
+      if (lg.final) {   /* ends at the hour of its last play */
+        const o = ext ? Math.min(lg.o, oMax) : tight ? Math.min(lg.o, 36) : 37;
+        pts.push([X(o), Y(Math.min(Math.max(0, lg.end - (state.clock === "game" ? lg.off : 0) - (state.adj ? credit(lg.o, lg.pa) : 0)), top))]);
+      } else if (state.clock === "session" && Math.min(lg.o, 36) <= cap) pts.push([X(Math.min(lg.o, 36)), Y(Math.min(Math.max(0, adjT(lg, liveElapsed())), top))]);   /* flat tail: the wait in its current state, up to its live dot */
     } else {
       for (let o = 1; o <= (ext ? 36 : last); o++) pts.push([X(o), Y(Math.min(Math.max(0, R(i, o) - (state.adj ? credit(o, PA(i, o)) : 0)), top))]);
       if (ext && XG[i]) XG[i].forEach((h, k) => pts.push([X(37 + k), Y(Math.min(RX(i, 37 + k), top))]));
@@ -355,7 +359,7 @@ function renderOuts() {
   if (liveOn) {
     /* dots with the same outs sit on top of each other: stack them. Labels go right of the dot, else left, else up or down on a leader line. */
     /* where several games share a state, the true grid point gets a small anchor dot and the games stack above it on a stem */
-    const dots = [], cnt = {}, yNow = Y(Math.min(tNow, top)), live = state.live.games.slice().sort((p, q) => p.o - q.o);
+    const dots = [], cnt = {}, yNow = Y(Math.min(tNow, top)), live = state.live.games.filter(g => !g.final).sort((p, q) => p.o - q.o);
     live.forEach(g => { const o = Math.min(g.o, 36); cnt[o] = (cnt[o] || 0) + 1; });
     const seen = {};
     if (state.adj) {   /* each game at its offense-adjusted hour, on a dotted stem from its true point on the "now" line */
@@ -374,7 +378,9 @@ function renderOuts() {
       s += `<line x1="${x}" x2="${x}" y1="${yNow}" y2="${yNow - n * 15}" stroke="var(--fg)" stroke-width="1.5"/><circle cx="${x}" cy="${yNow}" r="3.5" fill="var(--fg)"><title>${n} games at ${label(+o)}</title></circle>` +
         `<text class="tx fg" x="${x}" y="${yNow + 15}" text-anchor="middle">×${n}</text>`;
     });
-    const rd = state.adj ? 5 : 6.5, tag = d => (d.gs || [d.g]).map(g => g.home).join("/");
+    /* finished games: a square at the hour each one ended */
+    state.live.games.filter(g => g.final).sort((p, q) => p.end - q.end).forEach(g => dots.push({g, final: true, x: X(ext ? Math.min(g.o, oMax) : 37), y: Y(Math.min(Math.max(adjT(g, g.end), 0), top))}));
+    const rd = state.adj ? 5 : 6.5, tag = d => d.final ? d.g.home + " " + dhm(d.g.end) : (d.gs || [d.g]).map(g => g.home).join("/");
     const boxes = dots.map(d => [d.x - rd - 1.5, d.y - rd - 1.5, d.x + rd + 1.5, d.y + rd + 1.5]).concat(Object.entries(cnt).filter(([, n]) => n > 1).map(([o]) => [X(+o) - 10, yNow - 4, X(+o) + 10, yNow + 18])), hit = (b, c) => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1];
     const inside = b => b[0] >= L && b[2] <= W - Rr && b[1] >= T - 2 && b[3] <= T + ph + 2;
     let marks = "";
@@ -389,7 +395,8 @@ function renderOuts() {
       if (c.lead) marks += `<line x1="${c.lead[0]}" y1="${c.lead[1]}" x2="${c.lead[2]}" y2="${c.lead[3]}" stroke="var(--muted)" stroke-width="1"/>`;
       marks += `<text class="tx fg" x="${c.tx}" y="${c.ty}" text-anchor="${c.a}">${esc(tag(d))}</text>`;
     });
-    dots.forEach(d => { s += `<circle cx="${d.x}" cy="${d.y}" r="${rd}" fill="${TEAMC(d.g.home)}"${state.adj ? ' fill-opacity=".8"' : ""} stroke="var(--fg)" stroke-width="${state.adj ? 1.2 : 1.5}"><title>` +
+    dots.forEach(d => { if (d.final) { s += `<rect x="${d.x - rd + 1}" y="${d.y - rd + 1}" width="${2 * rd - 2}" height="${2 * rd - 2}" fill="${TEAMC(d.g.home)}" stroke="var(--fg)" stroke-width="1.5"><title>${esc(d.g.away)} @ ${esc(d.g.home)}: finished ${clockAt(d.g.end)} CT, ${dhm(d.g.end)} in</title></rect>`; return; }
+      s += `<circle cx="${d.x}" cy="${d.y}" r="${rd}" fill="${TEAMC(d.g.home)}"${state.adj ? ' fill-opacity=".8"' : ""} stroke="var(--fg)" stroke-width="${state.adj ? 1.2 : 1.5}"><title>` +
       (d.gs || [d.g]).map(g => `${esc(g.away)} @ ${esc(g.home)}: ${label(g.o)}, ${g.pa} PAs (typical ${typPa(Math.min(g.o, 36))})`).join("&#10;") + `</title></circle>`; });
     s += marks;
   }
@@ -397,7 +404,7 @@ function renderOuts() {
   if (lo && lo.o >= 1 && lo.o <= Math.min(36, xMax) && state.t <= top && !liveOn) s += `<circle cx="${X(lo.o)}" cy="${Y(Math.min(state.t, top))}" r="6" fill="var(--hot)" stroke="var(--surface)" stroke-width="2"/><text class="tx fg" x="${Math.min(X(lo.o) + 10, W - 110)}" y="${Y(Math.min(state.t, top)) - 8}">your game</text>`;
   $("fanSvg").innerHTML = s;
   const f = all[36];
-  $("fanNote").textContent = "Line: median game. Dark band: middle 50%. Light band: middle 80%." + (liveOn && state.adj ? " Offense adjustment on: each game's line, past and live, is shifted at every checkpoint to where it would be with typical offense, and each live dot sits at its adjusted hour on a dotted stem from its real point on the now line; more plate appearances than typical moves it down." : "") + (ext ? " Past the dashed line, the bands cover only the games that got that far (at least " + EXT_MIN + "), and each thin gray line is one extra-inning game." : state.extras && zoom ? " Extra innings show with Zoom off." : "") + " A median game is over at " + dhm(f[2]) + ". The quickest 10% finish by " + dhm(f[0]) + ", the slowest 10% take " + dhm(f[4]) + " or longer. Half the games reach the 6th inning by " + dhm(all[29][2]) + ".";
+  $("fanNote").textContent = "Line: median game. Dark band: middle 50%. Light band: middle 80%." + (fin ? " Squares are this session's finished games, at the hour they ended." : "") + (liveOn && state.adj ? " Offense adjustment on: each game's line, past and live, is shifted at every checkpoint to where it would be with typical offense, and each live dot sits at its adjusted hour on a dotted stem from its real point on the now line; more plate appearances than typical moves it down." : "") + (ext ? " Past the dashed line, the bands cover only the games that got that far (at least " + EXT_MIN + "), and each thin gray line is one extra-inning game." : state.extras && zoom ? " Extra innings show with Zoom off." : "") + " A median game is over at " + dhm(f[2]) + ". The quickest 10% finish by " + dhm(f[0]) + ", the slowest 10% take " + dhm(f[4]) + " or longer. Half the games reach the 6th inning by " + dhm(all[29][2]) + ".";
   let h = `<thead><tr><th>Checkpoint</th><th>Innings done</th><th>Fastest 10%</th><th>25th</th><th>Median</th><th>75th</th><th>Slowest 10%</th></tr></thead><tbody>`;
   const rows = []; for (let k = 1; k <= 12; k++) rows.push([k * 3, (k % 2 ? "Top " : "Bottom ") + Math.ceil(k / 2) + " over", all[k * 3 - 1]]);
   if (ext) xq.filter(r => r.o % 3 === 0).forEach(r => { const k = r.o / 3; rows.push([r.o, (k % 2 ? "Top " : "Bottom ") + Math.ceil(k / 2) + " over<small>" + r.n + " games</small>", r.q]); });
@@ -420,9 +427,9 @@ function pool(o, pa) {
 const typPa = o => o < 1 ? 0 : quant(ALL.map(g => PA(g, o)), 50);
 const HPA = quant(ALL.map(g => DATA.g[g][36] / Math.max(1, DATA.p[g][36])), 50);   /* league hours per plate appearance */
 /* where a game with o outs recorded (and pa plate appearances by then) at hour t stands against past games that reached o */
-function stats(o, t, dl, pa) {
+function stats(o, t, dl, pa, fin) {   /* fin: a finished game, t = when it ended, compared with past finish times */
   const oo = Math.min(Math.max(o, 0), 36), {idx, w} = pool(oo, pa), n = idx.length;
-  const reached = idx.map(g => R(g, oo)), rem = idx.map(g => Math.max(0, R(g, 37) - R(g, oo)));
+  const reached = idx.map(g => R(g, fin ? FINAL : oo)), rem = idx.map(g => Math.max(0, R(g, 37) - R(g, oo)));
   const medReach = quant(reached, 50);
   return {n, w, reached, rem, medReach, lag: t - medReach, aheadShare: reached.filter(x => x > t).length / n,
           behindShare: reached.filter(x => x < t).length / n, remMed: quant(rem, 50), by: rem.filter(r => t + r <= dl).length / n};
@@ -431,6 +438,7 @@ function stats(o, t, dl, pa) {
 /* the offense credit at a checkpoint: how much later the similar-offense median reaches out count o than the overall median does */
 const credit = (o, pa) => o >= 1 ? stats(Math.min(o, 36), 0, state.dl, pa).medReach - stats(Math.min(o, 36), 0, state.dl, null).medReach : 0;   /* the Final column uses the 6th-inning credit */
 const adjT = (g, t) => state.adj && g.o >= 1 ? t - (stats(g.o, t, state.dl, g.pa).medReach - stats(g.o, t, state.dl, null).medReach) : t;
+const clockAt = h => new Date(Date.parse(state.live.sessionStart) + h * 3600000).toLocaleString("en-US", {weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago"});
 const gname = m => m.away + " @ " + m.home;
 const gtag = m => "S" + m.s + " #" + String(m.n).padStart(2, "0");
 
@@ -443,14 +451,15 @@ function renderPicker() {
   if (!sessions.includes(state.pkN)) state.pkN = sessions[sessions.length - 1];
   $("pkS").innerHTML = seasons.map(s => `<option value="${s}">Season ${s}</option>`).join(""); $("pkS").value = state.pkS;
   $("pkN").innerHTML = sessions.map(n => `<option value="${n}">Session ${n}${ls && ls.season === state.pkS && ls.session === n ? " (live)" : ""}</option>`).join(""); $("pkN").value = state.pkN;
-  const idx = []; DATA.meta.forEach((m, i) => { if (m.s === state.pkS && m.n === state.pkN) idx.push(i); });
-  const lives = ls && ls.season === state.pkS && ls.session === state.pkN ? ls.games : [];
+  const idx = []; const lives = ls && ls.season === state.pkS && ls.session === state.pkN ? ls.games : [];
+  const inLive = new Set(lives.map(g => String(g.id)));   /* this session's finished games are also in the baseline: list them once */
+  DATA.meta.forEach((m, i) => { if (m.s === state.pkS && m.n === state.pkN && !inLive.has(String(m.id))) idx.push(i); });
   $("pkG").innerHTML = `<option value="">Choose a game (${idx.length + lives.length})</option>` +
-    lives.map(g => `<option value="L${g.id}"${state.sel.includes("L" + g.id) ? " disabled" : ""}>${esc(g.away)} @ ${esc(g.home)} · ${label(g.o)} (live)</option>`).join("") +
+    lives.map(g => `<option value="L${g.id}"${state.sel.includes("L" + g.id) ? " disabled" : ""}>${esc(g.away)} @ ${esc(g.home)} · ${g.final ? "over in " + dhm(g.end) : label(g.o) + " (live)"}</option>`).join("") +
     idx.map(i => `<option value="${i}"${state.sel.includes(i) ? " disabled" : ""}>${esc(gname(DATA.meta[i]))} · over in ${dhm(R(i, 37))}</option>`).join("");
   const shown = state.sel.filter(selMeta);
   $("chips").innerHTML = shown.length ? shown.map(i => { const m = selMeta(i), g = liveG(i);
-    return `<button class="chip" type="button" data-i="${i}" title="Remove"><i style="background:${TEAMC(m.home)}"></i>${esc(gname(m))}<b>${g ? "live · " + label(g.o) : gtag(m) + " · " + dhm(R(i, 37))}</b>✕</button>`; }).join("")
+    return `<button class="chip" type="button" data-i="${i}" title="Remove"><i style="background:${TEAMC(m.home)}"></i>${esc(gname(m))}<b>${g ? (g.final ? "final · " + dhm(g.end) : "live · " + label(g.o)) : gtag(m) + " · " + dhm(R(i, 37))}</b>✕</button>`; }).join("")
     : `<span class="note">No game added yet. Pick a season, session and game above, or use the live game buttons below.</span>`;
   $("chips").querySelectorAll(".chip").forEach(b => b.onclick = () => { state.sel = state.sel.filter(i => String(i) !== b.dataset.i); refreshSel(); });
 }
@@ -468,8 +477,8 @@ function renderLive() {
   bar.innerHTML = `<label><input type="checkbox" id="liveOn"${state.showLive ? " checked" : ""}> Show the ${L.games.length} games in S${L.season} session ${L.session}</label><label><input type="checkbox" id="liveZoom"${state.zoom ? " checked" : ""}> Zoom in on them</label><span>${esc(when)}, ${dhm(liveElapsed())} into the session ${EMBED ? " (a saved snapshot)" : ""}</span>` +
     (state.clock === "game" ? `<span class="bad">Live dots use the session clock: switch "Start the clock at" above.</span>` : "");
   const allOn = L.games.length > 0 && L.games.every(g => state.sel.includes("L" + g.id));
-  $("liveBtns").innerHTML = `<span class="note">Show a live game's path:</span>` + L.games.map(g => `<button class="chip btn${state.sel.includes("L" + g.id) ? " on" : ""}" type="button" data-id="L${g.id}" aria-pressed="${state.sel.includes("L" + g.id)}"><i style="background:${TEAMC(g.home)}"></i>${esc(g.away)} @ ${esc(g.home)}</button>`).join("") +
-    `<button class="chip btn${allOn ? " on" : ""}" type="button" id="liveAll" aria-pressed="${allOn}">All live games</button>`;
+  $("liveBtns").innerHTML = `<span class="note">Show a game's path:</span>` + L.games.map(g => `<button class="chip btn${state.sel.includes("L" + g.id) ? " on" : ""}" type="button" data-id="L${g.id}" aria-pressed="${state.sel.includes("L" + g.id)}"><i style="background:${TEAMC(g.home)}"></i>${esc(g.away)} @ ${esc(g.home)}</button>`).join("") +
+    `<button class="chip btn${allOn ? " on" : ""}" type="button" id="liveAll" aria-pressed="${allOn}">All of them</button>`;
   $("liveBtns").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => toggleGame(b.dataset.id));
   $("liveAll").onclick = () => {   /* a toggle: show every live game's path, or hide them all (past games stay) */
     if (allOn) state.sel = state.sel.filter(id => typeof id !== "string");
@@ -481,9 +490,10 @@ function renderLive() {
   const show = state.showLive && state.clock === "session";
   $("livePanel").hidden = !show;
   if (!show) return;
-  const t = liveElapsed(), rows = L.games.map(g => ({g, s: stats(g.o, t, state.dl, g.pa)})).sort((a, b) => b.s.lag - a.s.lag);
-  $("liveTbl").innerHTML = `<thead><tr><th>Game</th><th>State</th><th>Score</th><th>PAs<small>typical here</small></th><th>Hours per PA<small>league ${HPA.toFixed(1)}</small></th><th>${state.adj ? "Similar-offense median" : "Median game"}<small>got here at</small></th><th>This game</th><th title="Share of past games that reached this state later than this game is reaching it (higher = faster)">Pace pctile<small>${state.adj ? "similar offense" : "this state"}</small></th><th>Finish by day ${(state.dl / 24).toFixed(1)}</th></tr></thead><tbody>` +
-    rows.map(({g, s}) => `<tr class="pick${state.sel.includes("L" + g.id) ? " sel" : ""}" data-id="L${g.id}" title="Show this game's path"><td><span class="sw" style="background:${TEAMC(g.home)}"></span>${esc(g.away)} @ ${esc(g.home)}</td><td>${g.final ? "Final" : label(g.o)}</td><td>${esc(g.awayScore)}-${esc(g.homeScore)}</td>` +
+  const t = liveElapsed(), rows = L.games.map(g => ({g, s: stats(g.o, g.final ? g.end : t, state.dl, g.pa, g.final)}))
+    .sort((a, b) => a.g.final - b.g.final || (a.g.final ? a.g.end - b.g.end : b.s.lag - a.s.lag));   /* in progress first, then finished in finishing order */
+  $("liveTbl").innerHTML = `<thead><tr><th>Game</th><th>State</th><th>Score</th><th>PAs<small>typical here</small></th><th>Hours per PA<small>league ${HPA.toFixed(1)}</small></th><th>${state.adj ? "Similar-offense median" : "Median game"}<small>got here / finished at</small></th><th>This game</th><th title="Share of past games that reached this state later than this game is reaching it (higher = faster)">Pace pctile<small>${state.adj ? "similar offense" : "this state"}</small></th><th>Finish by day ${(state.dl / 24).toFixed(1)}</th></tr></thead><tbody>` +
+    rows.map(({g, s}) => `<tr class="pick${state.sel.includes("L" + g.id) ? " sel" : ""}" data-id="L${g.id}" title="Show this game's path"><td><span class="sw" style="background:${TEAMC(g.home)}"></span>${esc(g.away)} @ ${esc(g.home)}</td><td>${g.final ? `Final<small>${clockAt(g.end)}, ${dhm(g.end)} in</small>` : label(g.o)}</td><td>${esc(g.awayScore)}-${esc(g.homeScore)}</td>` +
       `<td>${g.pa}<small>${typPa(Math.min(g.o, 36))}</small></td><td class="${g.hpa > HPA * 1.25 ? "bad" : g.hpa < HPA * 0.8 ? "ok" : ""}">${g.paNow ? g.hpa.toFixed(1) + "h" : "-"}<small>${g.paNow} PAs</small></td>` +
       `<td>${dhm(s.medReach)}${s.w != null ? `<small>${s.n} games, ${g.pa - s.w}-${g.pa + s.w} PAs</small>` : ""}</td>` +
       `<td class="${s.lag > 12 ? "bad" : s.lag < -12 ? "ok" : ""}">${Math.abs(s.lag) < 1 ? "on pace" : dhm(Math.abs(s.lag)) + (s.lag > 0 ? " behind" : " ahead")}</td><td class="${s.aheadShare >= 0.75 ? "ok" : s.aheadShare <= 0.25 ? "bad" : ""}">${ordinal(Math.round(s.aheadShare * 100))}<small>of ${s.n} games</small></td><td>${g.final ? "-" : pctS(s.by)}</td></tr>`).join("") + "</tbody>";
@@ -509,7 +519,7 @@ async function startLive() {
     const byGame = {};
     plays.slice().sort((a, b) => a.play_num - b.play_num).forEach(p => { (byGame[p.game_code] = byGame[p.game_code] || []).push(p); });
     Object.entries(meta.teams || {}).forEach(([a, t]) => { if (t && /^[0-9a-f]{6}$/i.test(t.primary_hex || "")) COLORS[a] = "#" + t.primary_hex; });
-    const games = (meta.games[session] || []).filter(g => g.game_code && !g.is_game_final).map(g => {
+    const games = (meta.games[session] || []).filter(g => g.game_code && (!g.is_game_final || (byGame[g.game_code] || []).some(p => p.timestamp))).map(g => {
       const h = g.inning || 1, o = (h - 1) * 6 + (g.half === "bottom" ? 3 : 0) + (g.outs_after || 0);
       let pa = 0, paNow = 0, at = null;
       const stamped = (byGame[g.game_code] || []).filter(p => p.timestamp);
@@ -524,12 +534,13 @@ async function startLive() {
         if (at == null && oa >= o) at = paNow;
       });
       pa = o < 1 ? 0 : at == null ? paNow : at;
-      return {id: g.game_code, away: g.away_team_abbr, home: g.home_team_abbr, o, pa, paNow, awayScore: g.away_score, homeScore: g.home_score, final: false, reach, paAt, off: hh.length ? Math.min(...hh) : 0};
+      return {id: g.game_code, away: g.away_team_abbr, home: g.home_team_abbr, o, pa, paNow, awayScore: g.away_score, homeScore: g.home_score, final: !!g.is_game_final, end: hh.length ? Math.max(...hh) : 0, reach, paAt, off: hh.length ? Math.min(...hh) : 0};
     });
-    if (start == null || !games.length) { state.live = null; state.liveErr = "No games in progress in S" + meta.season + " session " + session + "."; }
+    if (start == null || !games.length) { state.live = null; state.liveErr = "No games to show yet in S" + meta.season + " session " + session + "."; }
     else {
       const t = (Date.parse(meta.built_at) - start) / 3600000;
-      games.forEach(g => { g.hpa = g.paNow ? t / g.paNow : 0; });
+      games.forEach(g => { if (g.final) g.pa = g.paAt[Math.min(g.o, 36, g.paAt.length - 1)];   /* PAs through regulation, like the baseline */
+        g.hpa = g.paNow ? (g.final ? g.end : t) / g.paNow : 0; });
       state.live = {asOf: meta.built_at, season: meta.season, session, sessionStart: new Date(start).toISOString(), games};
     }
   } catch (e) { state.live = null; state.liveErr = "The live games did not load."; }
