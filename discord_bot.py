@@ -64,11 +64,9 @@ intents = discord.Intents.default()
 bot = commands.Bot(command_prefix="!", intents=intents)
 
 ROLES = ("pitcher", "batter", "catcher")
-_LOADERS = {
-    "pitcher": scouting_data.load_pitcher_plays,
-    "batter": scouting_data.load_batter_plays,
-    "catcher": scouting_data.load_catcher_plays,
-}
+# Read through scouting_data.fresh_plays (not the hour-cached load_*_plays): it keeps the history in memory and re-reads just
+# the newest plays per command, so a scouting command sees whatever the last sync landed.
+_LOADERS = {role: (lambda name, _r=role: scouting_data.fresh_plays(_r, name)) for role in ROLES}
 
 _active_game_code: int | None = None   # pinned with /game set; None = follow the live Pioneers game
 _auto_game: dict = {"at": 0.0, "code": None}
@@ -125,8 +123,7 @@ def _player_header(player: str, df) -> str:
     pitch and swing in the loaded history, so it's visible at a glance
     whether the latest plays have synced to Supabase. Each is the last
     NON-null value in id order (a play can have a pitch recorded before its
-    swing is). Note the loaders cache for an hour, so this reflects what the
-    bot loaded, not necessarily what's in Supabase this second."""
+    swing is). Reflects the plays table as of the last sync (the loaders re-read the newest plays each command)."""
     parts = [f"**{player}**"]
     try:
         ordered = df.sort_values("id") if "id" in df.columns else df
@@ -807,7 +804,7 @@ async def pitcher_percentiles(interaction: discord.Interaction, name: str | None
         if not player:
             return "no_player", None
         _last_player["pitcher"] = player
-        df = scouting_data.load_pitcher_plays(player)
+        df = scouting_data.fresh_plays("pitcher", player)
         if df.empty:
             return "no_data", player
         pid = scouting_data.player_dir()["name_to_pid"].get(player)

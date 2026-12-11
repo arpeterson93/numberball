@@ -6,6 +6,7 @@ way.
 """
 from __future__ import annotations
 
+import threading
 import time
 
 import pandas as pd
@@ -75,6 +76,47 @@ def load_pitcher_plays(pitcher_name: str, leagues: tuple[str, ...] | None = None
     raw = (db.get_plays_for_pitcher_id(pid, lg) if pid is not None
            else db.get_plays_for_pitcher(pitcher_name, lg))
     return utils.enrich_df(utils.flatten_games(raw)) if raw else pd.DataFrame()
+
+
+# --- bot history: the sync lands every ~15 min, but the loaders above cache for an hour. The bot reads through fresh_plays,
+# which keeps each player's rows in memory and, per command, asks Supabase only for his newest few plays (one small request).
+# Plays are written before they are finished (a pitch lands before its swing), so the newest rows are re-read and replaced, not just
+# appended. Anything older than that window is only refreshed by the periodic full reload.
+_FRESH: dict = {}
+_FRESH_LOCK = threading.Lock()
+_FRESH_TAIL = 40            # newest plays re-read on each check
+_FRESH_FULL_TTL = 4 * 3600  # full reload, in case an old row was corrected
+_FRESH_DEBOUNCE = 10        # seconds a check is reused (a burst of commands for one player = one request)
+
+
+def fresh_plays(role: str, name: str) -> pd.DataFrame:
+    """The player's full enriched play history, current to the plays table (as of the last sync) - the bot's loader. role is
+    "pitcher", "batter" or "catcher". Blocking: call off the event loop."""
+    pid = player_dir()["name_to_pid"].get(name)
+    key = (role, pid if pid is not None else name)
+    full = {"pitcher": (db.get_plays_for_pitcher_id, db.get_plays_for_pitcher),
+            "batter": (db.get_plays_for_batter_id, db.get_plays_for_batter),
+            "catcher": (db.get_plays_for_catcher_id, db.get_plays_for_catcher)}[role]
+    with _FRESH_LOCK:
+        now = time.time()
+        ent = _FRESH.get(key)
+        if ent is None or now - ent["full_at"] > _FRESH_FULL_TTL:
+            raw = (full[0](pid) if pid is not None else full[1](name)) or []
+            ent = _FRESH[key] = {"raw": raw, "full_at": now, "checked": now, "df": None}
+        elif now - ent["checked"] > _FRESH_DEBOUNCE:
+            ent["checked"] = now
+            tail = db.get_recent_plays(role, pid, name, _FRESH_TAIL)
+            if tail:
+                floor = tail[0]["id"] if len(tail) >= _FRESH_TAIL else -1   # a short tail is his whole history
+                new = [p for p in tail if p.get("game_type") != "scrimmage"]
+                old = [p for p in ent["raw"] if (p.get("id") or 0) >= floor]
+                if old != new:
+                    ent["raw"] = [p for p in ent["raw"] if (p.get("id") or 0) < floor] + new
+                    ent["df"] = None
+        if ent["df"] is None:
+            raw = ent["raw"]
+            ent["df"] = utils.enrich_df(utils.flatten_games(raw)) if raw else pd.DataFrame()
+        return ent["df"].copy()
 
 
 @st.cache_data(ttl=3600)

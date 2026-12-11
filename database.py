@@ -322,6 +322,26 @@ def get_plays_for_pitcher_id(player_id: int, leagues: list[str] | None = None) -
     return [p for p in raw if p.get("game_type") != "scrimmage"]
 
 
+_ROLE_COLS = {"pitcher": ("pitcher_id", "pitcher_name"), "batter": ("batter_id", "batter_name"),
+              "catcher": ("catcher_id", "catcher_name")}
+
+
+def get_recent_plays(role: str, player_id: int | None, name: str, limit: int = 40) -> list[dict]:
+    """A player's newest `limit` plays (oldest first, scrimmage dropped), same shape as the get_plays_for_* rows - one small
+    request. Used to keep the bot's cached history current without re-downloading all of it."""
+    id_col, name_col = _ROLE_COLS[role]
+    q = (_client().table("plays")
+         .select("*, games(season, session_number, home_team, away_team, game_code)")
+         .eq(id_col, player_id) if player_id is not None else
+         _client().table("plays")
+         .select("*, games(season, session_number, home_team, away_team, game_code)")
+         .eq(name_col, name))
+    rows = q.order("id", desc=True).limit(limit).execute().data
+    _STATS["read_calls"] += 1
+    _STATS["read_rows"] += len(rows)
+    return sorted(rows, key=lambda p: p["id"])
+
+
 @_local_first("catcher_name")
 def get_plays_for_catcher(catcher_name: str, leagues: list[str] | None = None) -> list[dict]:
     q = (
