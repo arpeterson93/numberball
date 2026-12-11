@@ -10,6 +10,8 @@ Clock: play timestamps (Central, to the minute) mark when a result was posted. A
 its games, and a game reaches N outs recorded at the earliest timestamp among its plays that leave N or more outs recorded (so one late
 stamp can't hold it back). Outs recorded = (inning - 1) * 6 + (3 in the bottom) + outs after the play. A game ends at its last play.
 Extra-inning games also list the hour they reached each out count past 36 ("x"), for the page's extra-innings view.
+For the finish odds each game also lists "last", the highest out count it kept playing after reaching (under 33 means the bottom of the 6th
+was never needed), and "mg", the home lead (clipped to +/-MARGIN) when it reached each of 1..32 outs.
 Plate appearances are plays other than steals, caught stealing, balks, catcher autos and blank results.
 Seasons 11 and later only (earlier plays have no timestamps); postseason sessions are left out (their scheduling differs).
 The Discord stadium-thread version of this baseline (ping times) is in git history; tools/pace_league.py still builds its input.
@@ -26,6 +28,7 @@ import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIRST_SEASON = 11
+MARGIN = 4   # score margins past this are one bucket
 NON_PA = re.compile(r"^(SB\d|CS\d|Balk|None|cAuto)$")
 
 
@@ -41,7 +44,7 @@ def load_season(folder: str) -> tuple[dict, pd.DataFrame] | None:
         if re.fullmatch(r"plays_\d+\.json", name):
             with open(os.path.join(folder, name), encoding="utf-8") as f:
                 for p in json.load(f):
-                    rows.append({k: p.get(k) for k in ("play_num", "game_code", "timestamp", "inning", "half", "outs_after", "result")})
+                    rows.append({k: p.get(k) for k in ("play_num", "game_code", "timestamp", "inning", "half", "outs_after", "result", "runs")})
     return meta, pd.DataFrame(rows)
 
 
@@ -94,13 +97,18 @@ def build(data: str) -> dict:
                 else:                                         # ended short of o outs (walk-off, deadline): it is over
                     reach.append(round(float(h.max()), 2))
                     pas.append(int(pa[-1]))
+            last = max((o for o in range(1, int(oa.max()) + 1) if np.argmax(oa >= o) < len(oa) - 1), default=0)
+            lead = np.cumsum(np.where(g.half == "bottom", 1, -1) * g.runs.fillna(0).astype(int).to_numpy())     # home minus away after each play
+            mg = [int(np.clip(lead[np.argmax(oa >= o)] if (oa >= o).any() else lead[-1], -MARGIN, MARGIN)) for o in range(1, 33)]
             extra = [round(float(first_at[np.nonzero(oa >= o)[0][0]]), 2) for o in range(37, int(oa.max()) + 1)]   # extra-inning outs it reached
             m = final[code]
             games.append({"id": code, "s": season, "n": int(g.sess.iloc[0]), "away": m.get("away_team_abbr"), "home": m.get("home_team_abbr"),
-                          "g": reach + [round(float(h.max()), 2)], "p": pas + [int(pa[-1])], "off": round(float(h.min()), 2), "x": extra})
+                          "g": reach + [round(float(h.max()), 2)], "p": pas + [int(pa[-1])], "off": round(float(h.min()), 2), "x": extra,
+                          "last": last, "mg": mg})
     games.sort(key=lambda x: x["id"])
     return {"n": len(games), "sessions": len({(x["s"], x["n"]) for x in games}), "seasons": sorted(seen),
             "g": [x["g"] for x in games], "p": [x["p"] for x in games], "off": [x["off"] for x in games],
+            "last": [x["last"] for x in games], "mg": [x["mg"] for x in games],
             "x": [[i, x["x"]] for i, x in enumerate(games) if x["x"]],      # [game index, hours it reached 37, 38, ... outs recorded]
             "meta": [{k: x[k] for k in ("id", "s", "n", "away", "home")} for x in games]}
 

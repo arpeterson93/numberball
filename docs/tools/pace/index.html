@@ -172,6 +172,7 @@ input[type=number]{font:500 14px var(--mono);background:var(--surface);color:var
       <div class="ctl"><label for="lkInn">Inning</label><select id="lkInn"></select></div>
       <div class="ctl"><label for="lkHalf">Half</label><select id="lkHalf"><option value="0">Top</option><option value="1">Bottom</option></select></div>
       <div class="ctl"><label for="lkOuts">Outs</label><select id="lkOuts"><option>0</option><option>1</option><option>2</option></select></div>
+      <div class="ctl"><label for="lkLead">Home lead</label><select id="lkLead"><option value="">Any</option><option value="-4">Down 4+</option><option value="-3">Down 3</option><option value="-2">Down 2</option><option value="-1">Down 1</option><option value="0">Tied</option><option value="1">Up 1</option><option value="2">Up 2</option><option value="3">Up 3</option><option value="4">Up 4+</option></select></div>
       <div class="ctl"><label for="lkPa">PAs by then <b id="lblPa"></b></label><input id="lkPa" type="number" min="0" max="150" inputmode="numeric" placeholder="typical"></div>
       <div class="ctl"><label for="lkDl">Deadline <b id="lblDl"></b></label><input id="lkDl" type="range" min="120" max="360" step="12"></div>
     </div>
@@ -186,6 +187,7 @@ input[type=number]{font:500 14px var(--mono);background:var(--surface);color:var
   <ul class="plain">
     <li>Offense adjustment: plate appearances are plays other than steals, caught stealing, balks and catcher autos. With it on, a game that reached a state with P plate appearances is compared only with games that reached the same state with P &plusmn; 2 (widened until at least 20 games match). At a fixed out count, each plate appearance beyond typical has cost about 3.5 hours, and the count explains roughly a quarter of the spread. More offense also brings more pitching changes and substitutions, which this credits as offense too.</li>
     <li>On the chart, an adjusted dot moves by the gap between the similar-offense median and the overall median at its state: a game with more plate appearances than typical moves down (credited for its offense) and one with fewer moves up. Game lines, past and live, are shifted the same way at every checkpoint, so a live line ends at its adjusted dot. A big-offense inning can bend a line backward in time: the credit grew faster than the clock.</li>
+    <li>Finish odds: a game in progress is compared only with games that kept playing after reaching its state, so from the bottom of the 6th on, games already over by then don't count. Earlier, the score is used: games that did and did not play a bottom of the 6th are weighted to match how often past games with that home lead needed it.</li>
     <li>Pace percentile (live games table): the share of past games that reached this game's current state later than this game has, counting the wait in that state up to now, so higher is faster and 50th is right on the median. A finished game is compared on its finishing time. With the offense adjustment on, it is measured against only the games that got there with about as many plate appearances.</li>
   </ul>
 </section>
@@ -203,7 +205,7 @@ catch (e) { $("fN").parentElement.parentElement.insertAdjacentHTML("afterend", '
 const N = DATA.n, FINAL = 37, DAYS = 14;
 const COLORS = {"ACP":"#000cd1","ASS":"#fb9a87","BBEG":"#49f0c2","CAR":"#cdc5c5","GHG":"#efc333","GRZ":"#ff0013","HFX":"#ffc000","HMH":"#08ac00","KC":"#f7547e","MIA":"#0bd3d3","POR":"#00528d","RC":"#6a00ff","REK":"#99c0ff","RLY":"#5b974e","SMD":"#ea5233","SUN":"#933dc3"};
 const TEAMC = a => COLORS[a] || "#7a8794";
-const state = {sel: [], pkS: 0, pkN: 0, live: null, showLive: true, zoom: true, liveErr: "", t: 168, clock: "session", inn: 3, half: 0, outs: 0, dl: 240, adj: false, lkPa: null};
+const state = {sel: [], pkS: 0, pkN: 0, live: null, showLive: true, zoom: true, liveErr: "", t: 168, clock: "session", inn: 3, half: 0, outs: 0, dl: 240, adj: false, lkPa: null, lkLead: null};
 $("fN").textContent = N; $("fS").textContent = DATA.sessions;
 $("fR").textContent = "Seasons " + Math.min(...DATA.meta.map(m => m.s)) + "-" + Math.max(...DATA.meta.map(m => m.s));
 
@@ -419,20 +421,44 @@ function renderOuts() {
    (within ADJ_W, widened until ADJ_MIN games match). PA(g, o) = plate appearances game g had when it reached o outs. */
 const ADJ_W = 2, ADJ_MIN = 20, ALL = [...Array(N).keys()];
 const PA = (gi, o) => o <= 0 ? 0 : DATA.p[gi][Math.min(o, 36) - 1];
-function pool(o, pa) {
-  if (!state.adj || pa == null || o < 1) return {idx: ALL, w: null};
-  for (let w = ADJ_W; w <= 20; w++) { const idx = ALL.filter(g => Math.abs(PA(g, o) - pa) <= w); if (idx.length >= ADJ_MIN) return {idx, w}; }
-  return {idx: ALL, w: null};
+function pool(o, pa, base = ALL) {
+  if (!state.adj || pa == null || o < 1) return {idx: base, w: null};
+  for (let w = ADJ_W; w <= 20; w++) { const idx = base.filter(g => Math.abs(PA(g, o) - pa) <= w); if (idx.length >= ADJ_MIN) return {idx, w}; }
+  return {idx: base, w: null};
 }
 const typPa = o => o < 1 ? 0 : quant(ALL.map(g => PA(g, o)), 50);
 const HPA = quant(ALL.map(g => DATA.g[g][36] / Math.max(1, DATA.p[g][36])), 50);   /* league hours per plate appearance */
+/* Finish odds. A game still in progress is compared only with games that kept playing after reaching its out count, so from the bottom of
+   the 6th on (and in extras) games already over at that point don't count as finishing instantly. Before the bottom of the 6th, margin
+   (home lead) reweights the games so the share that never played it matches past games with that lead at that state. */
+const MARGIN = 4, PRIOR_N = 5, B6 = 33;
+const clipM = m => Math.max(-MARGIN, Math.min(MARGIN, m));
+const skipped6 = g => DATA.last[g] < B6;
+function skipChance(o, margin) {
+  const prior = ALL.filter(skipped6).length / N, m = clipM(margin), like = ALL.filter(g => (o < 1 ? 0 : DATA.mg[g][o - 1]) === m);
+  return (like.filter(skipped6).length + PRIOR_N * prior) / (like.length + PRIOR_N);
+}
+function remaining(o, pa, margin) {
+  let oo = Math.max(o, 0), base = ALL.filter(g => oo < 1 || DATA.last[g] >= oo);
+  while (oo > 36 && base.length < EXT_MIN) { oo -= 6; base = ALL.filter(g => DATA.last[g] >= oo); }   /* too few went that deep: use the same spot an inning earlier */
+  const {idx} = pool(Math.min(oo, 36), pa, base);
+  const now = g => oo > 36 ? RX(g, oo) : R(g, oo);
+  const list = idx.map(g => ({g, v: Math.max(0, R(g, FINAL) - now(g)), w: 1 / idx.length})).sort((a, b) => a.v - b.v);
+  let skip = null;
+  if (o < B6 && margin != null) {
+    const k = idx.filter(skipped6).length;
+    if (k && k < idx.length) { skip = skipChance(o, margin); list.forEach(r => { r.w = skipped6(r.g) ? skip / k : (1 - skip) / (idx.length - k); }); }
+  }
+  const q = p => { let s = 0; for (const r of list) { s += r.w; if (s >= p / 100 - 1e-9) return r.v; } return list[list.length - 1].v; };
+  return {n: idx.length, skip, q, within: h => list.reduce((s, r) => s + (r.v <= h ? r.w : 0), 0)};
+}
 /* where a game with o outs recorded (and pa plate appearances by then) at hour t stands against past games that reached o */
-function stats(o, t, dl, pa, fin) {   /* fin: a finished game, t = when it ended, compared with past finish times */
+function stats(o, t, dl, pa, fin, margin) {   /* fin: a finished game, t = when it ended, compared with past finish times */
   const oo = Math.min(Math.max(o, 0), 36), {idx, w} = pool(oo, pa), n = idx.length;
-  const reached = idx.map(g => R(g, fin ? FINAL : oo)), rem = idx.map(g => Math.max(0, R(g, 37) - R(g, oo)));
+  const reached = idx.map(g => R(g, fin ? FINAL : oo)), left = remaining(o, pa, margin);
   const medReach = quant(reached, 50);
-  return {n, w, reached, rem, medReach, lag: t - medReach, aheadShare: reached.filter(x => x > t).length / n,
-          behindShare: reached.filter(x => x < t).length / n, remMed: quant(rem, 50), by: rem.filter(r => t + r <= dl).length / n};
+  return {n, w, reached, left, medReach, lag: t - medReach, aheadShare: reached.filter(x => x > t).length / n,
+          behindShare: reached.filter(x => x < t).length / n, by: left.within(dl - t)};
 }
 /* the hour a live game would sit at if its offense were typical: shifted by the similar-offense median minus the overall median */
 /* the offense credit at a checkpoint: how much later the similar-offense median reaches out count o than the overall median does */
@@ -490,7 +516,7 @@ function renderLive() {
   const show = state.showLive && state.clock === "session";
   $("livePanel").hidden = !show;
   if (!show) return;
-  const t = liveElapsed(), rows = L.games.map(g => ({g, s: stats(g.o, g.final ? g.end : t, state.dl, g.pa, g.final)}))
+  const t = liveElapsed(), rows = L.games.map(g => ({g, s: stats(g.o, g.final ? g.end : t, state.dl, g.pa, g.final, g.homeScore - g.awayScore)}))
     .sort((a, b) => a.g.final - b.g.final || (a.g.final ? a.g.end - b.g.end : b.s.lag - a.s.lag));   /* in progress first, then finished in finishing order */
   $("liveTbl").innerHTML = `<thead><tr><th>Game</th><th>State</th><th>Score</th><th>PAs<small>typical here</small></th><th>Hours per PA<small>league ${HPA.toFixed(1)}</small></th><th>${state.adj ? "Similar-offense median" : "Median game"}<small>got here / finished at</small></th><th>This game</th><th title="Share of past games that reached this state later than this game is reaching it (higher = faster)">Pace pctile<small>${state.adj ? "similar offense" : "this state"}</small></th><th>Finish by day ${(state.dl / 24).toFixed(1)}</th></tr></thead><tbody>` +
     rows.map(({g, s}) => `<tr class="pick${state.sel.includes("L" + g.id) ? " sel" : ""}" data-id="L${g.id}" title="Show this game's path"><td><span class="sw" style="background:${TEAMC(g.home)}"></span>${esc(g.away)} @ ${esc(g.home)}</td><td>${g.final ? `Final<small>${clockAt(g.end)}, ${dhm(g.end)} in</small>` : label(g.o)}</td><td>${esc(g.awayScore)}-${esc(g.homeScore)}</td>` +
@@ -557,23 +583,25 @@ function renderLookup() {
   $("lblDl").textContent = dhm(dl);
   $("lblPa").textContent = o ? "typical " + tp : "";
   $("lkPa").placeholder = "typical " + tp;
-  const pa = state.lkPa == null ? tp : state.lkPa, st = stats(o, t, dl, state.adj ? pa : null);
-  const {rem, medReach, lag, by, aheadShare, behindShare} = st;
-  const leftOuts = Math.max(36 - o, 0), halves = leftOuts / 3, need = halves ? (dl - t) / halves : 0, typ = halves ? quant(rem, 50) / halves : 0;
+  const pa = state.lkPa == null ? tp : state.lkPa, st = stats(o, t, dl, state.adj ? pa : null, false, state.lkLead);
+  const {left, medReach, lag, by, aheadShare, behindShare} = st;
+  const leftOuts = Math.max(36 - o, 0), halves = leftOuts / 3, need = halves ? (dl - t) / halves : 0, typ = halves ? left.q(50) / halves : 0;
   const lagTxt = Math.abs(lag) < 1 ? "right on the median pace" : dhm(Math.abs(lag)) + (lag > 0 ? " behind" : " ahead of") + " the median pace";
   const who = st.w != null ? `the ${st.n} games that got here with ${pa - st.w}-${pa + st.w} plate appearances` : "games";
   $("verdict").innerHTML = `<b>${label(o)} at hour ${t} (day ${(t / 24).toFixed(1)})${state.adj && o ? `, ${pa} plate appearances` : ""}.</b> ` +
     `The median of ${st.w != null ? who : "all games"} reached this state at hour ${Math.round(medReach)} (day ${(medReach / 24).toFixed(1)}), so this game is <b class="${lag > 24 ? "bad" : lag < -24 ? "ok" : ""}">${lagTxt}</b>. ` +
     `It is further along than ${pctS(aheadShare)} of ${who} were at this state and behind ${pctS(behindShare)} of them. ` +
-    `From here a median game needs ${dhm(quant(rem, 50))} more, which puts the finish at day ${((t + quant(rem, 50)) / 24).toFixed(1)}; ` +
+    `From here a median game needs ${dhm(left.q(50))} more, which puts the finish at day ${((t + left.q(50)) / 24).toFixed(1)}; ` +
     `<b class="${by < 0.5 ? "bad" : "ok"}">${pctS(by)} of ${who} from this state would finish by day ${(dl / 24).toFixed(1)}</b>.`;
   $("lkKpis").innerHTML = [
     [lag > 0 ? "Behind the median" : "Ahead of the median", dhm(Math.abs(lag)), st.w != null ? "vs similar offense" : ""],
-    ["Finish, median", "Day " + ((t + quant(rem, 50)) / 24).toFixed(1), "range day " + ((t + quant(rem, 10)) / 24).toFixed(1) + " to " + ((t + quant(rem, 90)) / 24).toFixed(1)],
+    ["Finish, median", "Day " + ((t + left.q(50)) / 24).toFixed(1), "range day " + ((t + left.q(10)) / 24).toFixed(1) + " to " + ((t + left.q(90)) / 24).toFixed(1)],
     ["Chance by the deadline", pctS(by), "deadline day " + (dl / 24).toFixed(1)],
     ["Pace needed", halves ? need.toFixed(1) + "h per half-inning" : "-", halves ? "typical from here: " + typ.toFixed(1) + "h" : "game is at its end"]]
     .map(([a, b, c]) => `<div class="kpi"><span>${a}</span><span>${b}</span>${c ? `<small>${c}</small>` : ""}</div>`).join("");
   $("lkNote").textContent = "Pace needed is the hours left before the deadline divided by the half-innings left in a 6-inning game. The typical figure is what games from this state actually took, per half-inning." +
+    (left.skip != null ? ` With that lead, the bottom of the 6th is not needed about ${pctS(left.skip)} of the time.` : "") +
+    (o >= B6 ? ` Finish times use only the ${left.n} games that kept playing from this state.` : "") +
     (state.adj ? " PAs by then: plate appearances when the game reached this out count; blank uses the typical count." : " Turn on Adjust for offense (top bar) to use the PAs by then.");
 }
 
@@ -585,6 +613,7 @@ innSel.onchange = e => { state.inn = +e.target.value; renderAll(); };
 $("lkHalf").onchange = e => { state.half = +e.target.value; renderAll(); };
 $("lkOuts").onchange = e => { state.outs = +e.target.value; renderAll(); };
 $("lkDl").oninput = e => { state.dl = +e.target.value; renderAll(); };
+$("lkLead").onchange = e => { state.lkLead = e.target.value === "" ? null : +e.target.value; renderAll(); };
 $("lkPa").oninput = e => { state.lkPa = e.target.value === "" ? null : Math.max(0, Math.round(+e.target.value)); renderAll(); };
 $("adjOn").onchange = e => { state.adj = e.target.checked; renderAll(); };
 $("extOn").onchange = e => { state.extras = e.target.checked; renderOuts(); };
