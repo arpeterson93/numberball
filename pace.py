@@ -132,10 +132,15 @@ def build_pas(messages: list[dict]) -> list[dict]:
             if cur and cur["result"] is None and cur["team"] == parsed["team"]:
                 # pinch hitter / re-ping for the same PA: the batting side's clock keeps running from the first ping, and a
                 # swing posted before the swap didn't count (the ump handles the result)
+                new = parse_state(text)
                 cur["subs"] += 1
+                if new.get("batter") and new["batter"] != cur.get("batter"):
+                    cur["ph_swaps"] = cur.get("ph_swaps", 0) + 1
+                elif new.get("pitcher") and new["pitcher"] != cur.get("pitcher"):
+                    cur["pc_swaps"] = cur.get("pc_swaps", 0) + 1   # same batter, new pitcher
                 cur["swing"] = None
                 cur.setdefault("first_batter", cur.get("batter"))
-                cur.update({k: v for k, v in parse_state(text).items() if k in ("batter", "batter_pos")})
+                cur.update({k: v for k, v in new.items() if k in ("batter", "batter_pos")})
                 continue
             hdr = _BATTER_UP_RE.search(text)
             cur = {"team": parsed["team"], "ump": (hdr.group("ump").strip() if hdr else None), "ping": ts,
@@ -545,6 +550,7 @@ def adjust_for_volume(s: dict, a: str, h: str) -> dict[str, dict]:
 
 PA_COLUMNS = ["season", "game_code", "matchup", "pa_seq", "inning", "half", "outs", "runners", "score_away", "score_home",
               "batting_team", "fielding_team", "batter", "batter_pos", "pitcher", "ump", "pinch_hit_swaps",
+              "pitching_change_swaps", "re_pings",
               "pitch", "swing", "diff", "result", "auto", "swing_posted",
               "ping_central", "swing_central", "result_central",
               "hit_raw_min", "hit_active_min", "ump_review_raw_min", "ump_review_active_min",
@@ -608,7 +614,8 @@ def pa_rows(pas: list[dict], game: dict) -> list[dict]:
             "score_away": p.get("away_score", ""), "score_home": p.get("home_score", ""),
             "batting_team": p["team"], "fielding_team": fielding, "batter": p.get("batter", ""),
             "batter_pos": p.get("batter_pos", ""), "pitcher": p.get("pitcher", ""), "ump": p["ump"] or "",
-            "pinch_hit_swaps": p["subs"], "pitch": p["pitch"], "swing": p["swing_value"], "diff": diff,
+            "pinch_hit_swaps": p.get("ph_swaps", 0), "pitching_change_swaps": p.get("pc_swaps", 0),
+            "re_pings": p["subs"], "pitch": p["pitch"], "swing": p["swing_value"], "diff": diff,
             "result": p["outcome"], "auto": auto_side(p) or "", "swing_posted": bool(p["swing"]),
             "ping_central": local(p["ping"]), "swing_central": local(p["swing"]), "result_central": local(p["result"]),
             "hit_raw_min": pair(hit)[0], "hit_active_min": pair(hit)[1],
@@ -630,6 +637,8 @@ def scenarios(pas: list[dict]) -> list[dict]:
     out = []
     for r in pa_rows(pas, {"game_code": ""}):
         tags = [t for t, on in (("ump-handled", r["ump_handled"]), ("pinch-hit re-ping", r["pinch_hit_swaps"]),
+                                ("pitching-change re-ping", r["pitching_change_swaps"]),
+                                ("re-ping", r["re_pings"] - r["pinch_hit_swaps"] - r["pitching_change_swaps"]),
                                 ("result corrected", r["result_corrected"]), ("no ping", r["no_ping"])) if on]
         if not tags:
             continue
