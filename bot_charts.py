@@ -810,7 +810,8 @@ def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | Non
                   value_width: int | None = None, delta_width: int | None = None,
                   layout: str = "phone") -> dict[str, go.Figure]:
     """/pitcher glance: {filename: figure} of glance.panels tiled into sheets. layout "phone" = a pitches image (2x2) and
-    a deltas image (2x3 with shadow), each readable at phone width; "sheet" = everything on one 5x2 landscape image.
+    a deltas image (2x3 with shadow) and a zoom image (the last few pitches / deltas joined in order), each readable at phone
+    width; "sheet" = everything on one landscape image (5x2 plus the zoom pair).
     Each sheet is ONE figure with many polar subplots, so it costs one image export rather than one per radial."""
     ctx, figs = glance.panels(df, n=RADIAL_DEFAULT_N, implied=implied, leverage=leverage, level=level,
                               value_width=value_width or glance.VALUE_WIDTH,
@@ -874,7 +875,8 @@ def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | Non
 
     if layout == "sheet":
         grid = [[("pitch", k) for k in glance.ROW_KEYS] + [("shadow", "all")],
-                [("delta", k) for k in glance.ROW_KEYS] + [("trace", "all")]]
+                [("delta", k) for k in glance.ROW_KEYS] + [("trace", "all")],
+                [("zoom", "pitch"), ("zoom", "delta")]]
         return {"glance.png": sheet("at a glance", grid)}
     return {
         "glance_pitches.png": sheet("pitches", [[("pitch", "all"), ("pitch", "similar")],
@@ -882,6 +884,7 @@ def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | Non
         "glance_deltas.png": sheet("deltas", [[("delta", "all"), ("delta", "similar")],
                                               [("delta", "result"), ("delta", "leverage")],
                                               [("shadow", "all"), ("trace", "all")]]),
+        "glance_zoom.png": sheet("last %d, in order" % glance.ZOOM_N, [[("zoom", "pitch"), ("zoom", "delta")]]),
     }
 
 
