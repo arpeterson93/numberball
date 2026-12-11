@@ -5528,6 +5528,9 @@ def _radial_recency_figure(
     range_rings: list[tuple[float, float, str, float]] | None = None,
     score_band: dict | None = None,
     dot_color: dict | None = None,
+    connect: bool = False,
+    point_labels: list[str] | None = None,
+    backdrop_theta: list[float] | None = None,
 ) -> go.Figure:
     """Shared doughnut-style polar scatter: recency sets both radius and color
     (oldest at the center, newest at the rim, blue-white-red diverging scale).
@@ -5549,29 +5552,47 @@ def _radial_recency_figure(
 
     dot_color: _dot_color_spec output - when given, the dots take these
     colors instead of the recency scale (radius still encodes recency).
+
+    connect: join the points in order with plain, uniform curves (oldest to newest), each going the short way
+    round the wheel - meant for a handful of points (the At a Glance zoom row), it turns 50 into a tangle.
+    point_labels: one short text per point, drawn next to its dot.
+    backdrop_theta: angles (same domain as theta) the ten-slice background is colored from, instead of the plotted points
+    themselves - e.g. a pitcher's whole history behind a handful of recent dots.
     """
     n_actual = len(theta)
     if n_actual == 0:
         return go.Figure()
     r = list(range(1, n_actual + 1))
     rim_traces, r_max = _rim_layer(range_rings, score_band, n_actual)
+    pt_text = (dict(text=point_labels, hovertext=hover, mode="markers+text", textposition="top center",
+                    textfont=dict(size=11)) if point_labels else dict(text=hover, mode="markers"))
+    pt_text.setdefault("hoverinfo", "text")
 
     fig = go.Figure()
-    fig.add_trace(_slice_background_trace(theta, r_max))
+    fig.add_trace(_slice_background_trace(backdrop_theta or theta, r_max))
     for rt in rim_traces:
         fig.add_trace(rt)
+    if connect and n_actual > 1:
+        for i in range(n_actual - 1):
+            gap = ((theta[i + 1] - theta[i] + 180.0) % 360.0) - 180.0          # shortest way round, -180..180
+            steps = max(4, int(abs(gap) / 6))
+            fig.add_trace(go.Scatterpolar(
+                r=[r[i] + (r[i + 1] - r[i]) * k / steps for k in range(steps + 1)],
+                theta=[(theta[i] + gap * k / steps) % 360.0 for k in range(steps + 1)],
+                mode="lines", hoverinfo="skip", showlegend=False,
+                line=dict(color="rgba(160,160,170,0.6)", width=2)))
     if dot_color is not None and len(dot_color["colors"]) == n_actual:
         fig.add_trace(go.Scatterpolar(
-            r=r, theta=theta, mode="markers",
+            r=r, theta=theta,
             marker=dict(size=6.7, color=dot_color["colors"], line=dict(color="rgba(80,80,80,0.6)", width=1)),
-            text=hover, hoverinfo="text", showlegend=False,
+            showlegend=False, **pt_text,
         ))
         for tr in _dot_color_legend_traces(dot_color["kind"], dot_color["present"], dot_color.get("title", "Result")):
             fig.add_trace(tr)
     else:
         dot_color = None
         fig.add_trace(go.Scatterpolar(
-            r=r, theta=theta, mode="markers",
+            r=r, theta=theta,
             marker=dict(
                 size=6.7,
                 color=r,
@@ -5584,7 +5605,7 @@ def _radial_recency_figure(
                     thickness=14, len=0.7,
                 ),
             ),
-            text=hover, hoverinfo="text",
+            **pt_text,
         ))
 
     fig.update_layout(
@@ -5600,6 +5621,7 @@ def _radial_recency_figure(
                 showticklabels=False, ticks="", showline=False,
                 range=[0, r_max],
                 gridcolor="rgba(128,128,128,0.2)",
+                showgrid=not connect,           # joined-in-order curves would cross the rings, so they go
             ),
         ),
         height=390,
@@ -5983,6 +6005,7 @@ def suggested_swing_backtest_chart(
 def suggested_swing_rolling_chart(
     rows: list[dict], window: int, metric_label: str,
     title: str = "Rolling Suggested-Swing Performance", dark_mode: bool = False,
+    default_shown: tuple[str, ...] | None = None,
 ) -> go.Figure:
     """Trailing-`window`-pitch rolling average OBP/SLG, one line per
     indication, oldest-to-newest left-to-right - complements
@@ -6005,7 +6028,10 @@ def suggested_swing_rolling_chart(
     rather than silently reading as if it were one. "key" is "baseline",
     "combined", or one of _PL_SIGNAL_ORDER's names, used only to match this
     line's color to the same signal's color everywhere else on this tab -
-    never shown."""
+    never shown.
+
+    default_shown: keys drawn when the chart first appears; every other line starts hidden but one click on its legend entry
+    brings it back (a static image has no clicks, so leave this None there to draw everything)."""
     text_color = "#e8e8e8" if dark_mode else "#2b2b2b"
     grid_color = "rgba(255,255,255,0.12)" if dark_mode else "rgba(0,0,0,0.12)"
     sig_colors = _PL_SIG_COLORS_DARK if dark_mode else _PL_SIG_COLORS_LIGHT
@@ -6040,7 +6066,8 @@ def suggested_swing_rolling_chart(
             idx = _PL_SIGNAL_ORDER.index(r["key"]) if r["key"] in _PL_SIGNAL_ORDER else 0
             line = dict(color=sig_colors[idx % len(sig_colors)], width=1.6)
         fig.add_trace(go.Scatter(x=x, y=roll.tolist(), mode="lines", name=r["label"],
-                                  line=line, connectgaps=True))
+                                  line=line, connectgaps=True,
+                                  visible=True if default_shown is None or r["key"] in default_shown else "legendonly"))
 
     fig.update_layout(
         title=dict(text=title, x=0.5, xanchor="center", font=dict(color=text_color)),
@@ -6060,6 +6087,20 @@ def suggested_swing_rolling_chart(
 
 _OBR_RING_COLOR  = "rgba(170,170,170,0.9)"
 _SACF_RING_COLOR = "rgba(170,170,170,0.45)"
+
+
+def obr_ring_bounds(ranges: list, swing: int, extra: frozenset = frozenset()) -> tuple:
+    """(obr_lo, obr_hi, sacf_lo, sacf_hi) around a proposed swing, for the radials' OBR / SacF rings; all None when the
+    ranges have no OBR. OBR is always symmetric around the swing (+/- the widest on-base range); SacF/DSacF only gets its own
+    wider ring when it reaches past what `extra` already folded into OBR."""
+    obr_max = max((hi for r, _lo, hi in ranges if r in (_OBR | extra)), default=0)
+    if not obr_max:
+        return None, None, None, None
+    wrap = lambda d: ((int(swing) + d - 1) % 1000) + 1
+    sacf_max = max((hi for r, _lo, hi in ranges if r in ("SacF", "DSacF")), default=0)
+    if sacf_max > obr_max:
+        return wrap(-obr_max), wrap(obr_max), wrap(-sacf_max), wrap(sacf_max)
+    return wrap(-obr_max), wrap(obr_max), None, None
 
 
 def _build_range_rings(obr_lo: int | None, obr_hi: int | None, sacf_lo: int | None, sacf_hi: int | None,
@@ -6091,6 +6132,9 @@ def radial_recent_pitches_chart(
     sacf_hi: int | None = None,
     score_band_scores: "numpy.ndarray | list | None" = None,
     color_by: str | None = None,
+    connect: bool = False,
+    label_points: bool = False,
+    backdrop_df: pd.DataFrame | None = None,
 ) -> go.Figure:
     """Value sets angle (1-1000, clockwise from 12 o'clock, matching zone_polar's
     convention); recency sets radius and color. See _radial_recency_figure.
@@ -6115,7 +6159,12 @@ def radial_recent_pitches_chart(
 
     tickvals, ticktext = _pitch_value_ticks()
     dot_color = _dot_color_spec(df[df[value_col].notna()].sort_values("id").tail(n), color_by)
-    return _radial_recency_figure(theta, hover, title, tickvals, ticktext, range_rings, score_band, dot_color)
+    backdrop = None
+    if backdrop_df is not None:
+        backdrop = [v * 360.0 / 1000.0 for v in backdrop_df[backdrop_df[value_col].notna()][value_col].astype(int)]
+    return _radial_recency_figure(theta, hover, title, tickvals, ticktext, range_rings, score_band, dot_color,
+                                  connect=connect, point_labels=[str(v) for v in vals] if label_points else None,
+                                  backdrop_theta=backdrop)
 
 
 def _implied_pitch_points(
@@ -6285,6 +6334,9 @@ def radial_recent_deltas_chart(
     color_by: str | None = None,
     sacf_hi: int | None = None,
     score_band_scores: "numpy.ndarray | list | None" = None,
+    connect: bool = False,
+    label_points: bool = False,
+    backdrop_df: pd.DataFrame | None = None,
 ) -> go.Figure:
     """Signed delta (-500..+500) sets angle: 0 at 12 o'clock, positive deltas sweep
     clockwise, negative deltas sweep counterclockwise, both meeting at +/-500 on the
@@ -6311,8 +6363,10 @@ def radial_recent_deltas_chart(
     not be "pitch" (the shadow-delta radial anchors on the batter's last
     swing instead) - any value already on the shared 1-1000 wheel works.
     """
+    labels = None
     if center_on_prev:
         theta, hover = _implied_pitch_points(df, n, delta_col, value_col, anchor=anchor)
+        labels = [str(int(round(t * 1000.0 / 360.0)) or 1000) for t in theta]
         tickvals, ticktext = _pitch_value_ticks()
         translate = _value_range_deg
         score_band = {"scores": score_band_scores, "domain": "pitch"} if score_band_scores is not None else None
@@ -6320,6 +6374,7 @@ def radial_recent_deltas_chart(
         vals = df[df[delta_col].notna()].sort_values("id")[delta_col].astype(int).tail(n).tolist()
         n_actual = len(vals)
         theta = [(d * 180.0 / 500.0) % 360.0 for d in vals]
+        labels = [f"{d:+d}" for d in vals]
         hover = _hover_context([f"{d:+d}" for d in vals], _view_rows(df, delta_col, n),
                                seq_col=delta_col, seq_fmt=_signed_str)
         tick_deltas = [-500, -400, -300, -200, -100, 0, 100, 200, 300, 400]
@@ -6334,7 +6389,16 @@ def radial_recent_deltas_chart(
 
     range_rings = _build_range_rings(obr_lo, obr_hi, sacf_lo, sacf_hi, translate) if translate else []
     dot_color = _dot_color_spec(df[df[delta_col].notna()].sort_values("id").tail(n), color_by)
-    return _radial_recency_figure(theta, hover, title, tickvals, ticktext, range_rings, score_band, dot_color)
+    backdrop = None
+    if backdrop_df is not None:
+        if center_on_prev:
+            backdrop = _implied_pitch_points(backdrop_df, len(backdrop_df), delta_col, value_col, anchor=anchor)[0]
+        else:
+            backdrop = [(d * 180.0 / 500.0) % 360.0
+                        for d in backdrop_df[backdrop_df[delta_col].notna()][delta_col].astype(int)]
+    return _radial_recency_figure(theta, hover, title, tickvals, ticktext, range_rings, score_band, dot_color,
+                                  connect=connect, point_labels=labels if label_points else None,
+                                  backdrop_theta=backdrop)
 
 
 def radial_combined_chart(

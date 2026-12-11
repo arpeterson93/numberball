@@ -915,19 +915,34 @@ def sacf_bounds(swing_val: int, result_ranges: list, obr_radius: int) -> tuple[i
     return lo, hi
 
 
+def _band_scores(df: pd.DataFrame, band: dict | None):
+    """Expected swing score at every spot on the wheel (the radials' thin rim band), from the combined model's prediction as of
+    the end of df. band = {"ranges", "metric", "live_ctx"}; None (or no prediction yet) = no rim band."""
+    if not band:
+        return None
+    try:
+        pl = _pitch_likelihood_prediction(df, **(band.get("live_ctx") or {}))
+    except Exception:
+        return None
+    if pl is None:
+        return None
+    return utils.expected_swing_scores(pl["combined"], band["ranges"], band.get("metric", "obp"))
+
+
 def pitches_radial_fig(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, obr: tuple[int, int] | None = None,
-                        sacf: tuple[int, int] | None = None, **context_kwargs) -> go.Figure:
+                        sacf: tuple[int, int] | None = None, band: dict | None = None, **context_kwargs) -> go.Figure:
     df_f = apply_prior_context(df, bucket_kind="pitch", **context_kwargs)
     n_actual = min(n, int(df_f["pitch"].notna().sum())) if "pitch" in df_f.columns else 0
     obr_lo, obr_hi = obr if obr is not None else (None, None)
     sacf_lo, sacf_hi = sacf if sacf is not None else (None, None)
     return utils.radial_recent_pitches_chart(df_f, n=n, value_col="pitch", title=f"Last {n_actual} Pitches",
-                                              obr_lo=obr_lo, obr_hi=obr_hi, sacf_lo=sacf_lo, sacf_hi=sacf_hi)
+                                              obr_lo=obr_lo, obr_hi=obr_hi, sacf_lo=sacf_lo, sacf_hi=sacf_hi,
+        score_band_scores=_band_scores(df, band))
 
 
 def deltas_radial_fig(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_on_prev: bool = False,
                        obr: tuple[int, int] | None = None, sacf: tuple[int, int] | None = None,
-                       **context_kwargs) -> go.Figure:
+                       band: dict | None = None, **context_kwargs) -> go.Figure:
     df_f = apply_prior_context(df, bucket_kind="delta", **context_kwargs)
     n_actual = min(n, int(df_f["pitch_circ_delta"].notna().sum())) if "pitch_circ_delta" in df_f.columns else 0
     anchor = _last_value(df, "pitch")
@@ -936,12 +951,13 @@ def deltas_radial_fig(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_on_pre
     sacf_lo, sacf_hi = sacf if sacf is not None else (None, None)
     return utils.radial_recent_deltas_chart(df_f, n=n, delta_col="pitch_circ_delta", value_col="pitch",
                                              title=title, center_on_prev=center_on_prev, anchor=anchor,
-                                             obr_lo=obr_lo, obr_hi=obr_hi, sacf_lo=sacf_lo, sacf_hi=sacf_hi)
+                                             obr_lo=obr_lo, obr_hi=obr_hi, sacf_lo=sacf_lo, sacf_hi=sacf_hi,
+        score_band_scores=_band_scores(df, band))
 
 
 def delta2_radial_fig(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_on_prev: bool = False,
                        obr: tuple[int, int] | None = None, sacf: tuple[int, int] | None = None,
-                       **context_kwargs) -> go.Figure:
+                       band: dict | None = None, **context_kwargs) -> go.Figure:
     df_f = apply_prior_context(df, bucket_kind="delta2", **context_kwargs)
     n_actual = (min(n, int(df_f["pitch_circ_delta2_signed"].notna().sum()))
                 if "pitch_circ_delta2_signed" in df_f.columns else 0)
@@ -954,12 +970,13 @@ def delta2_radial_fig(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_on_pre
                                              delta_col="pitch_circ_delta", value_col="pitch",
                                              title=title, center_on_prev=center_on_prev,
                                              anchor=anchor, anchor_delta=anchor_delta,
-                                             obr_lo=obr_lo, obr_hi=obr_hi, sacf_lo=sacf_lo, sacf_hi=sacf_hi)
+                                             obr_lo=obr_lo, obr_hi=obr_hi, sacf_lo=sacf_lo, sacf_hi=sacf_hi,
+        score_band_scores=_band_scores(df, band))
 
 
 def shadow_delta_radial_fig(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_on_prev: bool = False,
                              obr: tuple[int, int] | None = None, sacf: tuple[int, int] | None = None,
-                             **context_kwargs) -> go.Figure:
+                             band: dict | None = None, **context_kwargs) -> go.Figure:
     # center_on_prev anchors on the batter's last actual SWING, not the
     # pitcher's last pitch like deltas/delta2_radial_fig do - swing + shadow
     # delta is exactly how the upcoming pitch is estimated (see enrich_df's
@@ -974,12 +991,13 @@ def shadow_delta_radial_fig(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_
     sacf_lo, sacf_hi = sacf if sacf is not None else (None, None)
     return utils.radial_recent_deltas_chart(df_f, n=n, delta_col="pitch_shadow_delta_signed", value_col="swing",
                                              title=title, center_on_prev=center_on_prev, anchor=anchor,
-                                             obr_lo=obr_lo, obr_hi=obr_hi, sacf_lo=sacf_lo, sacf_hi=sacf_hi)
+                                             obr_lo=obr_lo, obr_hi=obr_hi, sacf_lo=sacf_lo, sacf_hi=sacf_hi,
+        score_band_scores=_band_scores(df, band))
 
 
 def combined_radial_fig(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, include_delta2: bool = False,
                          obr: tuple[int, int] | None = None, sacf: tuple[int, int] | None = None,
-                         **context_kwargs) -> go.Figure:
+                         band: dict | None = None, **context_kwargs) -> go.Figure:
     df_pitches = apply_prior_context(df, bucket_kind="pitch", **context_kwargs)
     df_deltas = apply_prior_context(df, bucket_kind="delta", **context_kwargs)
     df_delta2 = apply_prior_context(df, bucket_kind="delta2", **context_kwargs) if include_delta2 else None
@@ -998,7 +1016,8 @@ def combined_radial_fig(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, include_del
                                         delta_col="pitch_circ_delta", title=f"Last {n_actual} Combined",
                                         anchor=anchor, df_delta2=df_delta2, delta2_col="pitch_circ_delta2_signed",
                                         anchor_delta=anchor_delta, include_delta2=include_delta2,
-                                        obr_lo=obr_lo, obr_hi=obr_hi, sacf_lo=sacf_lo, sacf_hi=sacf_hi)
+                                        obr_lo=obr_lo, obr_hi=obr_hi, sacf_lo=sacf_lo, sacf_hi=sacf_hi,
+        score_band_scores=_band_scores(df, band))
 
 
 # ── animated radials (GIF) ───────────────────────────────────────────────────
@@ -1023,14 +1042,14 @@ def _animated_radial(df: pd.DataFrame, id_sources: list[tuple[str, str]], build,
 
 
 def pitches_radial_anim(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, obr: tuple[int, int] | None = None,
-                         sacf: tuple[int, int] | None = None, **context_kwargs) -> go.Figure:
+                         sacf: tuple[int, int] | None = None, band: dict | None = None, **context_kwargs) -> go.Figure:
     return _animated_radial(df, [("pitch", "pitch")],
                             lambda d: pitches_radial_fig(d, n=n, obr=obr, sacf=sacf, **context_kwargs), n, context_kwargs)
 
 
 def deltas_radial_anim(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_on_prev: bool = False,
                         obr: tuple[int, int] | None = None, sacf: tuple[int, int] | None = None,
-                        **context_kwargs) -> go.Figure:
+                        band: dict | None = None, **context_kwargs) -> go.Figure:
     return _animated_radial(df, [("delta", "pitch_circ_delta")],
                             lambda d: deltas_radial_fig(d, n=n, center_on_prev=center_on_prev, obr=obr, sacf=sacf,
                                                         **context_kwargs), n, context_kwargs)
@@ -1038,7 +1057,7 @@ def deltas_radial_anim(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_on_pr
 
 def delta2_radial_anim(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_on_prev: bool = False,
                         obr: tuple[int, int] | None = None, sacf: tuple[int, int] | None = None,
-                        **context_kwargs) -> go.Figure:
+                        band: dict | None = None, **context_kwargs) -> go.Figure:
     return _animated_radial(df, [("delta2", "pitch_circ_delta2_signed")],
                             lambda d: delta2_radial_fig(d, n=n, center_on_prev=center_on_prev, obr=obr, sacf=sacf,
                                                         **context_kwargs), n, context_kwargs)
@@ -1046,7 +1065,7 @@ def delta2_radial_anim(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_on_pr
 
 def shadow_delta_radial_anim(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center_on_prev: bool = False,
                               obr: tuple[int, int] | None = None, sacf: tuple[int, int] | None = None,
-                              **context_kwargs) -> go.Figure:
+                              band: dict | None = None, **context_kwargs) -> go.Figure:
     return _animated_radial(df, [("shadow_delta", "pitch_shadow_delta_signed")],
                             lambda d: shadow_delta_radial_fig(d, n=n, center_on_prev=center_on_prev, obr=obr, sacf=sacf,
                                                               **context_kwargs), n, context_kwargs)
@@ -1054,7 +1073,7 @@ def shadow_delta_radial_anim(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, center
 
 def combined_radial_anim(df: pd.DataFrame, n: int = RADIAL_DEFAULT_N, include_delta2: bool = False,
                           obr: tuple[int, int] | None = None, sacf: tuple[int, int] | None = None,
-                          **context_kwargs) -> go.Figure:
+                          band: dict | None = None, **context_kwargs) -> go.Figure:
     sources = [("pitch", "pitch"), ("delta", "pitch_circ_delta")]
     if include_delta2:
         sources.append(("delta2", "pitch_circ_delta2_signed"))

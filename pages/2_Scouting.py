@@ -1648,6 +1648,17 @@ with tab_p:
         _obr_extra_p = frozenset()
         _obr_lo_p = _obr_hi_p = _pred_swing_val_p = None
 
+        # OBR / SacF rings for the At a Glance radials. The Proposed Swing widget (and the rest of the ring math) sits further
+        # down the page, so this reads the same session-state values it will - the swing from the last run is what draws.
+        _g_obr_p = None
+        if result_ranges and int(st.session_state.get("pred_swing", 500)) != 500:
+            _g_key_p = {"Bunt": "pred_bunt_ranges", "Hit and Run": "pred_hnr_ranges", "Infield In": "pred_ifinfield_ranges",
+                        "HnR & Infield In": "pred_hnr_ifin_ranges"}.get(st.session_state.get("swing_type_sel", "Normal Swing"))
+            _g_ranges_p = (st.session_state.get(_g_key_p) if _g_key_p else None) or result_ranges
+            _g_extra_p = frozenset({"SacF", "DSacF", "GORA"}) if st.session_state.get("obr_incl_sac_p") else frozenset()
+            _g_b_p = utils.obr_ring_bounds(_g_ranges_p, int(st.session_state["pred_swing"]), _g_extra_p)
+            if _g_b_p[0] is not None:
+                _g_obr_p = dict(zip(("obr_lo", "obr_hi", "sacf_lo", "sacf_hi"), _g_b_p))
         # Current leverage is prospective - the game state pulled from the
         # Google Sheet for the upcoming plate appearance (outs/obc/score),
         # not whatever the pitcher's most recent historical play happened
@@ -1658,6 +1669,28 @@ with tab_p:
         _cf_gs_half_p    = str(st.session_state.get("mgr_half", "Top")).lower()
         _cf_gs_away_p    = int(st.session_state.get("mgr_away_score", 0))
         _cf_gs_home_p    = int(st.session_state.get("mgr_home_score", 0))
+
+        # The expected-swing-score rim the Context Filters radials wear, so the OBR outline sits on it the same way here.
+        # Same cached model call (and the same OBP / SLG pick) as that section, so it is normally a free hit.
+        _g_band_p = None
+        if result_ranges and not df_p.empty:
+            _g_pl_p = (
+                _pitch_likelihood_explain(
+                    df_p, tab_p_pitcher, hist_id, sigma=75.0, pitch_width=100, cooldown_radius=50.0,
+                    leverage_width=0.5, min_effective_n=20.0, weights=DEFAULT_WEIGHTS,
+                )
+                if hist_id else
+                _pitch_likelihood_prediction(
+                    df_p, sigma=75.0, pitch_width=100, cooldown_radius=50.0,
+                    leverage_width=0.5, min_effective_n=20.0, weights=DEFAULT_WEIGHTS,
+                    live_inning=_cf_gs_inn_p, live_half=_cf_gs_half_p, live_outs=_cf_gs_outs_p,
+                    live_obc=_cf_gs_obc_p, live_away_score=_cf_gs_away_p, live_home_score=_cf_gs_home_p,
+                )
+            )
+            if _g_pl_p is not None:
+                _g_band_p = utils.expected_swing_scores(
+                    _g_pl_p["combined"], result_ranges,
+                    "obp" if st.session_state.get(f"p_pl_swing_metric_{tab_p_pitcher}", "OBP") == "OBP" else "slg")
 
         # ── at a glance ──────────────────────────────────────────────────────────
         st.divider()
@@ -1677,7 +1710,7 @@ with tab_p:
         </style>""", unsafe_allow_html=True)
         with st.container(key="glance_wide"), st.expander("At a Glance", expanded=True):
             @st.fragment
-            def _glance_section_p(df_):
+            def _glance_section_p(df_, _g_obr=None, _g_band=None):
                 _g1, _g2, _g3, _g4 = st.columns(4)
                 with _g1:
                     _g_implied = st.toggle("Deltas as implied pitches", key="glance_implied_p", value=False,
@@ -1707,7 +1740,8 @@ with tab_p:
                     st.caption("No pitches before this point.")
                     return
                 _g_ctx, _g_figs = glance.panels(df_, implied=_g_implied, leverage=_g_now, level=None if _g_level == "auto" else _g_level,
-                                                value_width=_g_vw, delta_width=_g_dw)
+                                                value_width=_g_vw, delta_width=_g_dw, obr=_g_obr,
+                                                score_band=_g_band)
                 _g_key = " &nbsp; ".join(f"<span style='color:{c}'>&#9679;</span> {label}"
                                          for label, c in glance.color_key())
                 _g_delta = "-" if _g_ctx["last_delta"] is None else f"{_g_ctx['last_delta']:+d}"
@@ -1722,8 +1756,17 @@ with tab_p:
                         with _g_col:
                             st.plotly_chart(_g_figs[_g_k], width="stretch", config={"displayModeBar": False},
                                             key=f"glance_{_g_k[0]}_{_g_k[1]}_p")
+                # zoom row: the last few pitches / deltas, joined in order and labeled
+                _g_z = st.columns([1, 2, 2, 1])
+                for _g_col, _g_k in zip(_g_z[1:3], [("zoom", "pitch"), ("zoom", "delta")]):
+                    with _g_col:
+                        st.plotly_chart(_g_figs[_g_k], width="stretch", config={"displayModeBar": False},
+                                        key=f"glance_{_g_k[0]}_{_g_k[1]}_p")
+                if _g_obr:
+                    st.caption("Outlined arc on the rim: the Proposed Swing's on-base range"
+                               + (" (rim color = expected swing score at each spot)." if _g_band is not None else "."))
 
-            _glance_section_p(df_p_pred)
+            _glance_section_p(df_p_pred, _g_obr_p, _g_band_p)
 
         # ── combined pitch likelihood ────────────────────────────────────────────
         st.divider()
@@ -1991,7 +2034,8 @@ with tab_p:
                     ]
                     st.plotly_chart(
                         utils.suggested_swing_rolling_chart(
-                            _swbt_rolling_rows, _swbt_window, _swbt_metric, dark_mode=_dark_mode),
+                            _swbt_rolling_rows, _swbt_window, _swbt_metric, dark_mode=_dark_mode,
+                            default_shown=("combined", "pitch_sequence", "delta_sequence")),
                         width="stretch", config={"displayModeBar": False}, key="p_swbt_rolling_chart",
                     )
 
@@ -2128,11 +2172,8 @@ with tab_p:
             _swing_touched_p = _pred_swing_val_p != 500
             _ring_obr_lo_p = _ring_obr_hi_p = _ring_sacf_lo_p = _ring_sacf_hi_p = None
             if _obr_max_p and _swing_touched_p:
-                _ring_obr_lo_p, _ring_obr_hi_p = _obr_lo_p, _obr_hi_p
-                _sacf_max_p = max((hi for r, _lo, hi in active_ranges if r in ("SacF", "DSacF")), default=0)
-                if _sacf_max_p > _obr_max_p:
-                    _ring_sacf_lo_p = ((_pred_swing_val_p - _sacf_max_p - 1) % 1000) + 1
-                    _ring_sacf_hi_p = ((_pred_swing_val_p + _sacf_max_p - 1) % 1000) + 1
+                _ring_obr_lo_p, _ring_obr_hi_p, _ring_sacf_lo_p, _ring_sacf_hi_p = utils.obr_ring_bounds(
+                    active_ranges, _pred_swing_val_p, _obr_extra_p)
 
         # ── context filters for the radial views ────────────────────────────────
         _perf_mark("Pitcher: Context Filters")

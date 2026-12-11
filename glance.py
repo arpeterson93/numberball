@@ -16,6 +16,8 @@ VALUE_WIDTH = 100          # total width of the "similar previous pitch" window
 DELTA_WIDTH = 100          # total width of the "similar previous delta" window
 TRACE_N = 30               # pitches on the trace panel
 HEIGHT = 360               # px of one panel on the Scouting page
+ZOOM_N = 15                # pitches / deltas in the zoom row
+ZOOM_HEIGHT = 440
 ROW_KEYS = ("all", "similar", "result", "leverage")
 COLOR_NOTE = "Dot color = previous result (in the after-same-result charts: that pitch's own result). Outer = newest."
 
@@ -33,8 +35,15 @@ def _last(df: pd.DataFrame, col: str) -> int | None:
 
 
 def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage: float | None = None,
-           level: str | None = None, value_width: int = VALUE_WIDTH, delta_width: int = DELTA_WIDTH) -> tuple[dict, dict]:
-    """(context, {(kind, row_key): figure}) for kind "pitch" / "delta" (every row), "shadow" and "trace" ("all" only).
+           level: str | None = None, value_width: int = VALUE_WIDTH, delta_width: int = DELTA_WIDTH,
+           obr: dict | None = None, score_band: "list | None" = None) -> tuple[dict, dict]:
+    """(context, {(kind, row_key): figure}) for kind "pitch" / "delta" (every row), "shadow" and "trace" ("all" only), plus
+    "zoom" "pitch" / "delta": the last ZOOM_N pitches / deltas joined in order, larger, on a backdrop colored from his
+    whole history (not just those few dots).
+
+    obr: optional {"obr_lo", "obr_hi", "sacf_lo", "sacf_hi"} (utils.obr_ring_bounds) - draws the proposed swing's OBR ring
+    on every radial, translated into each one's own domain (delta radials: from the last pitch, shadow: from the last swing).
+    score_band: optional utils.expected_swing_scores curve (1000 long) - the thin blue/white/red rim under the OBR outline.
 
     The leverage row keeps pitches thrown in one of the pitch model's buckets (utils.LEVERAGE_BUCKET_EDGES): level
     ("low" / "med" / "high") if given, else the bucket of `leverage` (the current game's), else high.
@@ -49,6 +58,9 @@ def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage: float
         "last_result": utils.seq_result_category(results.iloc[-1]) if len(results) else None,
     }
 
+    rings = {k: v for k, v in (obr or {}).items() if k in ("obr_lo", "obr_hi", "sacf_lo", "sacf_hi")}
+    if score_band is not None:
+        rings["score_band_scores"] = score_band
     ctx["level"] = level or (utils.leverage_level(leverage) if leverage is not None else "high")
     ctx["leverage"] = leverage
     idx = utils.LEVERAGE_LEVELS.index(ctx["level"])
@@ -99,14 +111,37 @@ def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage: float
         fig = go.Figure()
         if count:
             if kind == "pitch":
-                fig = utils.radial_recent_pitches_chart(df_f, n=n, value_col="pitch", color_by=color_by)
+                fig = utils.radial_recent_pitches_chart(df_f, n=n, value_col="pitch", color_by=color_by, **rings)
             else:
                 value_col, anchor = (("pitch", ctx["last_pitch"]) if kind == "delta" else ("swing", ctx["last_swing"]))
                 fig = utils.radial_recent_deltas_chart(df_f, n=n, delta_col=col, value_col=value_col,
-                                                       center_on_prev=implied, anchor=anchor, color_by=color_by)
+                                                       center_on_prev=implied, anchor=anchor, color_by=color_by, **rings)
         out[(kind, row)] = _compact(fig, f"{name} - {label}", count)
     out[("trace", "all")] = _trace(df)
+    out[("zoom", "pitch")] = _zoom(utils.radial_recent_pitches_chart(
+        base, n=ZOOM_N, value_col="pitch", color_by="result", connect=True, backdrop_df=base, **rings),
+        f"Last {min(ZOOM_N, int(base['pitch'].notna().sum()))} pitches, in order")
+    out[("zoom", "delta")] = _zoom(utils.radial_recent_deltas_chart(
+        base, n=ZOOM_N, delta_col="pitch_circ_delta", value_col="pitch", center_on_prev=implied, anchor=ctx["last_pitch"],
+        color_by="result", connect=True, backdrop_df=base, **rings),
+        f"Last {min(ZOOM_N, int(base['pitch_circ_delta'].notna().sum()))} " + ("implied pitches" if implied else "deltas") + ", in order")
     return ctx, out
+
+
+def _zoom(fig: go.Figure, title: str) -> go.Figure:
+    """The zoom row's bigger radial: no colorbar, bigger dots, a one-line title."""
+    if not fig.data:
+        return _compact(fig, title, 0)
+    for tr in fig.data:
+        if tr.type == "scatterpolar" and "markers" in (tr.mode or ""):
+            if tr.marker.showscale:
+                tr.marker.showscale = False
+            if tr.marker.size == 6.7:
+                tr.marker.size = 12
+    fig.update_layout(title=dict(text=title, x=0.5, xanchor="center", y=0.99, yanchor="top", font=dict(size=14)),
+                      height=ZOOM_HEIGHT, margin=dict(l=30, r=30, t=44, b=18), showlegend=False)
+    fig.update_polars(angularaxis=dict(tickfont=dict(size=11), ticklen=0))
+    return fig
 
 
 def _trace(df: pd.DataFrame) -> go.Figure:

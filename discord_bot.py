@@ -270,13 +270,13 @@ def _live_ctx_from_game_code(game_code: int | None) -> dict:
 
 
 async def _resolve_obr(swing_value: int | None, swing_type: str, extend_sacf: bool,
-                        game_code: int | None) -> tuple[tuple[int, int] | None, tuple[int, int] | None]:
+                        game_code: int | None) -> tuple[tuple[int, int] | None, tuple[int, int] | None, dict | None]:
     """(obr, sacf) pitch-domain bounds for the radial ring overlays. sacf is
     the wider Sac Fly/DSacF range as its own ring, independent of
     extend_sacf (which folds SacF into the core obr band instead) - None
     whenever it wouldn't add anything beyond what obr already covers."""
     if swing_value is None:
-        return None, None
+        return None, None, None
 
     def _work():
         ranges = _resolve_result_ranges(game_code, swing_type)
@@ -284,7 +284,8 @@ async def _resolve_obr(swing_value: int | None, swing_type: str, extend_sacf: bo
         obr = bot_charts.obr_bounds(swing_value, ranges, extra)
         obr_radius = max((hi for r, _lo, hi in ranges if r in (utils._OBR | extra)), default=0)
         sacf = bot_charts.sacf_bounds(swing_value, ranges, obr_radius)
-        return obr, sacf
+        # the rim under the OBR outline: expected OBP at every spot, from the model's prediction (live game state if set)
+        return obr, sacf, {"ranges": ranges, "metric": "obp", "live_ctx": _live_ctx_from_game_code(game_code)}
 
     return await asyncio.to_thread(_work)
 
@@ -448,9 +449,9 @@ async def pitcher_radial_pitches(interaction: discord.Interaction, name: str | N
     ctx = _radial_context_kwargs(prev_value, value_width, bot_charts.VALUE_DEFAULT_BUCKET, result_cat, leverage,
                                   leverage_threshold, first_pitch_appearance, first_pitch_inning,
                                   base_out, base_out_threshold)
-    obr, sacf = await _resolve_obr(swing_value, swing_type, extend_sacf, game_code)
+    obr, sacf, band = await _resolve_obr(swing_value, swing_type, extend_sacf, game_code)
     await _run_chart_command(interaction, "pitcher", name, (bot_charts.pitches_radial_anim if animate else bot_charts.pitches_radial_fig),
-                              ("pitches_radial.gif" if animate else "pitches_radial.png"), already_deferred=True, n=n, obr=obr, sacf=sacf, **ctx)
+                              ("pitches_radial.gif" if animate else "pitches_radial.png"), already_deferred=True, n=n, obr=obr, sacf=sacf, band=band, **ctx)
 
 
 @pitcher_radial_group.command(name="deltas", description="Recent pitch deltas, radial view")
@@ -473,10 +474,10 @@ async def pitcher_radial_deltas(interaction: discord.Interaction, name: str | No
     ctx = _radial_context_kwargs(prev_value, value_width, bot_charts.DELTA_DEFAULT_BUCKET, result_cat, leverage,
                                   leverage_threshold, first_pitch_appearance, first_pitch_inning,
                                   base_out, base_out_threshold)
-    obr, sacf = await _resolve_obr(swing_value, swing_type, extend_sacf, game_code)
+    obr, sacf, band = await _resolve_obr(swing_value, swing_type, extend_sacf, game_code)
     await _run_chart_command(interaction, "pitcher", name, (bot_charts.deltas_radial_anim if animate else bot_charts.deltas_radial_fig),
                               ("deltas_radial.gif" if animate else "deltas_radial.png"), already_deferred=True, n=n,
-                              center_on_prev=center_on_prev, obr=obr, sacf=sacf, **ctx)
+                              center_on_prev=center_on_prev, obr=obr, sacf=sacf, band=band, **ctx)
 
 
 @pitcher_radial_group.command(name="shadow-delta", description="Recent shadow deltas (vs prior swing), radial view")
@@ -500,10 +501,10 @@ async def pitcher_radial_shadow_delta(interaction: discord.Interaction, name: st
     ctx = _radial_context_kwargs(prev_value, value_width, bot_charts.DELTA_DEFAULT_BUCKET, result_cat, leverage,
                                   leverage_threshold, first_pitch_appearance, first_pitch_inning,
                                   base_out, base_out_threshold)
-    obr, sacf = await _resolve_obr(swing_value, swing_type, extend_sacf, game_code)
+    obr, sacf, band = await _resolve_obr(swing_value, swing_type, extend_sacf, game_code)
     await _run_chart_command(interaction, "pitcher", name, (bot_charts.shadow_delta_radial_anim if animate else bot_charts.shadow_delta_radial_fig),
                               ("shadow_delta_radial.gif" if animate else "shadow_delta_radial.png"), already_deferred=True, n=n,
-                              center_on_prev=center_on_prev, obr=obr, sacf=sacf, **ctx)
+                              center_on_prev=center_on_prev, obr=obr, sacf=sacf, band=band, **ctx)
 
 
 @pitcher_radial_adv_group.command(name="delta2", description="Recent pitch delta-squareds, radial view")
@@ -526,10 +527,10 @@ async def pitcher_radial_delta2(interaction: discord.Interaction, name: str | No
     ctx = _radial_context_kwargs(prev_value, value_width, bot_charts.DELTA_DEFAULT_BUCKET, result_cat, leverage,
                                   leverage_threshold, first_pitch_appearance, first_pitch_inning,
                                   base_out, base_out_threshold)
-    obr, sacf = await _resolve_obr(swing_value, swing_type, extend_sacf, game_code)
+    obr, sacf, band = await _resolve_obr(swing_value, swing_type, extend_sacf, game_code)
     await _run_chart_command(interaction, "pitcher", name, (bot_charts.delta2_radial_anim if animate else bot_charts.delta2_radial_fig),
                               ("delta2_radial.gif" if animate else "delta2_radial.png"), already_deferred=True, n=n,
-                              center_on_prev=center_on_prev, obr=obr, sacf=sacf, **ctx)
+                              center_on_prev=center_on_prev, obr=obr, sacf=sacf, band=band, **ctx)
 
 
 @pitcher_radial_adv_group.command(name="combined", description="Pitches + deltas overlaid, radial view")
@@ -552,10 +553,10 @@ async def pitcher_radial_combined(interaction: discord.Interaction, name: str | 
     ctx = _radial_context_kwargs(prev_value, value_width, bot_charts.VALUE_DEFAULT_BUCKET, result_cat, leverage,
                                   leverage_threshold, first_pitch_appearance, first_pitch_inning,
                                   base_out, base_out_threshold)
-    obr, sacf = await _resolve_obr(swing_value, swing_type, extend_sacf, game_code)
+    obr, sacf, band = await _resolve_obr(swing_value, swing_type, extend_sacf, game_code)
     await _run_chart_command(interaction, "pitcher", name, (bot_charts.combined_radial_anim if animate else bot_charts.combined_radial_fig),
                               ("combined_radial.gif" if animate else "combined_radial.png"), already_deferred=True, n=n,
-                              include_delta2=include_delta2, obr=obr, sacf=sacf, **ctx)
+                              include_delta2=include_delta2, obr=obr, sacf=sacf, band=band, **ctx)
 
 
 @pitcher_group.command(name="lastn", description="Last N pitches, combined chart")
