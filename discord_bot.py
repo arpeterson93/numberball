@@ -6,9 +6,10 @@ Live Matchup" mode drives its dropdowns but still allows a manual override:
 
   1. An explicit `name:` on the command - always wins, and becomes the new
      fallback for that role.
-  2. The active game set via `/game set` - re-read live off its Google Sheet
-     on every call, since who's pitching/batting/catching changes play to
-     play.
+  2. The active game - the one pinned with `/game set`, else the live Pioneers
+     game found automatically (so a restart doesn't lose it) - re-read live off
+     its Google Sheet on every call, since who's pitching/batting/catching
+     changes play to play.
   3. The last name used for that role (plain globals - this bot lives in one
      channel, so there's no per-channel/per-user state to track).
 
@@ -21,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import io
 import os
+import time
 
 import discord
 from discord import app_commands
@@ -30,6 +32,7 @@ import bot_charts
 import draft_order
 import manager_calc
 import substitutions
+import swing_game
 import scouting_data
 import sync_plays
 import utils
@@ -67,7 +70,28 @@ _LOADERS = {
     "catcher": scouting_data.load_catcher_plays,
 }
 
-_active_game_code: int | None = None
+_active_game_code: int | None = None   # pinned with /game set; None = follow the live Pioneers game
+_auto_game: dict = {"at": 0.0, "code": None}
+_AUTO_GAME_TTL = 60   # seconds a live-game lookup is reused
+
+
+def _active_game() -> int | None:
+    """The game scouting commands tie to: the one pinned with /game set, else the live Pioneers game (the same lookup PioBall
+    uses, cached briefly), so a bot restart doesn't lose it. None when neither exists. Blocking: call off the event loop."""
+    if _active_game_code is not None:
+        return _active_game_code
+    now = time.time()
+    if now - _auto_game["at"] > _AUTO_GAME_TTL:
+        code = None
+        try:
+            g = swing_game.find_live_game()
+            code = int(g["game_code"]) if g else None
+        except Exception as e:
+            print(f"live game lookup failed: {e!r}")
+        _auto_game.update(at=now, code=code)
+    return _auto_game["code"]
+
+
 _last_player: dict[str, str | None] = {r: None for r in ROLES}
 _last_hot_zone = {"init_bucket": bot_charts.HOT_ZONE_DEFAULT_BUCKET,
                    "follow_bucket": bot_charts.HOT_ZONE_DEFAULT_BUCKET}
@@ -128,8 +152,9 @@ async def _run_chart_command(interaction: discord.Interaction, role: str, name: 
 
     def _resolve_and_build():
         player = name or _last_player[role]
-        if not name and _active_game_code is not None:
-            live_name = scouting_data.resolve_game_roles(_active_game_code).get(role)
+        gid = _active_game()
+        if not name and gid is not None:
+            live_name = scouting_data.resolve_game_roles(gid).get(role)
             if live_name:
                 player = live_name
         if not player:
@@ -172,8 +197,9 @@ async def _run_multi_chart_command(interaction: discord.Interaction, role: str, 
 
     def _resolve_and_build():
         player = name or _last_player[role]
-        if not name and _active_game_code is not None:
-            live_name = scouting_data.resolve_game_roles(_active_game_code).get(role)
+        gid = _active_game()
+        if not name and gid is not None:
+            live_name = scouting_data.resolve_game_roles(gid).get(role)
             if live_name:
                 player = live_name
         if not player:
@@ -239,7 +265,7 @@ def _resolve_result_ranges(game_code: int | None, swing_type: str) -> list:
     live game's sheet when game_code is given (falling back to the active
     game set via /game set when it isn't), else utils.RESULT_RANGES (the
     generic default, what swing_predictor_chart itself falls back to)."""
-    game_code = game_code if game_code is not None else _active_game_code
+    game_code = game_code if game_code is not None else _active_game()
     if game_code is None:
         return utils.RESULT_RANGES
     state = scouting_data.resolve_game_state(game_code)
@@ -256,7 +282,7 @@ def _live_ctx_from_game_code(game_code: int | None) -> dict:
     game set via /game set when game_code isn't given; {} (leverage sits
     out, same as the Streamlit page with no matchup loaded) when neither is
     set, or the game has no sheet on file."""
-    game_code = game_code if game_code is not None else _active_game_code
+    game_code = game_code if game_code is not None else _active_game()
     if game_code is None:
         return {}
     state = scouting_data.resolve_game_state(game_code)
@@ -424,7 +450,7 @@ async def pitcher_glance(interaction: discord.Interaction, name: str | None = No
                           leverage: str | None = None, value_width: int | None = None,
                           delta_width: int | None = None, layout: str = "phone", game_code: int | None = None) -> None:
     await interaction.response.defer()
-    gid = game_code if game_code is not None else _active_game_code
+    gid = game_code if game_code is not None else await asyncio.to_thread(_active_game)
     now = await asyncio.to_thread(_game_leverage, gid) if leverage is None and gid is not None else None
     await _run_multi_chart_command(interaction, "pitcher", name, bot_charts.glance_images, separate=True,
                                     already_deferred=True, implied=implied, leverage=now, level=leverage,
@@ -773,8 +799,9 @@ async def pitcher_percentiles(interaction: discord.Interaction, name: str | None
     # builder only ever receives the df).
     def _resolve_and_build():
         player = name or _last_player["pitcher"]
-        if not name and _active_game_code is not None:
-            live_name = scouting_data.resolve_game_roles(_active_game_code).get("pitcher")
+        gid = _active_game()
+        if not name and gid is not None:
+            live_name = scouting_data.resolve_game_roles(gid).get("pitcher")
             if live_name:
                 player = live_name
         if not player:
@@ -889,8 +916,9 @@ async def _run_tendencies_command(interaction: discord.Interaction, role: str, n
 
     def _resolve_and_build():
         player = name or _last_player[role]
-        if not name and _active_game_code is not None:
-            live_name = scouting_data.resolve_game_roles(_active_game_code).get(role)
+        gid = _active_game()
+        if not name and gid is not None:
+            live_name = scouting_data.resolve_game_roles(gid).get(role)
             if live_name:
                 player = live_name
         if not player:
@@ -1159,18 +1187,20 @@ async def game_set(interaction: discord.Interaction, game_code: int) -> None:
 async def game_clear(interaction: discord.Interaction) -> None:
     global _active_game_code
     _active_game_code = None
-    await interaction.response.send_message("Active game cleared.", ephemeral=True)
+    await interaction.response.send_message("Pinned game cleared - following the live Pioneers game again.", ephemeral=True)
 
 
 @game_group.command(name="status", description="Show the active game and its current players")
 async def game_status(interaction: discord.Interaction) -> None:
-    if _active_game_code is None:
-        await interaction.response.send_message("No active game set.", ephemeral=True)
-        return
     await interaction.response.defer(ephemeral=True)
-    roles = await asyncio.to_thread(scouting_data.resolve_game_roles, _active_game_code)
+    gid = await asyncio.to_thread(_active_game)
+    if gid is None:
+        await interaction.followup.send("No active game set and no live Pioneers game found.", ephemeral=True)
+        return
+    roles = await asyncio.to_thread(scouting_data.resolve_game_roles, gid)
     lines = "\n".join(f"**{role.capitalize()}:** {n or '(unresolved)'}" for role, n in roles.items())
-    await interaction.followup.send(f"Active game: `{_active_game_code}`\n{lines}", ephemeral=True)
+    how = "set with /game set" if _active_game_code is not None else "auto-detected live game"
+    await interaction.followup.send(f"Active game: `{gid}` ({how})\n{lines}", ephemeral=True)
 
 
 _RANGES_SWING_HELP = ("Optional swing value (1-1000): show each result's cutoffs as the actual pitch values on "
@@ -1196,7 +1226,7 @@ async def _send_table_png(interaction: discord.Interaction, fig, filename: str, 
 @app_commands.choices(swing_type=_swing_type_choices)
 async def game_ranges(interaction: discord.Interaction, game_code: int | None = None,
                        swing_type: str = "Normal Swing", swing: app_commands.Range[int, 1, 1000] | None = None) -> None:
-    gid = game_code if game_code is not None else _active_game_code
+    gid = game_code if game_code is not None else await asyncio.to_thread(_active_game)
     if gid is None:
         await interaction.response.send_message(
             "No game code given and no active game set - pass `game_code:` or run `/game set` first.", ephemeral=True)
@@ -1237,8 +1267,9 @@ async def matchup_ranges(interaction: discord.Interaction, pitcher: str | None =
 
     def _build():
         p_name, b_name = pitcher, batter
-        if (not p_name or not b_name) and _active_game_code is not None:
-            roles = scouting_data.resolve_game_roles(_active_game_code)
+        gid = _active_game()
+        if (not p_name or not b_name) and gid is not None:
+            roles = scouting_data.resolve_game_roles(gid)
             p_name = p_name or roles.get("pitcher")
             b_name = b_name or roles.get("batter")
         p_name = p_name or _last_player["pitcher"]
@@ -1277,7 +1308,7 @@ async def matchup_ranges(interaction: discord.Interaction, pitcher: str | None =
                         subs="Also check every legal substitution (pinch hitter / runner, reliever, better-EYE catcher)")
 async def manager_strategy(interaction: discord.Interaction, game_code: int | None = None,
                             infield_in: bool = False, subs: bool = True) -> None:
-    gid = game_code if game_code is not None else _active_game_code
+    gid = game_code if game_code is not None else await asyncio.to_thread(_active_game)
     if gid is None:
         await interaction.response.send_message(
             "No game code given and no active game set - pass `game_code:` or run `/game set` first.", ephemeral=True)
