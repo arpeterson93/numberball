@@ -422,9 +422,9 @@ def _start_clip(coro) -> None:
     task.add_done_callback(_clip_tasks.discard)
 
 
-async def _make_clip(code, pitch, swing, floor, send, caption=None) -> None:
+async def _make_clip(code, pitch, swing, floor, send) -> None:
     """Wait for MLN Gameday to have the play (it only rebuilds about every 10 minutes), record its animation, and hand the clip
-    to send(text, file). A failure just means no clip."""
+    to send(text, file); text is "Batter vs Pitcher: RESULT" as a link to the play. A failure just means no clip."""
     try:
         if not pitch or swing is None:
             print(f"play clip: game {code} result has no pitch/swing (an auto?), no clip")
@@ -442,7 +442,8 @@ async def _make_clip(code, pitch, swing, floor, send, caption=None) -> None:
         if not out:
             return
         data, kind, _ = out
-        text = (caption(row) + chr(10) if caption else "") + f"[Watch this play on MLN Gameday](<{pioball_clip.deep_link(code, n)}>)"
+        label = f"{row.get('batter_name')} vs {row.get('pitcher_name')}: {row.get('result')}".replace("[", "(").replace("]", ")")
+        text = f"[{label}](<{pioball_clip.deep_link(code, n)}>)"   # the line itself is the Gameday link
         await send(text, discord.File(io.BytesIO(data), filename=f"play.{kind}"))
         print(f"play clip: posted play {n} ({len(data) / 1024:.0f} KB {kind}, {time.time() - t0:.0f}s after the result)")
     except Exception as e:
@@ -450,10 +451,10 @@ async def _make_clip(code, pitch, swing, floor, send, caption=None) -> None:
 
 
 async def _post_clip(msg, g: dict) -> None:
-    """Our at-bat: reply to the graded results image with the play's clip."""
+    """Our at-bat: post the play's clip right after the graded results image, in the same channel."""
     p = g["pitch_row"]
     await _make_clip(p.get("game_code"), g.get("pitch"), (g.get("actual") or {}).get("swing"), p.get("after_play_num"),
-                     lambda text, f: msg.reply(text, file=f, mention_author=False))
+                     lambda text, f: msg.channel.send(text, file=f))
 
 
 async def _post_pitching_clip(code, parsed: dict) -> None:
@@ -465,9 +466,7 @@ async def _post_pitching_clip(code, parsed: dict) -> None:
         channel = bot.get_channel(_post_channel or RESULTS_CHANNEL_ID) or await bot.fetch_channel(_post_channel or RESULTS_CHANNEL_ID)
         await channel.send(text, file=f)
 
-    def caption(r):
-        return f"**{r.get('batter_name')}** ({r.get('off_team_abbr')}) vs **{r.get('pitcher_name')}**: {r.get('result')}"
-    await _make_clip(code, parsed["pitch"], parsed.get("swing"), floor, send, caption)
+    await _make_clip(code, parsed["pitch"], parsed.get("swing"), floor, send)
 
 
 async def _post_graded(channel, g: dict) -> None:
@@ -647,6 +646,40 @@ async def _rebuild_timers() -> None:
     for m in msgs[-80:]:
         _timer_observe(m)
     print(f"timers rebuilt from {len(msgs)} messages: {_timers.describe(datetime.now(timezone.utc))}")
+    try:
+        await _restore_feed_state(msgs[-80:])
+    except Exception as e:
+        print(f"feed state restore failed: {e!r}")
+
+
+async def _restore_feed_state(msgs: list) -> None:
+    """After a (re)start the bot has missed the current plate appearance's "Batter Up!", so _batting_team is unset and no pitch
+    row is open: the PA's result then finds nothing to grade and no clip/results post goes out until somebody guesses. Replay the
+    newest feed messages to recover whose at-bat it is, and if our at-bat is up and unresolved, open its pitch row now."""
+    global _batting_team, _last_feed_result
+    team, pending = None, False
+    for m in msgs:
+        if m.author == bot.user:
+            continue
+        text = _message_text(m)
+        parsed = swing_game.parse_feed(text) if text else None
+        if not parsed:
+            continue
+        if parsed["kind"] == "batter_up":
+            team, pending = parsed["team"], True
+        elif parsed["kind"] == "result":
+            pending = False
+            _last_feed_result = {"pitch": parsed["pitch"], "swing": parsed.get("swing"),
+                                 "at": m.created_at.timestamp(), "game_code": None}
+    if team is None:
+        return
+    _batting_team = team
+    live = await _live_game()
+    if _last_feed_result and live and _last_feed_result["game_code"] is None:
+        _last_feed_result["game_code"] = live["game_code"]
+    if live and pending and team == swing_game.TEAM_ABBREV:
+        await asyncio.to_thread(swing_game.open_for_batter_up, live)
+    print(f"feed state restored: {team} batting, {'our at-bat open, pitch row ensured' if pending and team == swing_game.TEAM_ABBREV else 'nothing to open'}")
 
 
 async def _reminder_channel(game: dict):
