@@ -4984,10 +4984,15 @@ def last_n_combined_chart(
 
 def _slice_counts(all_theta: list[float]) -> list[int]:
     """How many of the given (already angle-mapped) points fall in each of the
-    ten fixed 36-degree slices, indexed from the 12-o'clock spoke clockwise."""
+    ten fixed 36-degree slices, indexed from the 12-o'clock spoke clockwise. A point exactly on a spoke belongs to the slice
+    that ENDS there (pitch 500 is in 401-500, 1000 in 901-1000), matching ZONES' (v-1)//100 and the zone charts."""
     counts = [0] * 10
     for t in all_theta:
-        counts[int((t % 360.0) // 36.0) % 10] += 1
+        full = t >= 360.0 - 1e-9 and t % 360.0 < 1e-9 or abs(t - 360.0) < 1e-9   # a full turn (pitch 1000) is the last slice's end
+        t = 360.0 if full else t % 360.0
+        # exactly 0 stays in the first slice; any other multiple of 36 closes the slice before it
+        idx = 0 if t == 0.0 else int(math.ceil(t / 36.0 - 1e-9)) - 1
+        counts[max(0, min(9, idx))] += 1
     return counts
 
 
