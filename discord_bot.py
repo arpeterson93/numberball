@@ -435,17 +435,17 @@ async def pitcher_shadow_result(interaction: discord.Interaction, name: str | No
                         game_code="Game whose leverage to use (defaults to the active game set via /game set)",
                         value_width="Window around the last pitch (default 100)",
                         delta_width="Window around the last delta (default 100)",
-                        layout="Two phone-sized images (default) or one wide sheet")
+                        layout="One wide sheet (default) or phone-sized images")
 @app_commands.choices(value_width=_value_bucket_choices, delta_width=_delta_bucket_choices,
-                       layout=[app_commands.Choice(name="Phone (2 images)", value="phone"),
-                               app_commands.Choice(name="One sheet", value="sheet")],
+                       layout=[app_commands.Choice(name="One sheet", value="sheet"),
+                               app_commands.Choice(name="Phone (3 images)", value="phone")],
                        leverage=[app_commands.Choice(name="Low (under 0.5)", value="low"),
                                  app_commands.Choice(name="Med (0.5 to 1.0)", value="med"),
                                  app_commands.Choice(name="High (1.0 and up)", value="high")])
 @app_commands.autocomplete(name=_player_autocomplete)
 async def pitcher_glance(interaction: discord.Interaction, name: str | None = None, implied: bool = False,
                           leverage: str | None = None, value_width: int | None = None,
-                          delta_width: int | None = None, layout: str = "phone", game_code: int | None = None) -> None:
+                          delta_width: int | None = None, layout: str = "sheet", game_code: int | None = None) -> None:
     await interaction.response.defer()
     gid = game_code if game_code is not None else await asyncio.to_thread(_active_game)
     now = await asyncio.to_thread(_game_leverage, gid) if leverage is None and gid is not None else None
