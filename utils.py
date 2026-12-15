@@ -3720,7 +3720,8 @@ def highlow_hazard_chart(stats: dict) -> go.Figure:
     return fig
 
 
-def highlow_trace_chart(df: pd.DataFrame, threshold: float = 500, n: int = 30) -> go.Figure:
+def highlow_trace_chart(df: pd.DataFrame, threshold: float = 500, n: int = 30,
+                        deadband: float = 0) -> go.Figure:
     """Vertical pitch trace: the last n pitches as value (1-1000) over time, the
     threshold drawn across, markers colored high/low, dotted lines at game starts."""
     d = df[df["pitch"].notna() & (df["pitch"] != 0)]
@@ -3731,11 +3732,17 @@ def highlow_trace_chart(df: pd.DataFrame, threshold: float = 500, n: int = 30) -
         return go.Figure()
     y = d["pitch"].astype(float).to_numpy()
     x = list(range(1, len(y) + 1))
+    # Same side rule as highlow_run_stats: inside the dead band counts as neither side.
+    in_band = [deadband > 0 and (threshold - deadband) <= v < (threshold + deadband) for v in y]
     colors = [HL_HIGH_COLOR if v >= threshold else HL_LOW_COLOR for v in y]
     fig = go.Figure()
+    if deadband > 0:
+        fig.add_hrect(y0=max(threshold - deadband, 0), y1=min(threshold + deadband, 1000),
+                      fillcolor="rgba(160,160,160,0.12)", line_width=0, layer="below")
     fig.add_trace(go.Scatter(x=x, y=y, mode="lines", line=dict(color="rgba(160,160,160,0.6)", width=1),
                              hoverinfo="skip", showlegend=False))
-    fig.add_trace(go.Scatter(x=x, y=y, mode="markers", marker=dict(size=9, color=colors),
+    fig.add_trace(go.Scatter(x=x, y=y, mode="markers", marker=dict(size=9, color=colors,
+                                         opacity=[0.35 if b else 1.0 for b in in_band]),
                              hovertemplate="Pitch %{x} of last " + str(len(y)) + ": %{y:.0f}<extra></extra>",
                              showlegend=False))
     fig.add_hline(y=threshold, line=dict(color="rgba(220,220,220,0.8)", width=1.2))

@@ -3080,7 +3080,7 @@ with tab_p:
                            f"{(1 - _hl['share'][_hl_cur[0]]) * 100:.0f}%.")
             else:
                 _hl_m[3].metric("Current streak", "-")
-            st.plotly_chart(utils.highlow_trace_chart(df_p_pred, threshold=_hl_thr), width="stretch",
+            st.plotly_chart(utils.highlow_trace_chart(df_p_pred, threshold=_hl_thr, deadband=_hl_db), width="stretch",
                             config={"displayModeBar": False}, key="p_hl_trace")
             st.plotly_chart(utils.highlow_runs_chart(_hl), width="stretch",
                             config={"displayModeBar": False}, key="p_hl_runs")
