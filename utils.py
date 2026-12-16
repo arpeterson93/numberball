@@ -3868,6 +3868,9 @@ def pitch_barcode_chart(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", 
                for r, g in enumerate(games)]
         fig.add_trace(go.Bar(x=shares[:, b], y=ys, orientation="h", marker=dict(color=colors[b]), width=0.85,
                              hovertext=txt, hoverinfo="text", showlegend=False), row=1, col=b + 2)
+        # pitch-weighted overall share for this band (every pitch counts once, so long games weigh more)
+        fig.add_vline(x=float(counts[:, b].sum() / counts.sum()), line=dict(color="rgba(250,250,250,0.75)", width=1, dash="dash"),
+                      row=1, col=b + 2)
         fig.update_xaxes(range=[0, mx * 1.02], showticklabels=False, showgrid=False, zeroline=False,
                          title=dict(text=labels[b], font=dict(size=10), standoff=2), side="top", row=1, col=b + 2)
     if sort == "chrono":
