@@ -162,12 +162,15 @@ async def _run_chart_command(interaction: discord.Interaction, role: str, name: 
         if df.empty:
             return "no_data", player
         fig = builder(df, **builder_kwargs)
+        note = None
+        if isinstance(fig, tuple):  # a builder may return (figure, one-line note for the message)
+            fig, note = fig
         if fig is None:
             return "no_figs", player
         buf = io.BytesIO()
         _write_png(fig, buf)
         buf.seek(0)
-        return "ok", (_player_header(player, df), buf)
+        return "ok", (_player_header(player, df) + (f"\n{note}" if note else ""), buf)
 
     status, payload = await asyncio.to_thread(_resolve_and_build)
     if status == "no_figs":
@@ -769,6 +772,35 @@ async def pitcher_zone_by_base(interaction: discord.Interaction, name: str | Non
 async def pitcher_delta_distributions(interaction: discord.Interaction, name: str | None = None,
                                        signed: bool = True) -> None:
     await _run_multi_chart_command(interaction, "pitcher", name, bot_charts.delta_distributions_figs, signed=signed)
+
+
+async def _barcode_band_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    bands = getattr(interaction.namespace, "bands", None) or 5
+    labels = utils.BARCODE_SCHEMES.get(bands, utils.BARCODE_SCHEMES[5])["labels"]
+    return [app_commands.Choice(name=lab, value=str(i)) for i, lab in enumerate(labels)]
+
+
+@pitcher_group.command(name="barcode", description="Every game as a row of colored pitches, with per-game band mix")
+@app_commands.describe(name=_NAME_HELP.format(role="pitcher"), bands="Pitch bands (default 5)",
+                        sort="Game order (default chronological)",
+                        first="Pattern: band of the first pitch", then="Pattern: band of the next pitch",
+                        highlight="Dim everything but the pattern (default on)")
+@app_commands.choices(bands=[app_commands.Choice(name="5 bands", value=5), app_commands.Choice(name="4 bands", value=4)],
+                       sort=[app_commands.Choice(name=v, value=k) for k, v in utils.BARCODE_SORTS.items()])
+@app_commands.autocomplete(name=_player_autocomplete, first=_barcode_band_autocomplete, then=_barcode_band_autocomplete)
+async def pitcher_barcode(interaction: discord.Interaction, name: str | None = None, bands: int = 5,
+                           sort: str = "chrono", first: str | None = None, then: str | None = None,
+                           highlight: bool = True) -> None:
+    try:
+        f = int(first) if first not in (None, "") else None
+        t = int(then) if then not in (None, "") else None
+    except ValueError:
+        f = t = -1
+    if any(v is not None and not 0 <= v < bands for v in (f, t)):
+        await interaction.response.send_message("Pick the pattern bands from the list.", ephemeral=True)
+        return
+    await _run_chart_command(interaction, "pitcher", name, bot_charts.pitch_barcode_fig, "barcode.png",
+                              bands=bands, sort=sort, first=f, second=t, highlight=highlight)
 
 
 @pitcher_group.command(name="cooldown", description="Pitch zone cooldown - overlay and open-cooldowns radial")

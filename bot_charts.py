@@ -463,6 +463,16 @@ def hot_zone_fig(df: pd.DataFrame, init_bucket: int = HOT_ZONE_DEFAULT_BUCKET,
 
 
 def zone_polar_fig(df: pd.DataFrame) -> go.Figure:
+def pitch_barcode_fig(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", first: int | None = None,
+                      second: int | None = None, highlight: bool = True):
+    fig, note = utils.pitch_barcode_chart(df, bands=bands, sort=sort, first=first, second=second,
+                                          highlight=highlight, row_h=12)
+    if fig is None:
+        return None
+    fig.update_layout(width=1100)
+    return fig, note
+
+
     zone_counts = df["pitch_zone"].value_counts().to_dict()
     return utils.zone_polar(zone_counts, title="Pitch Zone Frequency")
 

@@ -3762,6 +3762,139 @@ def highlow_trace_chart(df: pd.DataFrame, threshold: float = 500, n: int = 30,
     return fig
 
 
+# ── pitch barcode: every game as a row of colored pitches ────────────────────
+
+BARCODE_BG = "#0e1117"
+BARCODE_SCHEMES = {
+    5: dict(colors=["#2b5fb8", "#7fb0f0", "#8b919c", "#f2b46a", "#e0661f"],
+            labels=["1-200", "201-400", "401-600", "601-800", "801-1000"], edges=[200, 400, 600, 800]),
+    4: dict(colors=["#2b5fb8", "#7fb0f0", "#f2b46a", "#e0661f"],
+            labels=["1-250", "251-500", "501-750", "751-1000"], edges=[250, 500, 750]),
+}
+BARCODE_SORTS = {
+    "chrono": "Chronological", "high": "Most high pitches", "sticky": "Stickiest",
+    "streak": "Longest high/low streak", "count": "Most pitches",
+}
+
+
+def _barcode_blend(hex_color: str, bg: str, keep: float) -> str:
+    a = [int(hex_color[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(bg[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x * keep + y * (1 - keep)):02x}" for x, y in zip(a, b))
+
+
+def pitch_barcode_chart(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", first: int | None = None,
+                        second: int | None = None, highlight: bool = True, row_h: int = 11):
+    """One row per game, one cell per pitch in throwing order, colored by band; to the right, one column per
+    band of per-game bars (each game's share of its pitches in that band, all starting on the same line).
+    first/second are band indexes (None = any): a pitch in `first` followed by one in `second`, same game, is
+    kept bright (everything else dims) and the pitch after it gets a dot. Returns (figure, note) where note
+    summarizes the pattern (None when no pattern is picked), or (None, None) without pitches."""
+    sch = BARCODE_SCHEMES[bands]
+    colors, labels, edges = sch["colors"], sch["labels"], sch["edges"]
+    nb = len(colors)
+    d = df[df["pitch"].notna() & (df["pitch"] != 0)]
+    if d.empty:
+        return None, None
+    d = d.sort_values([c for c in ("game_id", "id") if c in d.columns])
+    games = []
+    for gid, g in d.groupby("game_id", sort=False):
+        p = g["pitch"].astype(int).to_numpy()
+        hi = p >= 500
+        run = best = 1
+        for i in range(1, len(p)):
+            run = run + 1 if hi[i] == hi[i - 1] else 1
+            best = max(best, run)
+        near = (_circ_abs_diff(p[1:], p[:-1]) <= 100) if len(p) > 1 else np.array([0.0])
+        games.append(dict(gid=gid, season=(int(g["season"].iloc[0]) if "season" in g.columns else 0), p=p,
+                          bi=np.searchsorted(edges, p, side="left"), high=hi.mean(), sticky=float(np.mean(near)),
+                          streak=best))
+    key = {"high": lambda g: -g["high"], "sticky": lambda g: -g["sticky"],
+           "streak": lambda g: -g["streak"], "count": lambda g: -len(g["p"])}.get(sort)
+    if key:
+        games = sorted(games, key=key)
+    n = len(games)
+    maxn = max(len(g["p"]) for g in games)
+
+    pat = first is not None or second is not None
+    occ = withf = 0
+    hit_games = set()
+    foll = np.zeros(nb)
+    base = np.zeros(nb)
+    Z = np.full((n, maxn), np.nan)
+    hover = np.full((n, maxn), "", dtype=object)
+    dots_x, dots_y = [], []
+    for r, g in enumerate(games):
+        bi, m = g["bi"], np.zeros(len(g["p"]), dtype=int)
+        for i in range(len(bi) - 1):
+            if (first is None or bi[i] == first) and (second is None or bi[i + 1] == second):
+                occ += 1
+                hit_games.add(g["gid"])
+                m[i] = m[i + 1] = 1
+                if i + 2 < len(bi):
+                    withf += 1
+                    foll[bi[i + 2]] += 1
+                    if m[i + 2] == 0:
+                        m[i + 2] = 2
+        for i in range(2, len(bi)):
+            base[bi[i]] += 1
+        for i, b in enumerate(bi):
+            dim = highlight and pat and m[i] == 0
+            Z[r, i] = b + (nb if dim else 0)
+            hover[r, i] = f"S{g['season']} game {g['gid']}, pitch {i + 1}: {g['p'][i]}"
+            if highlight and pat and m[i] == 2:
+                dots_x.append(i + 1)
+                dots_y.append(r)
+
+    K = 2 * nb
+    cols = colors + [_barcode_blend(c, BARCODE_BG, 0.2) for c in colors]
+    scale = []
+    for i, c in enumerate(cols):
+        scale += [[i / K, c], [(i + 1) / K, c]]
+    shares = np.array([[np.mean(g["bi"] == b) for b in range(nb)] for g in games])
+    counts = np.array([[int(np.sum(g["bi"] == b)) for b in range(nb)] for g in games])
+    mx = float(shares.max()) or 1.0
+
+    fig = make_subplots(rows=1, cols=1 + nb, shared_yaxes=True, column_widths=[0.56] + [0.44 / nb] * nb,
+                        horizontal_spacing=0.008)
+    ys = list(range(n))
+    fig.add_trace(go.Heatmap(z=Z, x=list(range(1, maxn + 1)), y=ys, colorscale=scale, zmin=-0.5, zmax=K - 0.5,
+                             showscale=False, xgap=1, ygap=1, text=hover, hoverinfo="text"), row=1, col=1)
+    if dots_x:
+        fig.add_trace(go.Scatter(x=dots_x, y=dots_y, mode="markers", hoverinfo="skip", showlegend=False,
+                                 marker=dict(size=max(4, row_h // 2), color="#fafafa")), row=1, col=1)
+    for b in range(nb):
+        txt = [f"S{g['season']} game {g['gid']}: {counts[r, b]} of {len(g['p'])} pitches ({shares[r, b] * 100:.0f}%)"
+               for r, g in enumerate(games)]
+        fig.add_trace(go.Bar(x=shares[:, b], y=ys, orientation="h", marker=dict(color=colors[b]), width=0.85,
+                             hovertext=txt, hoverinfo="text", showlegend=False), row=1, col=b + 2)
+        fig.update_xaxes(range=[0, mx * 1.02], showticklabels=False, showgrid=False, zeroline=False,
+                         title=dict(text=labels[b], font=dict(size=10), standoff=2), side="top", row=1, col=b + 2)
+    if sort == "chrono":
+        tv = [r for r, g in enumerate(games) if r == 0 or g["season"] != games[r - 1]["season"]]
+    else:
+        tv = ys
+    fig.update_xaxes(side="top", dtick=5, showgrid=False, zeroline=False, row=1, col=1)
+    fig.update_yaxes(autorange="reversed", showgrid=False, zeroline=False, showticklabels=False)
+    fig.update_yaxes(tickmode="array", tickvals=tv, ticktext=[f"S{games[r]['season']}" for r in tv],
+                     showticklabels=True, tickfont=dict(size=9), row=1, col=1)
+    fig.update_layout(
+        height=max(320, 90 + n * row_h), bargap=0, margin=dict(l=44, r=8, t=62, b=8), dragmode=False,
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        modebar_remove=["zoom2d", "pan2d", "select2d", "lasso2d", "zoomIn2d", "zoomOut2d",
+                        "autoScale2d", "resetScale2d", "toImage"],
+    )
+    note = None
+    if pat:
+        name = f"{labels[first] if first is not None else 'any'} then {labels[second] if second is not None else 'any'}"
+        note = f"{name}: {occ} time{'s' if occ != 1 else ''} in {len(hit_games)} game{'s' if len(hit_games) != 1 else ''}"
+        if withf:
+            def _mix(a):
+                return " | ".join(f"{labels[i]} {a[i] / a.sum() * 100:.0f}%" for i in range(nb))
+            note += f". Next pitch ({withf}): {_mix(foll)}. Any pitch ({int(base.sum())}): {_mix(base)}"
+    return fig, note
+
+
 # ── cooldown: distance from the trigger pitch, by pitches since ──────────────
 
 COOLDOWN_LAG_MAX = 15
