@@ -1,0 +1,41 @@
+name: Resend a session award alert
+
+# Manual only: sends one Hitter / Pitcher / Player of the Session alert again (or for the first time, when the build's own
+# push step missed it), to the usual subscribers, using the same routing as the real alert. Nothing else is resent.
+on:
+  workflow_dispatch:
+    inputs:
+      award:
+        description: 'SESSION:AWARD, e.g. 12:pitcher (award is hitter, pitcher or player)'
+        required: true
+      dry_run:
+        description: 'true: only print who would get what'
+        required: false
+        default: 'true'
+
+permissions:
+  contents: read
+
+jobs:
+  resend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/push_send.py
+            tools/push_format.py
+            docs/js/career.js
+          sparse-checkout-cone-mode: false
+      - name: Send the award alert
+        env:
+          PUSH_ENDPOINT: ${{ secrets.PUSH_ENDPOINT }}
+          PUSH_SECRET: ${{ secrets.PUSH_SECRET }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          AWARD: ${{ inputs.award }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          pip install pywebpush
+          if [ "$DRY" = "true" ]; then EXTRA=--dry-run; else EXTRA=""; fi
+          python3 -u tools/push_send.py --new-base https://mlngameday.com/data --resend-award "$AWARD" $EXTRA

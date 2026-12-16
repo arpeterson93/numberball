@@ -869,6 +869,7 @@ def main() -> int:
     ap.add_argument("--test-icon", metavar="ABBR", default="", help="with --test: give the alert that team's logo as its icon, as the real play alerts do")
     ap.add_argument("--test-sample", action="store_true", help="with --test: send the newest real play as a real-format alert instead of the labelled test text")
     ap.add_argument("--test-examples", metavar="TITLES", nargs="?", const="", help="with --test (or --dry-run alone): send one real example alert per title (separated by ; or commas, default the EXAMPLE_TITLES list) to the subscriptions under that name; with --dry-run just print them")
+    ap.add_argument("--resend-award", metavar="SESSION:AWARD", help="send one session award alert again (e.g. 12:pitcher) as if only that award were new, to the usual subscribers; nothing else is resent")
     ap.add_argument("--replay", type=int, metavar="N", help="testing: pretend the latest N plays and the latest finished game are new (no previous build needed)")
     args = ap.parse_args()
 
@@ -896,6 +897,14 @@ def main() -> int:
         done = final_games(old_meta)
         if done:
             done[sorted(done)[-1]]["is_game_final"] = False   # game codes are SSNNGG, so the biggest code is the latest game
+    elif args.resend_award:   # the previous build is the live one with the named award(s) removed, so only they count as new
+        sess_txt, _, award = args.resend_award.partition(":")
+        old_meta = json.loads(json.dumps(new_meta))
+        old_raw = list(new_raw)
+        seen = set(new_plays)
+        for row in (((old_meta.get("stats") or {}).get(sess_txt) or {}).get("batting") or []) + (((old_meta.get("stats") or {}).get(sess_txt) or {}).get("pitching") or []):
+            if row.get("award") == award:
+                row["award"] = None
     else:
         try:
             old_meta = read(args.old_base, "meta.json")
@@ -960,7 +969,7 @@ def main() -> int:
             print(f"push: no session award / recap alerts this run ({exc})")
     try:   # new feats: rows in the new accomplishments.json the baseline did not have (no baseline file = none this run)
         new_acc = read(new_base, "accomplishments.json")
-        old_acc = new_acc[:-3] if args.replay else read(args.old_base, "accomplishments.json")
+        old_acc = new_acc[:-3] if args.replay else new_acc if args.resend_award else read(args.old_base, "accomplishments.json")
         fresh = new_feats(old_acc, new_acc)
         if len(fresh) > MAX_NEW_FEATS:
             print(f"push: {len(fresh)} new feats at once (a new feat type backfilling?); no feat alerts")
