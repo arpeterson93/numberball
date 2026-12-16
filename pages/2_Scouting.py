@@ -2980,6 +2980,29 @@ with tab_p:
             if _bc_note:
                 st.caption(_bc_note)
 
+        # ── delta barcode ───────────────────────────────────────────────────
+        _perf_mark("Pitcher: Delta Barcode")
+        st.subheader("Delta Barcode")
+        _dbc_lab = utils.DELTA_BARCODE_SCHEME["labels"]
+        _dbc_c = st.columns([1.3, 1, 1, 0.8, 0.9])
+        _dbc_sort = _dbc_c[0].selectbox("Sort games", list(utils.DELTA_BARCODE_SORTS),
+                                        format_func=utils.DELTA_BARCODE_SORTS.get, key="p_dbc_sort")
+        _dbc_first = _dbc_c[1].selectbox("Pattern: first", [None] + list(range(5)),
+                                         format_func=lambda i: "Any" if i is None else _dbc_lab[i], key="p_dbc_first")
+        _dbc_second = _dbc_c[2].selectbox("then", [None] + list(range(5)),
+                                          format_func=lambda i: "Any" if i is None else _dbc_lab[i], key="p_dbc_second")
+        _dbc_hl = _dbc_c[3].toggle("Highlight", value=True, key="p_dbc_hl")
+        _dbc_min = _dbc_c[4].number_input("Min pitches", min_value=1, max_value=100, value=1, step=1, key="p_dbc_min")
+        _dbc_fig, _dbc_note = utils.pitch_barcode_chart(df_p_pred, kind="delta", sort=_dbc_sort, first=_dbc_first,
+                                                        second=_dbc_second, highlight=_dbc_hl,
+                                                        row_h=14 if _is_mobile else 11, min_pitches=int(_dbc_min))
+        if _dbc_fig is None:
+            st.caption("No appearances to show.")
+        else:
+            st.plotly_chart(_dbc_fig, width="stretch", config={"displayModeBar": False}, key="p_delta_barcode")
+            if _dbc_note:
+                st.caption(_dbc_note)
+
         st.divider()
         # ── pitch zone cooldown ─────────────────────────────────────────────
         _perf_mark("Pitcher: Pitch Zone Cooldown")

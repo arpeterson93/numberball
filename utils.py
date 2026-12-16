@@ -3783,38 +3783,66 @@ def _barcode_blend(hex_color: str, bg: str, keep: float) -> str:
     return "#" + "".join(f"{round(x * keep + y * (1 - keep)):02x}" for x, y in zip(a, b))
 
 
+DELTA_BARCODE_SCHEME = dict(
+    colors=["#7b3fa0", "#c3a0e0", "#8b919c", "#8fd6c8", "#1f9e89"],
+    labels=["-500 to -300", "-300 to -100", "-100 to 100", "100 to 300", "300 to 500"], edges=[-300, -100, 100, 300])
+DELTA_BARCODE_SORTS = {
+    "chrono": "Chronological", "big": "Biggest movers", "small": "Smallest movers", "up": "Most up moves",
+    "down": "Most down moves", "count": "Most pitches",
+}
+
+
 def pitch_barcode_chart(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", first: int | None = None,
                         second: int | None = None, highlight: bool = True, row_h: int = 11,
-                        min_pitches: int = 1):
+                        min_pitches: int = 1, kind: str = "pitch"):
     """One row per game, one cell per pitch in throwing order, colored by band; to the right, one column per
-    band of per-game bars (each game's share of its pitches in that band, all starting on the same line).
+    band of per-game bars (each game's share of its pitches in that band, all starting on the same line, with a
+    dashed line at his pitch-weighted overall share). kind="delta" colors each pitch by its signed move from the
+    previous pitch instead (the first pitch of an appearance measures from the last pitch of the one before, and
+    his very first pitch has no delta, so its cell stays blank).
     first/second are band indexes (None = any): a pitch in `first` followed by one in `second`, same game, is
     kept bright (everything else dims) and the pitch after it gets a dot. Returns (figure, note) where note
     summarizes the pattern (None when no pattern is picked), or (None, None) without pitches."""
-    sch = BARCODE_SCHEMES[bands]
+    is_delta = kind == "delta"
+    sch = DELTA_BARCODE_SCHEME if is_delta else BARCODE_SCHEMES[bands]
     colors, labels, edges = sch["colors"], sch["labels"], sch["edges"]
     nb = len(colors)
     d = df[df["pitch"].notna() & (df["pitch"] != 0)]
     if d.empty:
         return None, None
-    d = d.sort_values([c for c in ("game_id", "id") if c in d.columns])
+    d = d.sort_values([c for c in ("game_id", "id") if c in d.columns]).reset_index(drop=True)
+    allp = d["pitch"].astype(int).to_numpy()
+    dl = np.full(len(allp), np.nan)
+    for i in range(1, len(allp)):
+        dl[i] = circular_signed_delta(allp[i - 1], allp[i])
     games = []
-    for gid, g in d.groupby("game_id", sort=False):
-        p = g["pitch"].astype(int).to_numpy()
-        hi = p >= 500
-        run = best = 1
-        for i in range(1, len(p)):
-            run = run + 1 if hi[i] == hi[i - 1] else 1
-            best = max(best, run)
-        near = (_circ_abs_diff(p[1:], p[:-1]) <= 100) if len(p) > 1 else np.array([0.0])
-        games.append(dict(gid=gid, season=(int(g["season"].iloc[0]) if "season" in g.columns else 0), p=p,
-                          bi=np.searchsorted(edges, p, side="left"), high=hi.mean(), sticky=float(np.mean(near)),
-                          streak=best))
+    for gid, idx in d.groupby("game_id", sort=False).indices.items():
+        p = allp[idx]
+        v = dl[idx] if is_delta else p.astype(float)
+        ok = ~np.isnan(v)
+        bi = np.full(len(p), -1)
+        bi[ok] = np.searchsorted(edges, v[ok], side="left")
+        gd = dict(gid=gid, season=(int(d["season"].iloc[idx[0]]) if "season" in d.columns else 0), p=p, v=v,
+                  bi=bi, prev=np.concatenate([[0], allp[:-1]])[idx])
+        if is_delta:
+            vv = v[ok]
+            gd.update(up=float(np.mean(vv > 0)) if len(vv) else 0.0, down=float(np.mean(vv < 0)) if len(vv) else 0.0,
+                      big=float(np.mean(np.abs(vv))) if len(vv) else 0.0)
+        else:
+            hi = p >= 500
+            run = best = 1
+            for i in range(1, len(p)):
+                run = run + 1 if hi[i] == hi[i - 1] else 1
+                best = max(best, run)
+            near = (_circ_abs_diff(p[1:], p[:-1]) <= 100) if len(p) > 1 else np.array([0.0])
+            gd.update(high=hi.mean(), sticky=float(np.mean(near)), streak=best)
+        games.append(gd)
     games = [g for g in games if len(g["p"]) >= min_pitches]
     if not games:
         return None, None
-    key = {"high": lambda g: -g["high"], "sticky": lambda g: -g["sticky"],
-           "streak": lambda g: -g["streak"], "count": lambda g: -len(g["p"])}.get(sort)
+    key = {"high": lambda g: -g["high"], "sticky": lambda g: -g["sticky"], "streak": lambda g: -g["streak"],
+           "count": lambda g: -len(g["p"]), "big": lambda g: -g.get("big", 0), "small": lambda g: g.get("big", 0),
+           "up": lambda g: -g.get("up", 0), "down": lambda g: -g.get("down", 0)}.get(sort)
     if key:
         games = sorted(games, key=key)
     n = len(games)
@@ -3831,6 +3859,8 @@ def pitch_barcode_chart(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", 
     for r, g in enumerate(games):
         bi, m = g["bi"], np.zeros(len(g["p"]), dtype=int)
         for i in range(len(bi) - 1):
+            if bi[i] < 0 or bi[i + 1] < 0:
+                continue
             if (first is None or bi[i] == first) and (second is None or bi[i + 1] == second):
                 occ += 1
                 hit_games.add(g["gid"])
@@ -3843,9 +3873,14 @@ def pitch_barcode_chart(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", 
         for i in range(2, len(bi)):
             base[bi[i]] += 1
         for i, b in enumerate(bi):
+            if b < 0:
+                hover[r, i] = f"S{g['season']} game {g['gid']}, pitch {i + 1}: {g['p'][i]} (first pitch, no delta)"
+                continue
             dim = highlight and pat and m[i] == 0
             Z[r, i] = b + (nb if dim else 0)
-            hover[r, i] = f"S{g['season']} game {g['gid']}, pitch {i + 1}: {g['p'][i]}"
+            hover[r, i] = (f"S{g['season']} game {g['gid']}, pitch {i + 1}: {g['v'][i]:+.0f} "
+                           f"({g['prev'][i]} to {g['p'][i]})" if is_delta
+                           else f"S{g['season']} game {g['gid']}, pitch {i + 1}: {g['p'][i]}")
             if highlight and pat and m[i] == 2:
                 dots_x.append(i + 1)
                 dots_y.append(r)
@@ -3855,8 +3890,9 @@ def pitch_barcode_chart(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", 
     scale = []
     for i, c in enumerate(cols):
         scale += [[i / K, c], [(i + 1) / K, c]]
-    shares = np.array([[np.mean(g["bi"] == b) for b in range(nb)] for g in games])
     counts = np.array([[int(np.sum(g["bi"] == b)) for b in range(nb)] for g in games])
+    tots = np.maximum(1, counts.sum(axis=1))
+    shares = counts / tots[:, None]
     mx = float(shares.max()) or 1.0
 
     fig = make_subplots(rows=1, cols=1 + nb, shared_yaxes=True, column_widths=[0.56] + [0.44 / nb] * nb,
@@ -3868,15 +3904,16 @@ def pitch_barcode_chart(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", 
         fig.add_trace(go.Scatter(x=dots_x, y=dots_y, mode="markers", hoverinfo="skip", showlegend=False,
                                  marker=dict(size=max(4, row_h // 2), color="#fafafa")), row=1, col=1)
     for b in range(nb):
-        txt = [f"S{g['season']} game {g['gid']}: {counts[r, b]} of {len(g['p'])} pitches ({shares[r, b] * 100:.0f}%)"
+        txt = [f"S{g['season']} game {g['gid']}: {counts[r, b]} of {tots[r]} ({shares[r, b] * 100:.0f}%)"
                for r, g in enumerate(games)]
         fig.add_trace(go.Bar(x=shares[:, b], y=ys, orientation="h", marker=dict(color=colors[b]), width=0.85,
                              hovertext=txt, hoverinfo="text", showlegend=False), row=1, col=b + 2)
         # pitch-weighted overall share for this band (every pitch counts once, so long games weigh more)
-        fig.add_vline(x=float(counts[:, b].sum() / counts.sum()), line=dict(color="rgba(250,250,250,0.75)", width=1, dash="dash"),
-                      row=1, col=b + 2)
+        fig.add_vline(x=float(counts[:, b].sum() / max(1, counts.sum())),
+                      line=dict(color="rgba(250,250,250,0.75)", width=1, dash="dash"), row=1, col=b + 2)
         fig.update_xaxes(range=[0, mx * 1.02], showticklabels=False, showgrid=False, zeroline=False,
-                         title=dict(text=labels[b], font=dict(size=10), standoff=2), side="top", row=1, col=b + 2)
+                         title=dict(text=f"<b>{counts[:, b].sum() / max(1, counts.sum()) * 100:.0f}%</b><br>{labels[b]}",
+                                    font=dict(size=10), standoff=2), side="top", row=1, col=b + 2)
     if sort == "chrono":
         tv = [r for r, g in enumerate(games) if r == 0 or g["season"] != games[r - 1]["season"]]
     else:
@@ -3886,7 +3923,7 @@ def pitch_barcode_chart(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", 
     fig.update_yaxes(tickmode="array", tickvals=tv, ticktext=[f"S{games[r]['season']}" for r in tv],
                      showticklabels=True, tickfont=dict(size=9), row=1, col=1)
     fig.update_layout(
-        height=max(320, 90 + n * row_h), bargap=0, margin=dict(l=44, r=8, t=62, b=8), dragmode=False,
+        height=max(320, 90 + n * row_h), bargap=0, margin=dict(l=44, r=8, t=76, b=8), dragmode=False,
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         modebar_remove=["zoom2d", "pan2d", "select2d", "lasso2d", "zoomIn2d", "zoomOut2d",
                         "autoScale2d", "resetScale2d", "toImage"],

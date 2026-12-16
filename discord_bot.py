@@ -804,6 +804,34 @@ async def pitcher_barcode(interaction: discord.Interaction, name: str | None = N
                               bands=bands, sort=sort, first=f, second=t, highlight=highlight, min_pitches=min_pitches)
 
 
+async def _delta_barcode_band_autocomplete(interaction: discord.Interaction,
+                                            current: str) -> list[app_commands.Choice[str]]:
+    return [app_commands.Choice(name=lab, value=str(i)) for i, lab in enumerate(utils.DELTA_BARCODE_SCHEME["labels"])]
+
+
+@pitcher_group.command(name="delta-barcode", description="Every game as a row of colored pitch moves (deltas)")
+@app_commands.describe(name=_NAME_HELP.format(role="pitcher"), sort="Game order (default chronological)",
+                        first="Pattern: delta band of the first pitch", then="Pattern: delta band of the next pitch",
+                        highlight="Dim everything but the pattern (default on)",
+                        min_pitches="Skip appearances with fewer pitches than this (default 1)")
+@app_commands.choices(sort=[app_commands.Choice(name=v, value=k) for k, v in utils.DELTA_BARCODE_SORTS.items()])
+@app_commands.autocomplete(name=_player_autocomplete, first=_delta_barcode_band_autocomplete,
+                           then=_delta_barcode_band_autocomplete)
+async def pitcher_delta_barcode(interaction: discord.Interaction, name: str | None = None, sort: str = "chrono",
+                                 first: str | None = None, then: str | None = None, highlight: bool = True,
+                                 min_pitches: app_commands.Range[int, 1, 100] = 1) -> None:
+    try:
+        f = int(first) if first not in (None, "") else None
+        t = int(then) if then not in (None, "") else None
+    except ValueError:
+        f = t = -1
+    if any(v is not None and not 0 <= v < 5 for v in (f, t)):
+        await interaction.response.send_message("Pick the pattern bands from the list.", ephemeral=True)
+        return
+    await _run_chart_command(interaction, "pitcher", name, bot_charts.delta_barcode_fig, "delta_barcode.png",
+                              sort=sort, first=f, second=t, highlight=highlight, min_pitches=min_pitches)
+
+
 @pitcher_group.command(name="cooldown", description="Pitch zone cooldown - overlay and open-cooldowns radial")
 @app_commands.describe(name=_NAME_HELP.format(role="pitcher"), bucket="Bucket size (same as Hot Zone Pitch Matrix)",
                         by_category="Also include one CDF chart per result category")
