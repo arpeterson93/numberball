@@ -463,9 +463,9 @@ def hot_zone_fig(df: pd.DataFrame, init_bucket: int = HOT_ZONE_DEFAULT_BUCKET,
 
 
 def pitch_barcode_fig(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", first: int | None = None,
-                      second: int | None = None, highlight: bool = True):
+                      second: int | None = None, highlight: bool = True, min_pitches: int = 1):
     fig, note = utils.pitch_barcode_chart(df, bands=bands, sort=sort, first=first, second=second,
-                                          highlight=highlight, row_h=12)
+                                          highlight=highlight, row_h=12, min_pitches=min_pitches)
     if fig is None:
         return None
     fig.update_layout(width=1100)

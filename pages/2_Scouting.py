@@ -2956,7 +2956,7 @@ with tab_p:
         # ── pitch barcode ───────────────────────────────────────────────────
         _perf_mark("Pitcher: Pitch Barcode")
         st.subheader("Pitch Barcode")
-        _bc_c = st.columns([1, 1.3, 1.1, 1.1, 0.8])
+        _bc_c = st.columns([1, 1.2, 1, 1, 0.8, 0.9])
         _bc_bands = _bc_c[0].radio("Bands", [5, 4], horizontal=True, format_func=lambda v: f"{v} bands",
                                    key="p_bc_bands")
         _bc_lab = utils.BARCODE_SCHEMES[_bc_bands]["labels"]
@@ -2969,11 +2969,12 @@ with tab_p:
                                         format_func=lambda i: "Any" if i is None else _bc_lab[i],
                                         key=f"p_bc_second_{_bc_bands}")
         _bc_hl = _bc_c[4].toggle("Highlight", value=True, key="p_bc_hl")
+        _bc_min = _bc_c[5].number_input("Min pitches", min_value=1, max_value=100, value=1, step=1, key="p_bc_min")
         _bc_fig, _bc_note = utils.pitch_barcode_chart(df_p_pred, bands=_bc_bands, sort=_bc_sort, first=_bc_first,
                                                       second=_bc_second, highlight=_bc_hl,
-                                                      row_h=14 if _is_mobile else 11)
+                                                      row_h=14 if _is_mobile else 11, min_pitches=int(_bc_min))
         if _bc_fig is None:
-            st.caption("No pitches yet.")
+            st.caption("No appearances to show.")
         else:
             st.plotly_chart(_bc_fig, width="stretch", config={"displayModeBar": False}, key="p_barcode")
             if _bc_note:

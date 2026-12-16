@@ -784,13 +784,14 @@ async def _barcode_band_autocomplete(interaction: discord.Interaction, current: 
 @app_commands.describe(name=_NAME_HELP.format(role="pitcher"), bands="Pitch bands (default 5)",
                         sort="Game order (default chronological)",
                         first="Pattern: band of the first pitch", then="Pattern: band of the next pitch",
-                        highlight="Dim everything but the pattern (default on)")
+                        highlight="Dim everything but the pattern (default on)",
+                        min_pitches="Skip appearances with fewer pitches than this (default 1)")
 @app_commands.choices(bands=[app_commands.Choice(name="5 bands", value=5), app_commands.Choice(name="4 bands", value=4)],
                        sort=[app_commands.Choice(name=v, value=k) for k, v in utils.BARCODE_SORTS.items()])
 @app_commands.autocomplete(name=_player_autocomplete, first=_barcode_band_autocomplete, then=_barcode_band_autocomplete)
 async def pitcher_barcode(interaction: discord.Interaction, name: str | None = None, bands: int = 5,
                            sort: str = "chrono", first: str | None = None, then: str | None = None,
-                           highlight: bool = True) -> None:
+                           highlight: bool = True, min_pitches: app_commands.Range[int, 1, 100] = 1) -> None:
     try:
         f = int(first) if first not in (None, "") else None
         t = int(then) if then not in (None, "") else None
@@ -800,7 +801,7 @@ async def pitcher_barcode(interaction: discord.Interaction, name: str | None = N
         await interaction.response.send_message("Pick the pattern bands from the list.", ephemeral=True)
         return
     await _run_chart_command(interaction, "pitcher", name, bot_charts.pitch_barcode_fig, "barcode.png",
-                              bands=bands, sort=sort, first=f, second=t, highlight=highlight)
+                              bands=bands, sort=sort, first=f, second=t, highlight=highlight, min_pitches=min_pitches)
 
 
 @pitcher_group.command(name="cooldown", description="Pitch zone cooldown - overlay and open-cooldowns radial")

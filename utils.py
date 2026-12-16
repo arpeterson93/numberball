@@ -3784,7 +3784,8 @@ def _barcode_blend(hex_color: str, bg: str, keep: float) -> str:
 
 
 def pitch_barcode_chart(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", first: int | None = None,
-                        second: int | None = None, highlight: bool = True, row_h: int = 11):
+                        second: int | None = None, highlight: bool = True, row_h: int = 11,
+                        min_pitches: int = 1):
     """One row per game, one cell per pitch in throwing order, colored by band; to the right, one column per
     band of per-game bars (each game's share of its pitches in that band, all starting on the same line).
     first/second are band indexes (None = any): a pitch in `first` followed by one in `second`, same game, is
@@ -3809,6 +3810,9 @@ def pitch_barcode_chart(df: pd.DataFrame, bands: int = 5, sort: str = "chrono", 
         games.append(dict(gid=gid, season=(int(g["season"].iloc[0]) if "season" in g.columns else 0), p=p,
                           bi=np.searchsorted(edges, p, side="left"), high=hi.mean(), sticky=float(np.mean(near)),
                           streak=best))
+    games = [g for g in games if len(g["p"]) >= min_pitches]
+    if not games:
+        return None, None
     key = {"high": lambda g: -g["high"], "sticky": lambda g: -g["sticky"],
            "streak": lambda g: -g["streak"], "count": lambda g: -len(g["p"])}.get(sort)
     if key:
