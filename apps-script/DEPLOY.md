@@ -93,3 +93,23 @@ someone types, so two people who type "Alex" share one list, and anyone who
 guesses a name can read or overwrite that list. Nothing sensitive is stored -
 it is a list of player IDs. The page says as much in its favorites panel. If
 that ever stops being acceptable, the fix is a real login, not a longer key.
+
+---
+
+## Feedback / bug reports (Discord + Drive + sheet)
+
+The bug icon on the site posts to this same web app (`action: feedback_submit`). Setup, once:
+
+1. **Discord webhook.** In your server: right-click the private channel (or its gear icon) -> **Edit Channel** ->
+   **Integrations** -> **Webhooks** -> **New Webhook** -> name it "MLN Gameday feedback" -> **Copy Webhook URL**.
+   Treat that URL like a password (anyone with it can post to the channel).
+2. **Store it.** Apps Script editor -> **Project Settings** (gear) -> **Script Properties** -> **Add script property**:
+   name `DISCORD_FEEDBACK_WEBHOOK`, value = the URL. Save.
+3. **Authorize Drive.** Paste the updated `Code.gs`, pick **authorizeFeedbackSetup** in the function dropdown, click **Run**,
+   and accept the permission prompt (it adds Drive access). The log prints the screenshot folder's URL.
+4. **Redeploy:** Deploy -> Manage deployments -> pencil -> **New version** -> Deploy (same `/exec` URL).
+5. **Test** from the live site (Settings -> Feedback -> Send). A row appears on the `feedback` tab, a post in Discord.
+
+Triage by filling the `status` / `notes` columns on the `feedback` tab. Screenshots live in the private Drive folder
+"MLN Gameday feedback screenshots" (id kept in Script Property `FEEDBACK_FOLDER_ID`). Rotate the webhook any time by deleting
+it in Discord and updating the script property.

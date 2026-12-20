@@ -784,6 +784,7 @@ html:has(.modal:not([hidden])){overflow:hidden;}
 .settings-row[hidden]{display:none;}
 /* Settings > About: list of explainers, and the article view that replaces it. */
 .about-list{display:flex;flex-direction:column;gap:8px;}
+.about-credit{margin:10px 0 0;text-align:center;font-size:11.5px;color:var(--muted);}
 .about-item{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 14px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);font-size:14px;font-weight:700;cursor:pointer;}
 .about-item:hover,.about-item:focus-visible{border-color:var(--border-hover);background:var(--tint);}
 .about-chev{font-size:20px;line-height:1;color:var(--muted);}
@@ -3707,3 +3708,50 @@ button.aw-row.aw-gold:hover,button.aw-row.aw-silver:hover{filter:brightness(0.96
 .sv-link{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 2;}
 .stats-table tbody tr.xt-gs td:first-child{box-shadow:inset 3px 0 0 var(--accent);}
 @media (max-width:700px){.sv-lbl{flex-basis:64px;font-size:10.5px;}.sv-pa{min-width:23px;height:22px;font-size:9.5px;}}
+
+/* ---- Feedback / bug report (feedback.js) ----
+   Bug icon button: same quiet corner-icon language as .catchup-info. One class for all three modals; each gets its own offset. */
+.fb-icon-btn{
+  position:absolute;z-index:2;top:8px;
+  border:none;background:transparent;color:var(--muted);
+  width:30px;height:30px;padding:6px;cursor:pointer;border-radius:6px;
+}
+.fb-icon-btn:hover{color:var(--text);background:var(--tint);}
+.fb-icon-btn svg{width:100%;height:100%;}
+#replay-modal .fb-icon-btn{right:226px;}
+#scorecard-modal .fb-icon-btn{right:46px;}
+#scorecard-title{padding-right:84px;}   /* clear the bug + close icons */
+/* Player modal: no header icon (the team-coloured band is already busy) - a quiet footer link under the scrolling body instead. */
+.pm-foot{flex-shrink:0;display:flex;justify-content:flex-end;padding:5px 14px;border-top:1px solid var(--border);}
+.pm-foot .link-btn{font-size:11.5px;font-weight:600;color:var(--muted);}
+.pm-foot .link-btn:hover{color:var(--text);text-decoration:underline;}
+@media (max-width:640px){
+  #replay-modal .fb-icon-btn{right:190px;top:14px;}
+  #scorecard-modal .fb-icon-btn{top:14px;}
+}
+
+/* Above every other modal (player 26, replay-over-player 27) but under the toast (30). */
+.fb-modal{z-index:29;}
+.fb-modal .modal-card{max-width:480px;}
+#fb-form,#fb-done{display:flex;flex-direction:column;gap:14px;}
+#fb-form[hidden],#fb-done[hidden]{display:none;}
+.fb-type{display:flex;width:fit-content;margin:0 auto;gap:0;border:1px solid var(--border);border-radius:6px;overflow:hidden;}
+.fb-type-btn{padding:7px 22px;font-size:13px;font-weight:700;border:none;background:var(--card);color:var(--muted);cursor:pointer;}
+.fb-type-btn + .fb-type-btn{border-left:1px solid var(--border);}
+.fb-type-btn.on{background:var(--accent);color:#fff;}
+.fb-field{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;}
+.fb-field em{font-weight:500;font-style:normal;color:var(--muted);}
+.fb-field textarea{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font:inherit;font-size:14px;font-weight:400;color:var(--text);background:var(--card);resize:vertical;min-height:96px;}
+.fb-field select,.fb-field input[type=text]{font-size:14px;font-weight:400;}
+.fb-count{align-self:flex-end;font-size:11px;font-weight:500;color:var(--muted);}
+.fb-shot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.fb-thumb{display:inline-flex;align-items:center;gap:8px;}
+.fb-thumb[hidden]{display:none;}
+.fb-hp{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;}
+.fb-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px;}
+.fb-status{font-size:12.5px;color:var(--muted);}
+.fb-status.fb-bad{color:var(--red);font-weight:600;}
+.fb-send{background:var(--accent);color:#fff;border-color:var(--accent);padding:8px 22px;}
+.fb-send:disabled{opacity:0.55;}
+/* 16px on touch so iOS doesn't zoom the page when a field is focused. */
+@media (pointer:coarse){.fb-field textarea,.fb-field select,.fb-field input[type=text]{font-size:16px;}}

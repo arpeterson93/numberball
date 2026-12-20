@@ -18124,6 +18124,44 @@
 
   // Gear icon: Manage Favorites, Dark/Light Mode, Slideshow speed - same
   // simple open/close pattern as the Favorites panel itself.
+  // What the feedback form (feedback.js) attaches: which modal the visitor is in and a link that rebuilds that exact view.
+  // Topmost wins: replay over player (class over-player) > player > replay > scorecard > the plain page.
+  function feedbackContext() {
+    var vis = function (id) { var el = $(id); return !!el && !el.hidden; };
+    var out = { modal: "page", link: location.href, built: (data && data.meta && data.meta.built_at) || "", extra: { view: activeView, allTime: !!allTime, debug: getDebugMode() } };
+    var seasonOf = function (code) { var n = parseInt(String(code).slice(0, 2), 10); return isNaN(n) ? null : n; };
+    var replayEl = $("replay-modal");
+    var replayOnTop = vis("replay-modal") && (!vis("career-modal") || (replayEl && replayEl.classList.contains("over-player")));
+    if (replayOnTop) {
+      out.modal = "replay";
+      out.link = replayShareUrl() || location.href;
+      var slide = replay.slides && replay.slides[replay.index];
+      var play = slide && slide.kind === "play" ? slide.play : null;
+      if (play) { out.game = String(play.game_code); out.play = play.play_num % 1000; out.season = seasonOf(play.game_code); }
+      out.extra.slide = slide ? slide.kind : "";
+      out.extra.slideIndex = replay.index;
+    } else if (vis("career-modal")) {
+      out.modal = "player";
+      var pid = new URLSearchParams(location.search).get("player");
+      if (pid) out.player = Number(pid);
+      out.link = location.href;
+    } else if (vis("scorecard-modal") && scorecard.gameCode) {
+      out.modal = "scorecard";
+      out.game = String(scorecard.gameCode);
+      out.season = seasonOf(scorecard.gameCode);
+      var link = new URL(location.href);
+      link.search = "";
+      link.searchParams.set("game", String(scorecard.gameCode));
+      link.searchParams.set("view", "scorecard");
+      if (scorecard.activeTab && scorecard.activeTab !== "batting") link.searchParams.set("tab", scorecard.activeTab);
+      out.link = link.toString();
+    } else {
+      out.season = season.active || season.current || null;
+      if (out.season == null && allTime) out.season = "all-time";
+    }
+    return out;
+  }
+
   function wireSettings() {
     var modal = $("settings-modal");
     var openBtn = $("settings-btn");
@@ -18135,6 +18173,17 @@
       modal.hidden = false;
     });
     $("settings-close").addEventListener("click", closeSettings);
+    // Feedback form (feedback.js): its own Settings chip carries data-feedback; this just gives it the page's context and gets Settings
+    // out of its way. A replay that is open keeps its place - it is paused so the play being reported stays on screen.
+    if (window.MLNFeedback) {
+      window.MLNFeedback.setProvider({
+        context: feedbackContext,
+        onOpen: function (c) {
+          closeSettings();
+          if (c.modal === "replay" && replay && !replay.paused) setReplayPaused(true);
+        },
+      });
+    }
     modal.addEventListener("click", function (e) { if (e.target === modal) closeSettings(); });
     // Favorites' own click handler (favorites.js) opens #fav-modal on this
     // same button - this just closes Settings out of the way first so the

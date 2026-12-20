@@ -58,6 +58,9 @@ function doPost(e) {
     // Sent as text/plain so the browser skips the CORS preflight Apps Script
     // cannot answer; the body is still JSON.
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (body.action === 'feedback_submit') {
+      return json_(feedbackSubmit_(body));
+    }
     if (String(body.action || '').indexOf('push_') === 0) {
       return json_(pushAction_(body));
     }
@@ -75,6 +78,178 @@ function doPost(e) {
   } catch (err) {
     return json_({ error: String(err) });
   }
+}
+
+// ── feedback / bug reports ────────────────────────────────────────────────────
+//
+// The site's bug icon (replay, scorecard and player modals) and Settings > Feedback
+// POST { action: 'feedback_submit', ... } here. Each report becomes:
+//   - a row on the 'feedback' sheet tab (the permanent record; status/notes columns are yours to fill in),
+//   - an optional screenshot saved to a private Drive folder (FEEDBACK_FOLDER_ID in Script Properties,
+//     created on first use if missing),
+//   - a Discord post (webhook URL in Script Properties as DISCORD_FEEDBACK_WEBHOOK) with the screenshot attached.
+// Anonymous site, so abuse is handled by: a honeypot field, a per-device and a global hourly cap (CacheService),
+// size caps, a link allow-list, and no @mentions in the Discord post. Never throws at the page - returns {ok:false,error}.
+
+var FEEDBACK_SHEET = 'feedback';
+var FEEDBACK_HEADERS = ['received_at_central', 'id', 'type', 'category', 'message', 'contact', 'display_name', 'link',
+                        'context_json', 'screenshot_url', 'status', 'notes'];
+// Ids come from docs/js/feedback.js. Bugs use stat/replay/favpush/mobile/other; ideas also use player. The rest are kept
+// so older rows and any old cached copy of the page still validate.
+var FEEDBACK_CATEGORIES = {
+  stat: 'Stats',
+  replay: 'Play animation',
+  player: 'Player page',
+  favpush: 'Push notifications',
+  mobile: 'Display',
+  other: 'Other',
+  play: 'Missing or wrong play or game',
+  winprob: 'Win probability or Catch Me Up',
+  search: 'Search or All-Time filters',
+  slow: "Slow or won't load"
+};
+var FEEDBACK_TYPES = { bug: 'Bug', idea: 'Idea' };
+var FEEDBACK_MAX_MESSAGE = 1500;
+var FEEDBACK_MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+var FEEDBACK_PER_DEVICE_PER_HOUR = 5;
+var FEEDBACK_ALL_PER_HOUR = 60;
+var FEEDBACK_LINK_PREFIXES = ['https://mlngameday.com/', 'https://www.mlngameday.com/'];
+
+function feedbackSubmit_(body) {
+  try {
+    if (body.website) { return { ok: true }; }   // honeypot: real people never fill this in, bots do. Pretend success.
+
+    var type = FEEDBACK_TYPES[body.type] ? String(body.type) : 'bug';
+    var category = String(body.category || '');
+    if (!FEEDBACK_CATEGORIES[category]) { return { ok: false, error: 'pick a category' }; }
+    var message = String(body.message || '').replace(/\r\n/g, '\n').trim();
+    if (!message) { return { ok: false, error: 'write a message first' }; }
+    if (message.length > FEEDBACK_MAX_MESSAGE) { message = message.slice(0, FEEDBACK_MAX_MESSAGE); }
+    var contact = String(body.contact || '').trim().slice(0, 80);
+    var name = String(body.name || '').trim().slice(0, 60);
+    var clientId = String(body.client_id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'anon';
+    var link = String(body.link || '').trim().slice(0, 600);
+    var linkOk = FEEDBACK_LINK_PREFIXES.some(function (p) { return link.indexOf(p) === 0; }) && !/[\s()<>]/.test(link);
+    if (!linkOk) { link = ''; }
+    var context = body.context && typeof body.context === 'object' ? body.context : {};
+    var contextJson = JSON.stringify(context).slice(0, 3000);
+
+    // Hourly caps. CacheService is best-effort (not atomic), which is plenty for a league-sized site.
+    var cache = CacheService.getScriptCache();
+    var devKey = 'fb_dev_' + clientId;
+    var devCount = parseInt(cache.get(devKey) || '0', 10);
+    var allCount = parseInt(cache.get('fb_all') || '0', 10);
+    if (devCount >= FEEDBACK_PER_DEVICE_PER_HOUR) { return { ok: false, error: 'You have sent a few reports already - please try again in an hour.' }; }
+    if (allCount >= FEEDBACK_ALL_PER_HOUR) { return { ok: false, error: 'Feedback is busy right now - please try again later.' }; }
+    cache.put(devKey, String(devCount + 1), 3600);
+    cache.put('fb_all', String(allCount + 1), 3600);
+
+    var id = Utilities.formatDate(new Date(), CURSOR_TZ, 'yyMMdd-HHmmss') + '-' + Math.floor(Math.random() * 900 + 100);
+
+    var blob = null;
+    var shotUrl = '';
+    var rawImg = String(body.image_b64 || '');
+    if (rawImg) {
+      rawImg = rawImg.replace(/^data:image\/[a-z+]+;base64,/i, '');
+      if (rawImg.length > FEEDBACK_MAX_IMAGE_BYTES * 1.4) { return { ok: false, error: 'That screenshot is too large.' }; }
+      var bytes = Utilities.base64Decode(rawImg);
+      if (bytes.length > FEEDBACK_MAX_IMAGE_BYTES) { return { ok: false, error: 'That screenshot is too large.' }; }
+      blob = Utilities.newBlob(bytes, 'image/jpeg', 'feedback-' + id + '.jpg');
+      try {
+        shotUrl = feedbackFolder_().createFile(blob).getUrl();
+      } catch (driveErr) {
+        shotUrl = 'DRIVE SAVE FAILED: ' + String(driveErr).slice(0, 120);   // still lands in Discord below
+      }
+    }
+
+    var lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      var sh = feedbackSheet_();
+      sh.appendRow([
+        Utilities.formatDate(new Date(), CURSOR_TZ, 'yyyy-MM-dd HH:mm:ss'),
+        id, type, category, safeCell_(message), safeCell_(contact), safeCell_(name), link, contextJson, shotUrl, 'new', ''
+      ]);
+    } finally {
+      lock.releaseLock();
+    }
+
+    try { feedbackToDiscord_(id, type, category, message, contact, name, link, context, blob, shotUrl); } catch (dErr) { /* sheet row is the record */ }
+    return { ok: true, id: id };
+  } catch (err) {
+    return { ok: false, error: 'Could not send right now (' + String(err).slice(0, 80) + ').' };
+  }
+}
+
+function safeCell_(v) {
+  // A cell starting with = + - @ would be evaluated as a formula by Sheets.
+  v = String(v || '');
+  return /^[=+\-@]/.test(v) ? "'" + v : v;
+}
+
+function feedbackSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(FEEDBACK_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(FEEDBACK_SHEET);
+    sh.appendRow(FEEDBACK_HEADERS);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function feedbackFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('FEEDBACK_FOLDER_ID');
+  if (id) {
+    try { return DriveApp.getFolderById(id); } catch (e) { /* deleted - make a new one */ }
+  }
+  var folder = DriveApp.createFolder('MLN Gameday feedback screenshots');
+  props.setProperty('FEEDBACK_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+function feedbackToDiscord_(id, type, category, message, contact, name, link, context, blob, shotUrl) {
+  var hook = PropertiesService.getScriptProperties().getProperty('DISCORD_FEEDBACK_WEBHOOK');
+  if (!hook) { return; }
+  var where = [];
+  if (context.modal) { where.push(String(context.modal)); }
+  if (context.season) { where.push('S' + context.season); }
+  if (context.game) { where.push('game ' + context.game + (context.play ? ' play ' + context.play : '')); }
+  if (context.player) { where.push('player ' + context.player); }
+  var fields = [];
+  if (link) { fields.push({ name: 'What they were looking at', value: '[Open this view](' + link + ')' + (where.length ? ' - ' + where.join(', ') : ''), inline: false }); }
+  else if (where.length) { fields.push({ name: 'Where', value: where.join(', '), inline: false }); }
+  if (contact) { fields.push({ name: 'Contact', value: contact, inline: true }); }
+  if (name) { fields.push({ name: 'Favorites name', value: name, inline: true }); }
+  if (context.device) { fields.push({ name: 'Device', value: String(context.device).slice(0, 200), inline: false }); }
+  if (shotUrl && shotUrl.indexOf('http') === 0) { fields.push({ name: 'Screenshot (Drive)', value: '[Open in Drive](' + shotUrl + ')', inline: true }); }
+  var embed = {
+    title: FEEDBACK_TYPES[type] + ' - ' + FEEDBACK_CATEGORIES[category],
+    description: message.slice(0, 1800),
+    color: type === 'idea' ? 0x3b82f6 : 0xc8102e,
+    fields: fields,
+    footer: { text: id + (context.built ? ' - build ' + context.built : '') }
+  };
+  if (blob) { embed.image = { url: 'attachment://feedback-' + id + '.jpg' }; }
+  var payloadJson = JSON.stringify({ username: 'MLN Gameday feedback', allowed_mentions: { parse: [] }, embeds: [embed] });
+  var options = { method: 'post', muteHttpExceptions: true };
+  if (blob) {
+    // Passing a Blob in the payload object makes UrlFetchApp send multipart/form-data.
+    options.payload = { payload_json: payloadJson, 'files[0]': blob };
+  } else {
+    options.contentType = 'application/json';
+    options.payload = payloadJson;
+  }
+  UrlFetchApp.fetch(hook, options);
+}
+
+/** Run this ONCE from the Apps Script editor (select it in the function dropdown, Run) after pasting this file.
+ *  It exists only to trigger Google's one-time permission prompt for Drive and to create the screenshot folder. */
+function authorizeFeedbackSetup() {
+  var folder = feedbackFolder_();
+  feedbackSheet_();
+  Logger.log('Screenshot folder: ' + folder.getUrl());
 }
 
 // ── refresh trigger ───────────────────────────────────────────────────────────

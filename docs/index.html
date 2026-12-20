@@ -379,6 +379,11 @@
       <!-- Same methodology panel the replay modal's own (i) button opens
            (app.js's wireMethodology binds both) - reachable from here too
            since Settings is available any time, not just mid-replay. -->
+      <!-- Opens the feedback / bug report form (feedback.js picks up any data-feedback element). -->
+      <div class="settings-row">
+        <span>Feedback</span>
+        <button type="button" class="chip" id="feedback-btn" data-feedback>Send</button>
+      </div>
       <div class="settings-row">
         <span>About</span>
         <button type="button" class="icon-btn" id="settings-info" title="How this works" aria-label="How this works">
@@ -413,6 +418,7 @@
         <button type="button" class="about-item" data-about="pgsc">
           <span>Pitching Game Score (GSc)</span><span class="about-chev" aria-hidden="true">&rsaquo;</span>
         </button>
+        <p class="about-credit">MLN Gameday created by Mickey Scales</p>
       </div>
       <div id="about-article" class="about-article" hidden></div>
     </div>
@@ -493,6 +499,8 @@
         <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
       </svg>
     </button>
+    <!-- Bug icon, leftmost of the row: opens the feedback form with this play attached (feedback.js). -->
+    <button type="button" class="fb-icon-btn" data-feedback title="Send Feedback" aria-label="Send Feedback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 2 1.88 1.88"></path><path d="M14.12 3.88 16 2"></path><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"></path><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"></path><path d="M12 20v-9"></path><path d="M6.53 9C4.6 8.8 3 7.1 3 5"></path><path d="M6 13H2"></path><path d="M3 21c0-2.1 1.7-3.9 3.8-4"></path><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"></path><path d="M22 13h-4"></path><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"></path></svg></button>
     <button type="button" class="catchup-speed" id="replay-speed" title="Playback speed" aria-label="Cycle playback speed">1.0x</button>
     <button type="button" class="catchup-loop" id="replay-loop" title="Repeat: All" aria-label="Cycle repeat mode" data-mode="all">
       <svg class="icon-repeat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -611,6 +619,7 @@
 <div class="modal scorecard-modal" id="scorecard-modal" hidden>
   <div class="scorecard-card" id="scorecard-card">
     <button type="button" class="catchup-close" id="scorecard-close" aria-label="Close">&times;</button>
+    <button type="button" class="fb-icon-btn" data-feedback title="Send Feedback" aria-label="Send Feedback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 2 1.88 1.88"></path><path d="M14.12 3.88 16 2"></path><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"></path><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"></path><path d="M12 20v-9"></path><path d="M6.53 9C4.6 8.8 3 7.1 3 5"></path><path d="M6 13H2"></path><path d="M3 21c0-2.1 1.7-3.9 3.8-4"></path><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"></path><path d="M22 13h-4"></path><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"></path></svg></button>
     <div class="scorecard-title" id="scorecard-title"></div>
     <div class="scorecard-body" id="scorecard-body"></div>
   </div>
@@ -624,6 +633,7 @@
 <script src="js/push_format.js"></script>
 <script src="js/push.js"></script>
 <script src="js/trajectory.js"></script>
+<script src="js/feedback.js"></script>
 <script src="js/career.js"></script>
 <script src="js/app.js"></script>
 </body>

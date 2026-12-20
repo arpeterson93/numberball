@@ -189,7 +189,8 @@
       '<button type="button" class="ph-nav ph-prev" id="career-prev" title="Previous player" aria-label="Previous player" hidden>&#8249;</button>' +
       '<button type="button" class="ph-nav ph-next" id="career-next" title="Next player" aria-label="Next player" hidden>&#8250;</button>' +
       '<button type="button" class="ph-x" id="career-close" aria-label="Close">&times;</button></div>' +
-      '<div class="modal-body" id="career-body"></div></div>';
+      '<div class="modal-body" id="career-body"></div>' +
+      '<div class="pm-foot"><button type="button" class="link-btn" data-feedback>Send Feedback</button></div></div>';
     document.body.appendChild(m);
     $("career-close").addEventListener("click", closePlayer);
     m.addEventListener("click", function (e) { if (e.target === m) closePlayer(); });
