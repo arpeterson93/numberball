@@ -232,7 +232,7 @@ function feedbackToDiscord_(id, type, category, message, contact, name, link, co
     footer: { text: id + (context.built ? ' - build ' + context.built : '') }
   };
   if (blob) { embed.image = { url: 'attachment://feedback-' + id + '.jpg' }; }
-  var payloadJson = JSON.stringify({ username: 'MLN Gameday feedback', allowed_mentions: { parse: [] }, embeds: [embed] });
+  var payloadJson = JSON.stringify({ username: 'MLN Gameday Feedback', allowed_mentions: { parse: [] }, embeds: [embed] });
   var options = { method: 'post', muteHttpExceptions: true };
   if (blob) {
     // Passing a Blob in the payload object makes UrlFetchApp send multipart/form-data.

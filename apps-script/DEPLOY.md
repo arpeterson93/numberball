@@ -101,7 +101,7 @@ that ever stops being acceptable, the fix is a real login, not a longer key.
 The bug icon on the site posts to this same web app (`action: feedback_submit`). Setup, once:
 
 1. **Discord webhook.** In your server: right-click the private channel (or its gear icon) -> **Edit Channel** ->
-   **Integrations** -> **Webhooks** -> **New Webhook** -> name it "MLN Gameday feedback" -> **Copy Webhook URL**.
+   **Integrations** -> **Webhooks** -> **New Webhook** -> name it "MLN Gameday Feedback" -> **Copy Webhook URL**.
    Treat that URL like a password (anyone with it can post to the channel).
 2. **Store it.** Apps Script editor -> **Project Settings** (gear) -> **Script Properties** -> **Add script property**:
    name `DISCORD_FEEDBACK_WEBHOOK`, value = the URL. Save.

@@ -110,8 +110,7 @@
             '<div class="fb-actions"><span class="fb-status" id="fb-status" role="status"></span>' +
               '<button type="button" class="chip fb-send" id="fb-send">Send</button></div>' +
           "</div>" +
-          '<div id="fb-done" hidden><p class="methodology-text"><strong>Thanks - it was sent.</strong></p>' +
-            '<p class="modal-note">It goes straight to the person who runs this site.</p>' +
+          '<div id="fb-done" hidden><p class="methodology-text"><strong>Feedback submission successful.</strong></p>' +
             '<div class="fb-actions"><span></span><button type="button" class="chip" id="fb-done-close">Close</button></div></div>' +
         "</div>" +
       "</div>";
