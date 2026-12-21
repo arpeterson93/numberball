@@ -5382,12 +5382,12 @@ def _range_ring_traces(rings: list[tuple[float, float, str, float]],
         traces.append(go.Scatterpolar(
             r=[ring_r] * len(arc), theta=arc, mode="lines",
             line=dict(color="rgba(0,0,0,0.55)", width=width + 4),
-            hoverinfo="skip", showlegend=False,
+            hoverinfo="skip", showlegend=False, meta="obr",
         ))
         traces.append(go.Scatterpolar(
             r=[ring_r] * len(arc), theta=arc, mode="lines",
             line=dict(color=color, width=width),
-            hoverinfo="skip", showlegend=False,
+            hoverinfo="skip", showlegend=False, meta="obr",
         ))
     r_max = ring_r + gap
     return traces, r_max
@@ -5496,12 +5496,12 @@ def _rim_layer(
         traces.append(go.Scatterpolar(
             r=pts_r, theta=pts_theta, mode="lines",
             line=dict(color="rgba(0,0,0,0.5)", width=3.5),
-            hoverinfo="skip", showlegend=False,
+            hoverinfo="skip", showlegend=False, meta="obr",
         ))
         traces.append(go.Scatterpolar(
             r=pts_r, theta=pts_theta, mode="lines",
             line=dict(color=color, width=1.6),
-            hoverinfo="skip", showlegend=False,
+            hoverinfo="skip", showlegend=False, meta="obr",
         ))
     return traces, r_band_outer
 

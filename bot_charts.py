@@ -895,16 +895,16 @@ def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | Non
 
     if layout == "sheet":
         grid = [[("pitch", k) for k in glance.ROW_KEYS] + [("shadow", "all")],
-                [("delta", k) for k in glance.ROW_KEYS] + [("trace", "all")],
-                [("zoom", "pitch"), ("zoom", "delta")]]
+                [("delta", k) for k in glance.ROW_KEYS] + [("pswing", "all")],
+                [("zoom", "pitch"), ("zoom", "delta"), ("trace", "all")]]
         return {"glance.png": sheet("at a glance", grid)}
     return {
         "glance_pitches.png": sheet("pitches", [[("pitch", "all"), ("pitch", "similar")],
                                                 [("pitch", "result"), ("pitch", "leverage")]]),
         "glance_deltas.png": sheet("deltas", [[("delta", "all"), ("delta", "similar")],
                                               [("delta", "result"), ("delta", "leverage")],
-                                              [("shadow", "all"), ("trace", "all")]]),
-        "glance_zoom.png": sheet("last %d, in order" % glance.ZOOM_N, [[("zoom", "pitch"), ("zoom", "delta")]]),
+                                              [("shadow", "all"), ("pswing", "all")]]),
+        "glance_zoom.png": sheet("last %d, in order" % glance.ZOOM_N, [[("zoom", "pitch"), ("zoom", "delta")], [("trace", "all")]]),
     }
 
 

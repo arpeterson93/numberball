@@ -1,7 +1,8 @@
 """At a Glance: the pitcher radials looked at most often, built once for both the Scouting page and the bot's /pitcher glance.
 
 Columns are Pitches and Deltas, rows are the filters (all, after a similar previous value, after the same previous result,
-the current game's leverage bucket), plus one unfiltered Shadow delta radial and a last-30-pitches trace. The filters fill
+the current game's leverage bucket), plus an unfiltered Shadow delta radial, the pitches thrown after an opponent swing near
+the last one, and a bottom row of the zoom radials and a last-30-pitches trace. The filters fill
 themselves in from the last play in df and the leverage passed in. Dot color is the PREVIOUS result, except in the after-same-result row, where every dot shares that previous
 result and so the color is the result of the pitch itself. Radius is recency, as on every other radial.
 """
@@ -14,6 +15,7 @@ import utils
 
 VALUE_WIDTH = 100          # total width of the "similar previous pitch" window
 DELTA_WIDTH = 100          # total width of the "similar previous delta" window
+SWING_WIDTH = 100          # total width of the "similar prior swing" window
 TRACE_N = 30               # pitches on the trace panel
 HEIGHT = 360               # px of one panel on the Scouting page
 ZOOM_N = 15                # pitches / deltas in the zoom row
@@ -37,7 +39,8 @@ def _last(df: pd.DataFrame, col: str) -> int | None:
 def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage: float | None = None,
            level: str | None = None, value_width: int = VALUE_WIDTH, delta_width: int = DELTA_WIDTH,
            obr: dict | None = None, score_band: "list | None" = None) -> tuple[dict, dict]:
-    """(context, {(kind, row_key): figure}) for kind "pitch" / "delta" (every row), "shadow" and "trace" ("all" only), plus
+    """(context, {(kind, row_key): figure}) for kind "pitch" / "delta" (every row), "shadow", "pswing" (pitches after an
+    opponent swing near the last one) and "trace" ("all" only), plus
     "zoom" "pitch" / "delta": the last ZOOM_N pitches / deltas joined in order, larger, on a backdrop colored from his
     whole history (not just those few dots).
 
@@ -117,6 +120,16 @@ def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage: float
                 fig = utils.radial_recent_deltas_chart(df_f, n=n, delta_col=col, value_col=value_col,
                                                        center_on_prev=implied, anchor=anchor, color_by=color_by, **rings)
         out[(kind, row)] = _compact(fig, f"{name} - {label}", count)
+    # the pitches he threw right after an opponent swing near the last one (the Context Filters' prior-swing radial)
+    after, title, count = None, "Pitches - After a similar swing", 0
+    if ctx["last_swing"] is not None:
+        lo, hi = utils._centered_match_interval(ctx["last_swing"], SWING_WIDTH, domain_hi=1000, domain_lo=1)
+        after = utils.filter_by_prior_context(base, prev_swing_bucket=(lo, hi))
+        title = f"Pitches - After swing at {utils.fmt_bucket(lo, hi)}"
+        count = min(n, int(after["pitch"].notna().sum()))
+    out[("pswing", "all")] = _compact(
+        utils.radial_recent_pitches_chart(after, n=n, value_col="pitch", color_by="result", **rings)
+        if count else go.Figure(), title, count)
     out[("trace", "all")] = _trace(df)
     out[("zoom", "pitch")] = _zoom(utils.radial_recent_pitches_chart(
         base, n=ZOOM_N, value_col="pitch", color_by="result", connect=True, backdrop_df=base, **rings),
@@ -145,14 +158,14 @@ def _zoom(fig: go.Figure, title: str) -> go.Figure:
 
 
 def _trace(df: pd.DataFrame) -> go.Figure:
-    """The High / Low Streaks trace, sized and titled like the radials around it."""
+    """The High / Low Streaks trace, sized for the zoom row and titled like the radials."""
     fig = utils.highlow_trace_chart(df, n=TRACE_N)
     if not fig.data:
         return _compact(fig, "Last pitches", 0)
     fig.update_layout(
         title=dict(text=f"Last {len(fig.data[-1].y)} pitches (dotted = new game)", x=0.5, xanchor="center", y=0.99,
                    yanchor="top", font=dict(size=13)),
-        height=HEIGHT, margin=dict(l=34, r=10, t=40, b=24), showlegend=False,
+        height=ZOOM_HEIGHT, margin=dict(l=34, r=10, t=40, b=24), showlegend=False,
     )
     fig.update_xaxes(title=None, zeroline=False)
     fig.update_yaxes(title=None)

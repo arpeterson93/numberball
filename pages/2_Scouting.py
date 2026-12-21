@@ -11,6 +11,7 @@ import manager_calc
 import substitutions
 import scouting_data
 import glance
+import glance_drag
 import utils
 
 # tools/ holds standalone CLI scripts, not an installed package - add it to
@@ -1650,13 +1651,16 @@ with tab_p:
 
         # OBR / SacF rings for the At a Glance radials. The Proposed Swing widget (and the rest of the ring math) sits further
         # down the page, so this reads the same session-state values it will - the swing from the last run is what draws.
+        # A swing dragged on those radials lands here first, so this run draws it (same hand-off as the pills below).
+        if "_pend_swing" in st.session_state:
+            st.session_state["pred_swing"] = st.session_state.pop("_pend_swing")
         _g_obr_p = None
-        if result_ranges and int(st.session_state.get("pred_swing", 500)) != 500:
+        if result_ranges:
             _g_key_p = {"Bunt": "pred_bunt_ranges", "Hit and Run": "pred_hnr_ranges", "Infield In": "pred_ifinfield_ranges",
                         "HnR & Infield In": "pred_hnr_ifin_ranges"}.get(st.session_state.get("swing_type_sel", "Normal Swing"))
             _g_ranges_p = (st.session_state.get(_g_key_p) if _g_key_p else None) or result_ranges
             _g_extra_p = frozenset({"SacF", "DSacF", "GORA"}) if st.session_state.get("obr_incl_sac_p") else frozenset()
-            _g_b_p = utils.obr_ring_bounds(_g_ranges_p, int(st.session_state["pred_swing"]), _g_extra_p)
+            _g_b_p = utils.obr_ring_bounds(_g_ranges_p, int(st.session_state.get("pred_swing", 500)), _g_extra_p)
             if _g_b_p[0] is not None:
                 _g_obr_p = dict(zip(("obr_lo", "obr_hi", "sacf_lo", "sacf_hi"), _g_b_p))
         # Current leverage is prospective - the game state pulled from the
@@ -1749,22 +1753,18 @@ with tab_p:
                             f"last result **{_g_ctx['last_result'] or '-'}** &nbsp;&nbsp; {_g_key}",
                             unsafe_allow_html=True)
                 st.caption(glance.COLOR_NOTE)
-                # row 1 pitches + shadow, row 2 deltas; the filters read left to right
-                for _g_keys in ([("pitch", k) for k in glance.ROW_KEYS] + [("shadow", "all")],
-                                [("delta", k) for k in glance.ROW_KEYS] + [("trace", "all")]):
-                    for _g_col, _g_k in zip(st.columns(5), _g_keys):
-                        with _g_col:
-                            st.plotly_chart(_g_figs[_g_k], width="stretch", config={"displayModeBar": False},
-                                            key=f"glance_{_g_k[0]}_{_g_k[1]}_p")
-                # zoom row: the last few pitches / deltas, joined in order and labeled
-                _g_z = st.columns([1, 2, 2, 1])
-                for _g_col, _g_k in zip(_g_z[1:3], [("zoom", "pitch"), ("zoom", "delta")]):
-                    with _g_col:
-                        st.plotly_chart(_g_figs[_g_k], width="stretch", config={"displayModeBar": False},
-                                        key=f"glance_{_g_k[0]}_{_g_k[1]}_p")
-                if _g_obr:
-                    st.caption("Outlined arc on the rim: the Proposed Swing's on-base range"
-                               + (" (rim color = expected swing score at each spot)." if _g_band is not None else "."))
+                # Every radial shares one swing: drag it around any rim and all of them follow in the browser.
+                _g_picked = glance_drag.render(
+                    _g_figs, _g_ctx, swing=int(st.session_state.get("pred_swing", 500)), implied=_g_implied,
+                    dark=_dark_mode,
+                    can_apply=bool(result_ranges), key="glance_drag_p")
+                if _g_picked is not None:
+                    st.session_state["_pend_swing"] = _g_picked
+                    st.rerun()
+                st.caption("Drag around the outer edge of any radial to move the swing (gold) on all of them."
+                           + (" The outlined rim arc is its on-base range"
+                              + (" (rim color = expected swing score at each spot)." if _g_band is not None else ".")
+                              if _g_obr else ""))
 
             _glance_section_p(df_p_pred, _g_obr_p, _g_band_p)
 
@@ -2956,7 +2956,7 @@ with tab_p:
         # ── pitch barcode ───────────────────────────────────────────────────
         _perf_mark("Pitcher: Pitch Barcode")
         st.subheader("Pitch Barcode")
-        _bc_c = st.columns([1, 1.2, 1, 1, 0.8, 0.9])
+        _bc_c = st.columns([1, 1.4, 1, 1, 0.9])
         _bc_bands = _bc_c[0].radio("Bands", [5, 4], horizontal=True, format_func=lambda v: f"{v} bands",
                                    key="p_bc_bands")
         _bc_lab = utils.BARCODE_SCHEMES[_bc_bands]["labels"]
@@ -2968,8 +2968,8 @@ with tab_p:
         _bc_second = _bc_c[3].selectbox("then", [None] + list(range(_bc_bands)),
                                         format_func=lambda i: "Any" if i is None else _bc_lab[i],
                                         key=f"p_bc_second_{_bc_bands}")
-        _bc_hl = _bc_c[4].toggle("Highlight", value=True, key="p_bc_hl")
-        _bc_min = _bc_c[5].number_input("Min pitches", min_value=1, max_value=100, value=1, step=1, key="p_bc_min")
+        _bc_hl = st.toggle("Highlight", value=True, key="p_bc_hl")
+        _bc_min = _bc_c[4].number_input("Min pitches", min_value=1, max_value=100, value=1, step=1, key="p_bc_min")
         _bc_fig, _bc_note = utils.pitch_barcode_chart(df_p_pred, bands=_bc_bands, sort=_bc_sort, first=_bc_first,
                                                       second=_bc_second, highlight=_bc_hl,
                                                       row_h=14 if _is_mobile else 11, min_pitches=int(_bc_min))
@@ -2984,15 +2984,15 @@ with tab_p:
         _perf_mark("Pitcher: Delta Barcode")
         st.subheader("Delta Barcode")
         _dbc_lab = utils.DELTA_BARCODE_SCHEME["labels"]
-        _dbc_c = st.columns([1.3, 1, 1, 0.8, 0.9])
+        _dbc_c = st.columns([1.5, 1, 1, 0.9])
         _dbc_sort = _dbc_c[0].selectbox("Sort games", list(utils.DELTA_BARCODE_SORTS),
                                         format_func=utils.DELTA_BARCODE_SORTS.get, key="p_dbc_sort")
         _dbc_first = _dbc_c[1].selectbox("Pattern: first", [None] + list(range(5)),
                                          format_func=lambda i: "Any" if i is None else _dbc_lab[i], key="p_dbc_first")
         _dbc_second = _dbc_c[2].selectbox("then", [None] + list(range(5)),
                                           format_func=lambda i: "Any" if i is None else _dbc_lab[i], key="p_dbc_second")
-        _dbc_hl = _dbc_c[3].toggle("Highlight", value=True, key="p_dbc_hl")
-        _dbc_min = _dbc_c[4].number_input("Min pitches", min_value=1, max_value=100, value=1, step=1, key="p_dbc_min")
+        _dbc_hl = st.toggle("Highlight", value=True, key="p_dbc_hl")
+        _dbc_min = _dbc_c[3].number_input("Min pitches", min_value=1, max_value=100, value=1, step=1, key="p_dbc_min")
         _dbc_fig, _dbc_note = utils.pitch_barcode_chart(df_p_pred, kind="delta", sort=_dbc_sort, first=_dbc_first,
                                                         second=_dbc_second, highlight=_dbc_hl,
                                                         row_h=14 if _is_mobile else 11, min_pitches=int(_dbc_min))
