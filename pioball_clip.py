@@ -63,6 +63,13 @@ def site_plays(game_code) -> list[dict]:
         return json.loads(r.read())
 
 
+def site_templates() -> dict:
+    """The Ump Suite's live-game templates (data/ump_templates.json): {"built_at", "games": {code: {"ph": placeholder, "results": [...]}}}."""
+    req = urllib.request.Request(f"{SITE}data/ump_templates.json?t={int(time.time())}", headers={"User-Agent": "Mozilla/5.0", "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read())
+
+
 def find_play(game_code, pitch, swing, after_play_num=0, skip=()) -> dict | None:
     """The Gameday play row (with a result) for this game whose pitch and swing match: the oldest play after the floor that isn't in skip."""
     try:
@@ -94,6 +101,11 @@ def _ffmpeg() -> tuple[str, str]:
     path = shutil.which("ffmpeg")
     if path:
         return path, "mp4"
+    try:                                  # pip's imageio-ffmpeg bundles a static ffmpeg (H.264) - no sudo / apt needed
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe(), "mp4"
+    except Exception:
+        pass
     roots = [os.environ.get("PLAYWRIGHT_BROWSERS_PATH"), os.path.join(os.environ.get("LOCALAPPDATA", ""), "ms-playwright"),
              os.path.expanduser("~/.cache/ms-playwright"), os.path.expanduser("~/Library/Caches/ms-playwright")]
     for root in filter(None, roots):
@@ -239,6 +251,97 @@ async def clip_for(game_code, play_n: int, speed: float = SPEED, expect_batter: 
                     await asyncio.sleep(20)         # let whatever starved the browser finish
         except Exception as e:
             print(f"play clip failed ({game_code} play {play_n}): {e!r}")
+            return None
+
+
+# ------------------------------------------------------------------ ump preview: a frame-stepped render, not a recording
+
+FPS = 25
+PREVIEW_HOLD_S = 1.2                 # settled picture kept after the last animation ends
+PREVIEW_PRE_S = 0.3                  # and before the first one starts
+_FREEZE_JS = """() => {
+  window.__frozen = 0;
+  const slide = document.getElementById('replay-slide');
+  new MutationObserver(() => { document.getAnimations().forEach(a => a.pause()); window.__frozen++; })
+    .observe(slide, {childList: true, subtree: true});
+}"""
+_SEEK_JS = "t => document.getAnimations().forEach(a => { a.currentTime = t; })"
+
+
+def render_preview(opts: dict, speed: float = SPEED) -> tuple[bytes, str, float, dict]:
+    """Render the Ump Suite's replay of a not-yet-uploaded play to a video. Blocking - run it in a thread.
+
+    opts is what KMUmpSuite.headless takes (docs/js/ump.js): {game, pitch, swing, throw, steal, result, strategy}. The page builds the
+    row with the same code as the Ump Suite form and plays it as a normal Gameday replay slide; every CSS animation is paused the moment
+    the slide mounts and then seeked one frame at a time (Web Animations currentTime) with a screenshot per frame, so the video is
+    exactly the animation and never drops or repeats a frame the way a screen recording can. Cropped to the replay slide only.
+    Returns (video bytes, 'mp4'|'webm', seconds, info) where info is headless()'s answer ({ok, message, result, auto, diff, ...});
+    ok False comes back as empty bytes."""
+    from playwright.sync_api import sync_playwright
+    ff, kind = _ffmpeg()
+    work = pathlib.Path(tempfile.mkdtemp(prefix="pioprev_"))
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            ctx = browser.new_context(viewport={"width": VIEW_W, "height": VIEW_H}, color_scheme=THEME)
+            ctx.add_init_script(f"try{{localStorage.setItem('km_playback_speed','{speed:.2f}');localStorage.setItem('km_loop_mode','none');"
+                                f"localStorage.setItem('km_theme','{THEME}')}}catch(e){{}}")
+            page = ctx.new_page()
+            page.goto(SITE + "?clip=1", wait_until="domcontentloaded")
+            page.wait_for_function("!!(window.KMUmpSuite && window.KMUmp && window.KMUmpSuite.headless)", timeout=45000)
+            page.evaluate("document.documentElement.classList.add('clip-mode')")   # the recording layout: no ribbon, bigger field
+            page.evaluate(_FREEZE_JS)
+            info = page.evaluate("o => KMUmpSuite.headless(o)", opts)
+            if not info.get("ok"):
+                return b"", kind, 0.0, info
+            page.wait_for_function("window.__frozen >= 1", timeout=20000)
+            page.wait_for_timeout(300)                       # a late mutation (images, text) re-freezes; let it settle
+            page.evaluate("document.fonts.ready")
+            page.wait_for_function("[...document.querySelectorAll('#replay-slide img')].every(i => i.complete)", timeout=20000)
+            end_ms = page.evaluate("""() => Math.max(0, ...document.getAnimations().map(a => a.effect.getComputedTiming().endTime)
+                                       .filter(e => isFinite(e) && e < 60000))""")
+            box = page.query_selector("#replay-slide").bounding_box()
+            clip = {"x": box["x"], "y": box["y"], "width": box["width"], "height": box["height"]}
+            frames = work / "frames"
+            frames.mkdir()
+            n_pre = round(PREVIEW_PRE_S * FPS)
+            n_anim = int(end_ms / 1000 * FPS) + 1
+            n_hold = round(PREVIEW_HOLD_S * FPS)
+            names = []
+            for k in range(n_anim):
+                page.evaluate(_SEEK_JS, k * 1000.0 / FPS)
+                f = frames / f"f_{k:05d}.jpg"
+                page.screenshot(path=str(f), type="jpeg", quality=92, clip=clip)
+                names.append(f)
+            browser.close()
+        seq = [names[0]] * n_pre + names + [names[-1]] * n_hold
+        listing = work / "frames.txt"
+        listing.write_text("".join(f"file '{n.as_posix()}'\nduration {1 / FPS:.5f}\n" for n in seq) + f"file '{seq[-1].as_posix()}'\n")
+        dst = work / f"preview.{kind}"
+        codec = (["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-preset", "medium"]
+                 if kind == "mp4" else ["-c:v", "libvpx", "-auto-alt-ref", "0"])
+        for crf in (20, 26, 32):                          # shrink until it fits Discord
+            cmd = [ff, "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
+                   "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", *codec, "-r", str(FPS), "-an"]
+            cmd += ["-crf", str(crf)] if kind == "mp4" else ["-b:v", f"{max(300, 3000 - 1000 * (crf - 20) // 6)}k"]
+            subprocess.run(cmd + [str(dst)], check=True, timeout=180)
+            if dst.stat().st_size <= MAX_BYTES:
+                break
+        return dst.read_bytes(), kind, len(seq) / FPS, info
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+async def preview_for(opts: dict, speed: float = SPEED):
+    """render_preview off the event loop, one browser at a time (shared with the clip recorder). (bytes, kind, secs, info) or None."""
+    global _one_at_a_time
+    if _one_at_a_time is None:
+        _one_at_a_time = asyncio.Semaphore(1)
+    async with _one_at_a_time:
+        try:
+            return await asyncio.to_thread(render_preview, opts, speed)
+        except Exception as e:
+            print(f"ump preview failed ({opts}): {e!r}")
             return None
 
 

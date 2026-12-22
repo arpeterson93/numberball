@@ -14391,12 +14391,15 @@
 
     var progress = $("replay-progress");
     if (slide.kind === "play") {
-      progress.textContent = "Play " + slide.playNo + " of " + slide.total;
+      progress.textContent = slide.play.is_sim ? "Ump Preview" : "Play " + slide.playNo + " of " + slide.total;
       progress.style.setProperty("--catchup-pct", String(100 * slide.playNo / slide.total));
     } else {
       progress.textContent = "Replay";
       progress.style.setProperty("--catchup-pct", "0");
     }
+    var isSim = slide.kind === "play" && !!slide.play.is_sim;
+    $("replay-share").style.display = isSim ? "none" : "";
+    $("replay-modal").classList.toggle("ump-sim", isSim);   // the bug icon moves into the copy-link icon's slot
 
     /* A replay ends by holding on the game's actual last play by default,
        not by cutting to a summary card - so unlike Catch Me Up's "done" card,
@@ -17172,6 +17175,34 @@
   // KMLiveGrid.refreshNow() to check for it immediately instead of waiting
   // out the real 5-minute interval.
   window.KMLiveGrid = { refreshNow: refreshLiveGridData };
+
+  /* Ump suite (js/ump.js): plays one hypothetical row (built there from tools/key_moments_build.py's templates, so it carries every
+     field a recorded play would) on top of a live game's real plays, in the normal Game Replay overlay. Nothing is saved: the row is
+     only a replay slide, and is flagged is_sim so the overlay says so and does not offer a share link for a play that does not exist. */
+  function playUmpRow(gameCode, session, row) {
+    function go() {
+      delete data.playsBySession[session];   // always the latest plays of that game, not the copy the page opened with
+      return loadGameReplay(gameCode, session).then(function (plays) {
+        var real = plays.filter(function (p) { return !p.is_on_deck && p.play_num < row.play_num; });
+        row.is_sim = true;
+        real.push(row);
+        replay.returnTo = null;
+        replay.slides = buildGameReplaySlides(real).slice(-1);   // just the simulated play (the rest of the game rides along as its ribbon context); Repeat: All replays it
+        replay.slides.forEach(function (sl) { delete sl.recap; });   // no "caught up on the game" banner on a preview
+        replay.index = -1;
+        replay.paused = false;
+        replay.remaining = 0;
+        $("replay-pause-hint").hidden = true;
+        $("replay-card").classList.remove("paused");
+        $("replay-back").hidden = true;
+        $("replay-modal").hidden = false;
+        window.setTimeout(function () { showReplaySlide(0); }, REPLAY_JUMP_OPEN_DELAY_MS);
+      });
+    }
+    if (season.active !== season.current) return setActiveSeason(season.current).then(go);
+    return go();
+  }
+  window.KMUmp = { play: playUmpRow };
 
   function wireLiveGrid() {
     var modal = $("live-grid-modal");

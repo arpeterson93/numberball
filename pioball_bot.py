@@ -362,6 +362,73 @@ async def clip_command(interaction: discord.Interaction, play_id: str, speed: ap
                                     file=discord.File(io.BytesIO(data), filename=f"play_{digits}.{kind}"))
 
 
+# ---- /preview: the Ump Suite as a command (docs/js/ump.js headless + pioball_clip.render_preview)
+_templates_cache: dict = {"t": 0.0, "data": None}
+
+
+async def _live_templates() -> dict:
+    """The Ump Suite's per-game templates, cached for a minute (autocomplete asks on every keystroke)."""
+    if time.time() - _templates_cache["t"] > 60 or _templates_cache["data"] is None:
+        _templates_cache["data"] = await asyncio.to_thread(pioball_clip.site_templates)
+        _templates_cache["t"] = time.time()
+    return _templates_cache["data"]
+
+
+async def _preview_game_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    try:
+        games = (await _live_templates()).get("games", {})
+    except Exception:
+        return []
+    out = []
+    for code, g in sorted(games.items()):
+        p = g["ph"]
+        label = f"{p['away_team_abbr']} @ {p['home_team_abbr']} - {'Top' if p['half'] == 'top' else 'Bot'} {p['inning']} - {p.get('batter_name', '')} ({code})"
+        if current.lower() in label.lower():
+            out.append(app_commands.Choice(name=label[:100], value=code))
+    return out[:25]
+
+
+async def _preview_result_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    try:
+        g = (await _live_templates()).get("games", {}).get(str(getattr(interaction.namespace, "game", "") or ""))
+    except Exception:
+        return []
+    results = g["results"] if g else []
+    return [app_commands.Choice(name=r, value=r) for r in results if current.lower() in r.lower()][:25]
+
+
+@bot.tree.command(name="preview", description="Ump preview: animate a play that is not on MLN Gameday yet, from a pitch and swing")
+@app_commands.describe(game="The live game (pick from the list)",
+                       pitch="Pitch, 1-1000", swing="Swing, 1-1000",
+                       result="Override the result (default: what the sheet calculator gives for this pitch and swing)",
+                       strategy="Batter strategy (default normal)",
+                       throw="Steal attempts only: the catcher's throw, 1-1000", steal="Steal attempts only: the runner's steal number, 1-1000",
+                       speed="Playback speed (default 1x)")
+@app_commands.autocomplete(game=_preview_game_autocomplete, result=_preview_result_autocomplete)
+@app_commands.choices(strategy=[app_commands.Choice(name=n, value=v) for n, v in
+                                (("Normal swing", "normal"), ("Hit and run", "hnr"), ("Infield in", "infield"), ("Bunt", "bunt"))],
+                      speed=[app_commands.Choice(name=f"{s}x", value=s) for s in (1.0, 1.5, 2.0)])
+async def preview_command(interaction: discord.Interaction, game: str, pitch: app_commands.Range[int, 1, 1000] | None = None,
+                          swing: app_commands.Range[int, 1, 1000] | None = None, result: str | None = None,
+                          strategy: app_commands.Choice[str] | None = None, throw: app_commands.Range[int, 1, 1000] | None = None,
+                          steal: app_commands.Range[int, 1, 1000] | None = None, speed: app_commands.Choice[float] | None = None) -> None:
+    await interaction.response.defer()
+    opts = {"game": re.sub(r"\D", "", game), "pitch": pitch, "swing": swing, "result": result or None,
+            "strategy": strategy.value if strategy else "normal", "throw": throw, "steal": steal}
+    out = await pioball_clip.preview_for(opts, speed.value if speed else pioball_clip.SPEED)
+    if not out:
+        await interaction.followup.send("Couldn't render that preview - the renderer isn't available or failed (see the bot log).")
+        return
+    data, kind, _, info = out
+    if not info.get("ok"):
+        await interaction.followup.send(info.get("message") or "Couldn't build that play.")
+        return
+    note = (f"**Ump preview, not an official result:** {info.get('batter')} vs {info.get('pitcher')} - **{info['result']}**"
+            + (f" (diff {info['diff']}, from the sheet calculator)" if info.get("auto") and info.get("diff") is not None else
+               f" (diff {info['diff']})" if info.get("diff") is not None else ""))
+    await interaction.followup.send(note, file=discord.File(io.BytesIO(data), filename=f"preview_{opts['game']}.{kind}"))
+
+
 @bot.tree.command(name="pace", description="Pace of play for a game: team and ump time, from the results feed timestamps")
 @app_commands.describe(game_code="Numberball game code (default: the live Pioneers game)",
                        include_open="Count the stretch still running right now (default yes; only applies to unfinished games)")

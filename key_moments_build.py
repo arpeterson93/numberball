@@ -1241,6 +1241,9 @@ def _lineup_pitcher_id(ref: dict, game_lineup_rows: list[dict], team_abbrev: str
     return ref["name_to_id"].get(starter["player_name"]) if starter else None
 
 
+UMP_TEMPLATES: dict[str, dict] = {}   # game_code -> _ump_templates(), for docs/data/ump_templates.json
+
+
 def _next_batter_moment(ref: dict, game_plays: list[dict], last_state: dict,
                          last_moment: dict, game_lineup_rows: list[dict],
                          game_moments: list[dict]) -> dict | None:
@@ -1303,7 +1306,10 @@ def _next_batter_moment(ref: dict, game_plays: list[dict], last_state: dict,
     # in), ordered by play_num like replay_game itself sorts on.
     team_half = "bottom" if batting_is_home else "top"
     team_plays = sorted((p for p in game_plays if p.get("half") == team_half), key=lambda p: p["play_num"])
-    last_batter_id = team_plays[-1].get("batter_id") if team_plays else None
+    # A steal / caught stealing / balk row carries the batter whose plate appearance it interrupted, so it is not a turn at bat: after one,
+    # the same batter is still up (utils._is_genuine_turn, the test the lineup rotation already uses).
+    turns = [p for p in team_plays if utils._is_genuine_turn(p.get("play_type"), p.get("result"))]
+    last_batter_id = turns[-1].get("batter_id") if turns else None
 
     next_up = utils.next_batter_info(game_lineup_rows, off["abbrev"], last_batter_id, ref["name_to_id"])
     if next_up is None:
@@ -1404,6 +1410,114 @@ def _next_batter_moment(ref: dict, game_plays: list[dict], last_state: dict,
     if on_base_runners:
         m["on_base_runners"] = on_base_runners
     return m
+
+
+
+# ── ump suite: every possible next result for a live plate appearance ─────────
+
+# Fields a template never repeats because the placeholder already carries them, so the page rebuilds a play with
+# Object.assign(placeholder, common, template) and then drops the keys listed in "drop" (is_on_deck and the like).
+def _ump_templates(ref: dict, game: dict | None, game_plays: list[dict], placeholder: dict,
+                   game_lineup_rows: list[dict], game_moments: list[dict]) -> dict | None:
+    """For the "Now Batting" placeholder of a live game, the row each possible result would produce, built by the same
+    replay_game / build_moment path a real play takes (so the ump suite's animation is the real one, not a lookalike).
+
+    The results offered are exactly the import_BRC.csv situations for this outs / bases state. Pitch, swing and diff stay blank:
+    the page fills them in (the diff is circular_diff) and flightParams does the rest, as it does for a played row.
+    Returns {"results": [...], "common": {...}, "t": {result: {...}}, "drop": [...]} or None when it cannot be built.
+    """
+    obc, outs = placeholder["obc_before"], placeholder["outs_before"]
+    code = utils._OBC_STRING_TO_CODE.get(obc)
+    if code is None:
+        return None
+    results = sorted(r for (r, o, n) in utils._BRC_RUN_LOOKUP if o == obc and n == outs)
+    if not results:
+        return None
+
+    half, inning = placeholder["half"], placeholder["inning"]
+    batting_is_home = bool(placeholder["batting_is_home"])
+    off_abbrev, def_abbrev = placeholder["off_team_abbr"], placeholder["def_team_abbr"]
+    seq = utils.split_play_num(placeholder["play_num"])[1]
+    last_raw = game_plays[-1] if game_plays else None
+    if last_raw is not None:
+        last_raw = max(game_plays, key=lambda p: p["play_num"])
+
+    # who is on base (ids), the batter's fielding position and the catcher, as the real next row would carry them
+    occupants: dict[str, dict] = {}
+    if last_raw is not None and not (outs == 0 and obc == "000" and (last_raw.get("inning"), last_raw.get("half")) != (inning, half)):
+        half_moments = sorted((gm for gm in game_moments if gm.get("inning") == inning and gm.get("half") == half and not gm.get("is_on_deck")),
+                              key=lambda gm: gm["play_num"])
+        occupants = _trace_base_occupants(half_moments)
+    slot_rows: dict[int, dict] = {}
+    for r in game_lineup_rows:
+        if r.get("team") == off_abbrev and r.get("order_slot") is not None and r.get("pos") != "P":
+            if r["order_slot"] not in slot_rows or (r.get("row") or -1) > (slot_rows[r["order_slot"]].get("row") or -1):
+                slot_rows[r["order_slot"]] = r
+    batter_pos = (slot_rows.get(placeholder.get("on_deck_order_slot")) or {}).get("pos")
+    # lineup_alignment_at never resolves C (a real row carries catcher_id), so read the C slot straight off the Lineups tab
+    latest_def: dict[int, dict] = {}
+    for r in game_lineup_rows:
+        if r.get("team") == def_abbrev and r.get("order_slot") is not None and r.get("pos") != "P" and (r.get("seq") is not None and r["seq"] <= seq):
+            if r["order_slot"] not in latest_def or (r.get("row") or -1) > (latest_def[r["order_slot"]].get("row") or -1):
+                latest_def[r["order_slot"]] = r
+    c_row = next((r for r in latest_def.values() if r.get("pos") == "C"), None)
+    lineup_catcher = ref["name_to_id"].get(c_row["player_name"]) if c_row else None
+    # the catcher the sheet recorded on this team's last turn in the field wins, unless the Lineups tab shows a substitution after it
+    team_half = "bottom" if batting_is_home else "top"
+    theirs = [p for p in game_plays if p.get("half") == team_half and p.get("catcher_id")]
+    last_theirs = max(theirs, key=lambda p: p["play_num"]) if theirs else None
+    if last_theirs is None or (lineup_catcher and c_row and (c_row.get("seq") or 0) > utils.split_play_num(last_theirs["play_num"])[1]):
+        catcher_id = lineup_catcher or (last_theirs or {}).get("catcher_id")
+    else:
+        catcher_id = last_theirs["catcher_id"]
+
+    away_raw = (last_raw or {}).get("away") or (game or {}).get("away_team")
+    home_raw = (last_raw or {}).get("home") or (game or {}).get("home_team")
+    base_raw = dict(last_raw) if last_raw else {"league": "MLN", "game_code": placeholder["game_code"], "away": away_raw, "home": home_raw}
+    live_game = dict(game or {})
+    live_game["away_score"] = live_game["home_score"] = None   # a played row is closed out by the next row's score, so the build's own advance_runners answers
+    full: dict[str, dict] = {}
+    for res in results:
+        play_code = f"{outs}_{code}_{res}"
+        synth = dict(base_raw)
+        synth.update({
+            "play_num": placeholder["play_num"], "inning": inning, "half": half,
+            "inning_raw": ("T" if half == "top" else "B") + str(inning),
+            "away_score": placeholder["away_score"], "home_score": placeholder["home_score"],
+            "play_type": "Swing", "result": res, "play_code": play_code, "obc": obc,
+            "pitcher_id": placeholder["pitcher_id"], "catcher_id": catcher_id, "pos": batter_pos,
+            "batter_id": placeholder["batter_id"], "pitch": None, "swing": None, "diff": None,
+            "throw_num": None, "steal_num": None, "runner_id": None,
+            "on_first": (occupants.get("1B") or {}).get("id") or "-", "on_second": (occupants.get("2B") or {}).get("id") or "-",
+            "on_third": (occupants.get("3B") or {}).get("id") or "-",
+            "scored2": "-", "scored3": "-", "scored4": "-", "er1": "-", "er2": "-", "er3": "-", "er4": "-",
+        })
+        for mv in utils.get_runner_moves(play_code) or []:   # the sheet fills these cells with the runner who scored from 1st / 2nd / 3rd
+            cell = {"1B": "scored2", "2B": "scored3", "3B": "scored4"}.get(mv["from"])
+            if cell and mv.get("scored"):
+                synth[cell] = (occupants.get({"1B": "1B", "2B": "2B", "3B": "3B"}[mv["from"]]) or {}).get("id") or "-"
+        try:
+            state = replay_game([dict(p) for p in game_plays] + [synth], live_game)[-1]
+            defense = _defense_alignment_for_play(ref, synth, state["half"], False, None, None, game_lineup_rows)
+            moment = build_moment(ref, state, game, moment_tags(state), defense, placeholder.get("on_base_runners") or None)
+        except Exception as exc:   # one odd situation must not take the build down
+            print(f"  ump templates: {placeholder['game_code']} {play_code} skipped ({exc})", file=sys.stderr)
+            continue
+        full[res] = moment
+
+    if not full:
+        return None
+    base = {k: v for k, v in placeholder.items()}
+    drop = sorted({k for k in base for m in full.values() if k not in m})
+    keys = {k for m in full.values() for k in m}
+    diffs = {res: {k: m[k] for k in keys if k not in base or base[k] != m[k]} for res, m in full.items()}
+    common = {}
+    for k in sorted({k for d in diffs.values() for k in d}):
+        vals = [d.get(k, base.get(k)) for d in diffs.values()]
+        if all(v == vals[0] for v in vals[1:]) and all(k in d for d in diffs.values()):
+            common[k] = vals[0]
+    t = {res: {k: v for k, v in d.items() if k not in common} for res, d in diffs.items()}
+    return {"ph": base, "results": list(full), "common": common, "t": t, "drop": drop}
 
 
 def _game_start_on_deck_moment(ref: dict, game: dict, game_lineup_rows: list[dict]) -> dict | None:
@@ -1525,6 +1639,7 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
     and reuse it across all twelve seasons instead of re-fetching per season.
     """
     ref = load_reference(sheet_id, archive_season, teams_raw, players_raw)
+    UMP_TEMPLATES.clear()
 
     games = games_raw if games_raw is not None else utils.read_mln_games_from_sheet(sheet_id)
     if archive_season is not None:
@@ -1685,6 +1800,13 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
                                                rows[game_rows_start:])
             if next_moment:
                 rows.append(next_moment)
+                if archive_season is None:
+                    try:   # the ump suite is a side feature: never let it fail the site build
+                        tpl = _ump_templates(ref, game, game_plays, next_moment, game_lineup_rows, rows[game_rows_start:])
+                        if tpl:
+                            UMP_TEMPLATES[game_code] = tpl
+                    except Exception as exc:
+                        print(f"  ump templates: {game_code} skipped ({exc})", file=sys.stderr)
 
     roster = sorted(
         (
@@ -1747,6 +1869,12 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
             start_moment = _game_start_on_deck_moment(ref, g, game_lineup_rows)
             if start_moment:
                 rows.append(start_moment)
+                try:
+                    tpl = _ump_templates(ref, g, [], start_moment, game_lineup_rows, [])
+                    if tpl:
+                        UMP_TEMPLATES[game_code] = tpl
+                except Exception as exc:
+                    print(f"  ump templates: {game_code} skipped ({exc})", file=sys.stderr)
 
     rows.sort(key=lambda m: (m["timestamp"] or "", m["play_num"]), reverse=True)
 
@@ -2622,6 +2750,8 @@ def _build_and_write(sheet_id: str, archive_season: int | None = None, out_root:
         _write(os.path.join(out_dir, f"plays_{session:02d}.json"), session_rows)
     if archive_season is None:
         _prune_stale_session_files(meta["sessions"], out_dir)
+        _write(os.path.join(out_dir, "ump_templates.json"),
+               {"built_at": meta["built_at"], "games": dict(UMP_TEMPLATES)})
         season_awards = _load_season_awards()
         if season_awards is not None:
             _write(os.path.join(out_dir, "season_awards.json"), season_awards)
