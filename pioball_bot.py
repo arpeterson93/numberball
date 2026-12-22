@@ -415,19 +415,39 @@ async def preview_command(interaction: discord.Interaction, game: str, pitch: ap
     await interaction.response.defer()
     opts = {"game": re.sub(r"\D", "", game), "pitch": pitch, "swing": swing, "result": result or None,
             "strategy": strategy.value if strategy else "normal", "throw": throw, "steal": steal}
-    out = await pioball_clip.preview_for(opts, speed.value if speed else pioball_clip.SPEED)
+    finished = False
+    last_edit = [0.0]
+
+    async def show(text: str) -> None:
+        if not finished:
+            try:
+                await interaction.edit_original_response(content=text)
+            except Exception:
+                pass
+
+    def progress(stage: str, done: int, total: int) -> None:
+        """Runs in the event loop as the renderer works: the 'thinking...' reply becomes a live status (edits throttled to ~one per 2 s)."""
+        now = time.time()
+        if stage == "render" and now - last_edit[0] < 2.0 and done < total:
+            return
+        last_edit[0] = now
+        text = {"load": "Building the play...", "encode": "Encoding the video..."}.get(
+            stage, f"Rendering the animation... {100 * done // max(total, 1)}%")
+        asyncio.ensure_future(show(text))
+
+    out = await pioball_clip.preview_for(opts, speed.value if speed else pioball_clip.SPEED, progress)
+    finished = True
     if not out:
-        await interaction.followup.send("Couldn't render that preview - the renderer isn't available or failed (see the bot log).")
+        await interaction.edit_original_response(content="Couldn't render that preview - the renderer isn't available or failed (see the bot log).")
         return
     data, kind, _, info = out
     if not info.get("ok"):
-        await interaction.followup.send(info.get("message") or "Couldn't build that play.")
+        await interaction.edit_original_response(content=info.get("message") or "Couldn't build that play.")
         return
     note = (f"**Ump preview, not an official result:** {info.get('batter')} vs {info.get('pitcher')} - **{info['result']}**"
             + (f" (diff {info['diff']}, from the sheet calculator)" if info.get("auto") and info.get("diff") is not None else
                f" (diff {info['diff']})" if info.get("diff") is not None else ""))
-    await interaction.followup.send(note, file=discord.File(io.BytesIO(data), filename=f"preview_{opts['game']}.{kind}"))
-
+    await interaction.edit_original_response(content=note, attachments=[discord.File(io.BytesIO(data), filename=f"preview_{opts['game']}.{kind}")])
 
 @bot.tree.command(name="pace", description="Pace of play for a game: team and ump time, from the results feed timestamps")
 @app_commands.describe(game_code="Numberball game code (default: the live Pioneers game)",

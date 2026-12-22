@@ -13,6 +13,7 @@ own data file for the play (matched on pitch/swing after the result's play_num f
 from __future__ import annotations
 
 import asyncio
+import base64
 import glob
 import json
 import os
@@ -256,9 +257,12 @@ async def clip_for(game_code, play_n: int, speed: float = SPEED, expect_batter: 
 
 # ------------------------------------------------------------------ ump preview: a frame-stepped render, not a recording
 
-FPS = 25
+FPS = 20
 PREVIEW_HOLD_S = 1.2                 # settled picture kept after the last animation ends
 PREVIEW_PRE_S = 0.3                  # and before the first one starts
+WORKERS = int(os.environ.get("PIOBALL_PREVIEW_WORKERS", str(max(1, min(3, (os.cpu_count() or 2) // 2)))))   # pages capturing frames at once
+PAGE_MAX_AGE_S = 600                 # the kept-open pages reload the site after this long (fresh players / calculator data)
+IDLE_CLOSE_S = 300                   # and the browser is closed after this long unused
 _FREEZE_JS = """() => {
   window.__frozen = 0;
   const slide = document.getElementById('replay-slide');
@@ -267,83 +271,172 @@ _FREEZE_JS = """() => {
 }"""
 _SEEK_JS = "t => document.getAnimations().forEach(a => { a.currentTime = t; })"
 
+# The browser stays open between previews (starting it and loading the site is several seconds), with WORKERS pages: each one builds the
+# same play and captures its share of the frames, so a render takes about 1/WORKERS of the single-page time (the laptop has cores to spare).
+_pv: dict = {"pw": None, "browser": None, "pages": [], "born": 0.0, "speed": None, "last": 0.0, "idle": None}
 
-def render_preview(opts: dict, speed: float = SPEED) -> tuple[bytes, str, float, dict]:
-    """Render the Ump Suite's replay of a not-yet-uploaded play to a video. Blocking - run it in a thread.
 
-    opts is what KMUmpSuite.headless takes (docs/js/ump.js): {game, pitch, swing, throw, steal, result, strategy}. The page builds the
-    row with the same code as the Ump Suite form and plays it as a normal Gameday replay slide; every CSS animation is paused the moment
-    the slide mounts and then seeked one frame at a time (Web Animations currentTime) with a screenshot per frame, so the video is
-    exactly the animation and never drops or repeats a frame the way a screen recording can. Cropped to the replay slide only.
+async def _pv_close() -> None:
+    if _pv["idle"]:
+        _pv["idle"].cancel()
+        _pv["idle"] = None
+    for pg in _pv["pages"]:
+        try:
+            await pg["ctx"].close()
+        except Exception:
+            pass
+    _pv["pages"] = []
+    for k in ("browser", "pw"):
+        try:
+            if _pv[k]:
+                await (_pv[k].close() if k == "browser" else _pv[k].stop())
+        except Exception:
+            pass
+        _pv[k] = None
+
+
+async def _pv_open(speed: float) -> list[dict]:
+    """The kept-open pages on the site (reopened when they are old, the playback speed changed or the browser died)."""
+    from playwright.async_api import async_playwright
+    now = time.time()
+    if _pv["pages"] and (now - _pv["born"] > PAGE_MAX_AGE_S or _pv["speed"] != speed or not _pv["browser"].is_connected()
+                         or any(pg["page"].is_closed() for pg in _pv["pages"])):
+        await _pv_close()
+    if _pv["pages"]:
+        return _pv["pages"]
+    _pv["pw"] = await async_playwright().start()
+    _pv["browser"] = await _pv["pw"].chromium.launch(headless=True)
+
+    async def one() -> dict:
+        ctx = await _pv["browser"].new_context(viewport={"width": VIEW_W, "height": VIEW_H}, color_scheme=THEME)
+        await ctx.add_init_script(f"try{{localStorage.setItem('km_playback_speed','{speed:.2f}');localStorage.setItem('km_loop_mode','none');"
+                                  f"localStorage.setItem('km_theme','{THEME}')}}catch(e){{}}")
+        page = await ctx.new_page()
+        await page.goto(SITE + "?clip=1", wait_until="domcontentloaded")
+        await page.wait_for_function("!!(window.KMUmpSuite && window.KMUmp && window.KMUmpSuite.headless)", timeout=45000)
+        await page.evaluate("document.documentElement.classList.add('clip-mode')")   # the recording layout: no ribbon, bigger field
+        await page.evaluate(_FREEZE_JS)
+        return {"ctx": ctx, "page": page, "cdp": await ctx.new_cdp_session(page)}
+    try:
+        _pv["pages"] = await asyncio.gather(*[one() for _ in range(WORKERS)])
+    except Exception:
+        await _pv_close()
+        raise
+    _pv.update(born=now, speed=speed)
+    return _pv["pages"]
+
+
+async def _pv_mount(pg: dict, opts: dict) -> dict:
+    """Build the play on one page and freeze it at its first frame. Returns headless()'s answer plus the slide's text (to compare pages)."""
+    page = pg["page"]
+    await page.evaluate("window.__frozen = 0")
+    info = await page.evaluate("o => KMUmpSuite.headless(o)", opts)
+    if not info.get("ok"):
+        return info
+    await page.wait_for_function("window.__frozen >= 1", timeout=60000)
+    await page.wait_for_timeout(300)                         # a late mutation (images, text) re-freezes; let it settle
+    await page.evaluate("document.fonts.ready")
+    await page.evaluate("document.querySelectorAll('#replay-slide img').forEach(i => { i.loading = 'eager'; })")   # lazy logos can stay unloaded on a re-used page
+    try:                                                     # a slow logo host must not sink the render: a missing image just stays blank
+        await page.wait_for_function("[...document.querySelectorAll('#replay-slide img')].every(i => i.complete)", timeout=20000)
+    except Exception:
+        pass
+    await page.evaluate("Promise.all([...document.querySelectorAll('#replay-slide img')].map(i => i.decode().catch(() => {})))")   # decoded, not just loaded
+    await page.wait_for_timeout(100)
+    info["_text"] = await page.evaluate("document.getElementById('replay-slide').innerText")
+    return info
+
+
+async def render_preview(opts: dict, speed: float = SPEED, progress=None) -> tuple[bytes, str, float, dict]:
+    """Render the Ump Suite's replay of a not-yet-uploaded play to a video.
+
+    opts is what KMUmpSuite.headless takes (docs/js/ump.js): {game, pitch, swing, throw, steal, result, strategy}. Each page builds the row
+    with the same code as the Ump Suite form and plays it as a normal Gameday replay slide; every CSS animation is paused the moment the
+    slide mounts and then seeked one frame at a time (Web Animations currentTime) with a screenshot per frame, so the video is exactly
+    the animation and never drops or repeats a frame the way a screen recording can. The pages split the frames between them. Cropped to
+    the replay slide only. progress(stage, done, total) is called as it goes (stage 'load' | 'render' | 'encode'), from the event loop.
     Returns (video bytes, 'mp4'|'webm', seconds, info) where info is headless()'s answer ({ok, message, result, auto, diff, ...});
     ok False comes back as empty bytes."""
-    from playwright.sync_api import sync_playwright
+    note = progress or (lambda *a: None)
     ff, kind = _ffmpeg()
     work = pathlib.Path(tempfile.mkdtemp(prefix="pioprev_"))
     try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            ctx = browser.new_context(viewport={"width": VIEW_W, "height": VIEW_H}, color_scheme=THEME)
-            ctx.add_init_script(f"try{{localStorage.setItem('km_playback_speed','{speed:.2f}');localStorage.setItem('km_loop_mode','none');"
-                                f"localStorage.setItem('km_theme','{THEME}')}}catch(e){{}}")
-            page = ctx.new_page()
-            page.goto(SITE + "?clip=1", wait_until="domcontentloaded")
-            page.wait_for_function("!!(window.KMUmpSuite && window.KMUmp && window.KMUmpSuite.headless)", timeout=45000)
-            page.evaluate("document.documentElement.classList.add('clip-mode')")   # the recording layout: no ribbon, bigger field
-            page.evaluate(_FREEZE_JS)
-            info = page.evaluate("o => KMUmpSuite.headless(o)", opts)
+        note("load", 0, 0)
+        pages = await _pv_open(speed)
+        try:
+            infos = await asyncio.gather(*[_pv_mount(pg, opts) for pg in pages])
+            info = infos[0]
             if not info.get("ok"):
                 return b"", kind, 0.0, info
-            page.wait_for_function("window.__frozen >= 1", timeout=60000)
-            page.wait_for_timeout(300)                       # a late mutation (images, text) re-freezes; let it settle
-            page.evaluate("document.fonts.ready")
-            try:                                             # a slow logo host must not sink the render: a missing image just stays blank
-                page.wait_for_function("[...document.querySelectorAll('#replay-slide img')].every(i => i.complete)", timeout=20000)
-            except Exception:
-                pass
-            end_ms = page.evaluate("""() => Math.max(0, ...document.getAnimations().map(a => a.effect.getComputedTiming().endTime)
-                                       .filter(e => isFinite(e) && e < 60000))""")
-            box = page.query_selector("#replay-slide").bounding_box()
-            clip = {"x": box["x"], "y": box["y"], "width": box["width"], "height": box["height"]}
+            if len({i.get("_text") for i in infos}) > 1:
+                raise RuntimeError("the pages built different plays (the data changed mid-render)")
+            info.pop("_text", None)
+            page = pages[0]["page"]
+            end_ms = await page.evaluate("""() => Math.max(0, ...document.getAnimations().map(a => a.effect.getComputedTiming().endTime)
+                                              .filter(e => isFinite(e) && e < 60000))""")
+            box = await page.query_selector("#replay-slide")
+            box = await box.bounding_box()
+            clip = {"x": box["x"], "y": box["y"], "width": box["width"], "height": box["height"], "scale": 1}
             frames = work / "frames"
             frames.mkdir()
-            n_pre = round(PREVIEW_PRE_S * FPS)
-            n_anim = int(end_ms / 1000 * FPS) + 1
-            n_hold = round(PREVIEW_HOLD_S * FPS)
-            names = []
-            for k in range(n_anim):
-                page.evaluate(_SEEK_JS, k * 1000.0 / FPS)
-                f = frames / f"f_{k:05d}.jpg"
-                page.screenshot(path=str(f), type="jpeg", quality=92, clip=clip)
-                names.append(f)
-            browser.close()
+            n = int(end_ms / 1000 * FPS) + 1
+            step, done = 1000.0 / FPS, 0
+
+            async def shoot(pg: dict, ks: list[int]) -> None:
+                nonlocal done
+                for k in ks:
+                    await pg["page"].evaluate(_SEEK_JS, k * step)
+                    shot = await pg["cdp"].send("Page.captureScreenshot", {"format": "jpeg", "quality": 88, "clip": clip, "optimizeForSpeed": True})
+                    (frames / f"f_{k:05d}.jpg").write_bytes(base64.b64decode(shot["data"]))
+                    done += 1
+                    note("render", done, n)
+            await asyncio.gather(*[shoot(pg, list(range(i, n, len(pages)))) for i, pg in enumerate(pages)])
+            names = [frames / f"f_{k:05d}.jpg" for k in range(n)]
+            await asyncio.gather(*[pg["page"].evaluate("document.getElementById('replay-slide').innerHTML = ''") for pg in pages])
+        except Exception:
+            await _pv_close()                                # a half-used page is not trusted again
+            raise
+        note("encode", n, n)
+        n_pre, n_hold = round(PREVIEW_PRE_S * FPS), round(PREVIEW_HOLD_S * FPS)
         seq = [names[0]] * n_pre + names + [names[-1]] * n_hold
         listing = work / "frames.txt"
-        listing.write_text("".join(f"file '{n.as_posix()}'\nduration {1 / FPS:.5f}\n" for n in seq) + f"file '{seq[-1].as_posix()}'\n")
+        listing.write_text("".join(f"file '{p.as_posix()}'\nduration {1 / FPS:.5f}\n" for p in seq) + f"file '{seq[-1].as_posix()}'\n")
         dst = work / f"preview.{kind}"
-        codec = (["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-preset", "medium"]
+        codec = (["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-preset", "veryfast"]
                  if kind == "mp4" else ["-c:v", "libvpx", "-auto-alt-ref", "0"])
-        for crf in (20, 26, 32):                          # shrink until it fits Discord
+        for crf in (22, 27, 32):                          # shrink until it fits Discord
             cmd = [ff, "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
                    "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", *codec, "-r", str(FPS), "-an"]
-            cmd += ["-crf", str(crf)] if kind == "mp4" else ["-b:v", f"{max(300, 3000 - 1000 * (crf - 20) // 6)}k"]
-            subprocess.run(cmd + [str(dst)], check=True, timeout=180)
+            cmd += ["-crf", str(crf)] if kind == "mp4" else ["-b:v", f"{max(300, 3000 - 1000 * (crf - 22) // 5)}k"]
+            await asyncio.to_thread(subprocess.run, cmd + [str(dst)], check=True, timeout=180)
             if dst.stat().st_size <= MAX_BYTES:
                 break
         return dst.read_bytes(), kind, len(seq) / FPS, info
     finally:
+        _pv["last"] = time.time()
         shutil.rmtree(work, ignore_errors=True)
 
 
-async def preview_for(opts: dict, speed: float = SPEED):
-    """render_preview off the event loop, one browser at a time (shared with the clip recorder). (bytes, kind, secs, info) or None."""
+async def _pv_idle_close() -> None:
+    await asyncio.sleep(IDLE_CLOSE_S)
+    _pv["idle"] = None
+    await _pv_close()
+
+
+async def preview_for(opts: dict, speed: float = SPEED, progress=None):
+    """render_preview, one at a time (shared with the clip recorder). (bytes, kind, secs, info) or None."""
     global _one_at_a_time
     if _one_at_a_time is None:
         _one_at_a_time = asyncio.Semaphore(1)
     async with _one_at_a_time:
+        if _pv["idle"]:
+            _pv["idle"].cancel()
+            _pv["idle"] = None
         for attempt in (1, 2):                               # a cold first load can time out; one retry
             try:
-                return await asyncio.to_thread(render_preview, opts, speed)
+                out = await render_preview(opts, speed, progress)
+                _pv["idle"] = asyncio.ensure_future(_pv_idle_close())
+                return out
             except Exception as e:
                 print(f"ump preview failed ({opts}), attempt {attempt}: {e!r}")
         return None
