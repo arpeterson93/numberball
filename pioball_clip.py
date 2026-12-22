@@ -294,10 +294,13 @@ def render_preview(opts: dict, speed: float = SPEED) -> tuple[bytes, str, float,
             info = page.evaluate("o => KMUmpSuite.headless(o)", opts)
             if not info.get("ok"):
                 return b"", kind, 0.0, info
-            page.wait_for_function("window.__frozen >= 1", timeout=20000)
+            page.wait_for_function("window.__frozen >= 1", timeout=60000)
             page.wait_for_timeout(300)                       # a late mutation (images, text) re-freezes; let it settle
             page.evaluate("document.fonts.ready")
-            page.wait_for_function("[...document.querySelectorAll('#replay-slide img')].every(i => i.complete)", timeout=20000)
+            try:                                             # a slow logo host must not sink the render: a missing image just stays blank
+                page.wait_for_function("[...document.querySelectorAll('#replay-slide img')].every(i => i.complete)", timeout=20000)
+            except Exception:
+                pass
             end_ms = page.evaluate("""() => Math.max(0, ...document.getAnimations().map(a => a.effect.getComputedTiming().endTime)
                                        .filter(e => isFinite(e) && e < 60000))""")
             box = page.query_selector("#replay-slide").bounding_box()
@@ -338,11 +341,12 @@ async def preview_for(opts: dict, speed: float = SPEED):
     if _one_at_a_time is None:
         _one_at_a_time = asyncio.Semaphore(1)
     async with _one_at_a_time:
-        try:
-            return await asyncio.to_thread(render_preview, opts, speed)
-        except Exception as e:
-            print(f"ump preview failed ({opts}): {e!r}")
-            return None
+        for attempt in (1, 2):                               # a cold first load can time out; one retry
+            try:
+                return await asyncio.to_thread(render_preview, opts, speed)
+            except Exception as e:
+                print(f"ump preview failed ({opts}), attempt {attempt}: {e!r}")
+        return None
 
 
 if __name__ == "__main__":
