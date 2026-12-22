@@ -122,6 +122,8 @@ function feedbackSubmit_(body) {
     var type = FEEDBACK_TYPES[body.type] ? String(body.type) : 'bug';
     var category = String(body.category || '');
     if (!FEEDBACK_CATEGORIES[category]) { return { ok: false, error: 'pick a category' }; }
+    // '*' = the sender left "Choose one" and the page filled the category in from where they were.
+    var mark = body.category_auto === true ? '*' : '';
     var message = String(body.message || '').replace(/\r\n/g, '\n').trim();
     if (!message) { return { ok: false, error: 'write a message first' }; }
     if (message.length > FEEDBACK_MAX_MESSAGE) { message = message.slice(0, FEEDBACK_MAX_MESSAGE); }
@@ -168,13 +170,13 @@ function feedbackSubmit_(body) {
       var sh = feedbackSheet_();
       sh.appendRow([
         Utilities.formatDate(new Date(), CURSOR_TZ, 'yyyy-MM-dd HH:mm:ss'),
-        id, type, category, safeCell_(message), safeCell_(contact), safeCell_(name), link, contextJson, shotUrl, 'new', ''
+        id, type, category + mark, safeCell_(message), safeCell_(contact), safeCell_(name), link, contextJson, shotUrl, 'new', ''
       ]);
     } finally {
       lock.releaseLock();
     }
 
-    try { feedbackToDiscord_(id, type, category, message, contact, name, link, context, blob, shotUrl); } catch (dErr) { /* sheet row is the record */ }
+    try { feedbackToDiscord_(id, type, category, mark, message, contact, name, link, context, blob, shotUrl); } catch (dErr) { /* sheet row is the record */ }
     return { ok: true, id: id };
   } catch (err) {
     return { ok: false, error: 'Could not send right now (' + String(err).slice(0, 80) + ').' };
@@ -209,7 +211,7 @@ function feedbackFolder_() {
   return folder;
 }
 
-function feedbackToDiscord_(id, type, category, message, contact, name, link, context, blob, shotUrl) {
+function feedbackToDiscord_(id, type, category, mark, message, contact, name, link, context, blob, shotUrl) {
   var hook = PropertiesService.getScriptProperties().getProperty('DISCORD_FEEDBACK_WEBHOOK');
   if (!hook) { return; }
   var where = [];
@@ -225,7 +227,7 @@ function feedbackToDiscord_(id, type, category, message, contact, name, link, co
   if (context.device) { fields.push({ name: 'Device', value: String(context.device).slice(0, 200), inline: false }); }
   if (shotUrl && shotUrl.indexOf('http') === 0) { fields.push({ name: 'Screenshot (Drive)', value: '[Open in Drive](' + shotUrl + ')', inline: true }); }
   var embed = {
-    title: FEEDBACK_TYPES[type] + ' - ' + FEEDBACK_CATEGORIES[category],
+    title: FEEDBACK_TYPES[type] + ' - ' + FEEDBACK_CATEGORIES[category] + mark,
     description: message.slice(0, 1800),
     color: type === 'idea' ? 0x3b82f6 : 0xc8102e,
     fields: fields,

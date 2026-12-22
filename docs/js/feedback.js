@@ -30,7 +30,7 @@
   // The order each list is shown in.
   var BUG_ORDER = ["stat", "replay", "favpush", "mobile", "other"];
   var IDEA_ORDER = ["stat", "player", "replay", "favpush", "mobile", "other"];
-  // Which category to preselect, by where the report was started.
+  // The category filled in when someone sends without choosing one, by where the report was started.
   var DEFAULT_CAT = { replay: "replay", scorecard: "stat", player: "stat" };
 
   var provider = null;
@@ -140,7 +140,7 @@
   // The area list follows the type: ideas drop the bug-only entries and use neutral wording.
   function fillCategories() {
     var idea = reportType === "idea", keep = els.category.value;
-    els.category.innerHTML = (idea ? IDEA_ORDER : BUG_ORDER).map(function (id) {
+    els.category.innerHTML = '<option value="">Choose one</option>' + (idea ? IDEA_ORDER : BUG_ORDER).map(function (id) {
       var c = CATEGORIES.filter(function (x) { return x[0] === id; })[0];
       return '<option value="' + c[0] + '">' + esc(idea ? c[2] : c[1]) + "</option>";
     }).join("");
@@ -212,8 +212,7 @@
 
     els.form.hidden = false; els.done.hidden = true;
     setType("bug");
-    var dc = DEFAULT_CAT[ctx.modal] || "other";
-    els.category.value = els.category.querySelector('option[value="' + dc + '"]') ? dc : "other";
+    els.category.value = "";
     els.message.value = ""; els.contact.value = favName(); els.website.value = "";
     clearImage(); setStatus(""); updateCount();
     els.send.disabled = false; sending = false;
@@ -223,6 +222,12 @@
   }
 
   function close() { if (modal) modal.hidden = true; }
+
+  // The guess used when "Choose one" is left as is: by where the report was started, else Other.
+  function autoCategory() {
+    var dc = DEFAULT_CAT[ctx.modal] || "other";
+    return els.category.querySelector('option[value="' + dc + '"]') ? dc : "other";
+  }
 
   function send() {
     if (sending) return;
@@ -234,7 +239,8 @@
       action: "feedback_submit",
       client_id: clientId(),
       type: reportType,
-      category: els.category.value,
+      category: els.category.value || autoCategory(),
+      category_auto: !els.category.value,   // the script marks these with an asterisk
       message: msg,
       contact: els.contact.value.trim(),
       website: els.website.value,
