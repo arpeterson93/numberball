@@ -23,6 +23,8 @@ def games(df: pd.DataFrame) -> list[dict]:
     for gid, g in df.dropna(subset=["game_id"]).groupby("game_id"):
         last = g.sort_values("id").iloc[-1]
         season = f"S{int(last['season'])} " if pd.notna(last.get("season")) else ""
+        if pd.notna(last.get("session_number")):
+            season += f"SN{int(last['session_number'])} "
         opp = _abbrev(last.get("off_team"), last.get("season"))
         out.append({"game_id": gid, "id": int(last["id"]), "pitches": int(g["pitch"].notna().sum()),
                     "label": season + (f"vs {opp}" if opp else "game")})
