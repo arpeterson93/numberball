@@ -12,6 +12,7 @@ import substitutions
 import scouting_data
 import glance
 import glance_drag
+import game_summary
 import utils
 
 # tools/ holds standalone CLI scripts, not an installed package - add it to
@@ -1701,17 +1702,19 @@ with tab_p:
         _perf_mark("Pitcher: At a Glance")
         # The page layout is centered (a ~730px column); this one section breaks out to the window's width so the radials
         # are big and 5 fit across. Columns wrap below 230px each, so narrow windows and phones still read.
-        st.markdown("""<style>
+        _wide_css = """
         @media (min-width: 900px) {
-          .st-key-glance_wide { width: 96vw !important; max-width: 96vw !important; position: relative; left: 50%;
+          .st-key-KEY { width: 96vw !important; max-width: 96vw !important; position: relative; left: 50%;
                                 transform: translateX(-50%); }
-          .stApp:has([data-testid="stSidebar"][aria-expanded="true"]) .st-key-glance_wide {
+          .stApp:has([data-testid="stSidebar"][aria-expanded="true"]) .st-key-KEY {
                                 width: calc(96vw - 21rem) !important; max-width: calc(96vw - 21rem) !important; }
         }
-        .st-key-glance_wide [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: 0.25rem; }
-        .st-key-glance_wide [data-testid="stColumn"] { min-width: 230px; flex: 1 1 230px; }
-        .st-key-glance_wide [data-testid="stVerticalBlock"] { gap: 0.25rem; }
-        </style>""", unsafe_allow_html=True)
+        .st-key-KEY [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: 0.25rem; }
+        .st-key-KEY [data-testid="stColumn"] { min-width: 230px; flex: 1 1 230px; }
+        .st-key-KEY [data-testid="stVerticalBlock"] { gap: 0.25rem; }
+        """
+        st.markdown("<style>" + "".join(_wide_css.replace("KEY", k) for k in ("glance_wide", "game_wide")) + "</style>",
+                    unsafe_allow_html=True)
         with st.container(key="glance_wide"), st.expander("At a Glance", expanded=True):
             @st.fragment
             def _glance_section_p(df_, _g_obr=None, _g_band=None):
@@ -3002,6 +3005,30 @@ with tab_p:
             st.plotly_chart(_dbc_fig, width="stretch", config={"displayModeBar": False}, key="p_delta_barcode")
             if _dbc_note:
                 st.caption(_dbc_note)
+
+        # ── game summary ─────────────────────────────────────────────────────────
+        _perf_mark("Pitcher: Game Summary")
+        with st.container(key="game_wide"), st.expander("Game Summary", expanded=True):
+            @st.fragment
+            def _game_summary_section_p(df_):
+                _gs_games = game_summary.games(df_)
+                if not _gs_games:
+                    st.caption("No games yet.")
+                    return
+                _gs_i = st.selectbox("Game", range(len(_gs_games)), format_func=lambda i: _gs_games[i]["label"],
+                                     key=f"gs_game_p_{tab_p_pitcher}",
+                                     help="Newest first.")
+                _gs_ctx, _gs_figs = game_summary.panels(df_, _gs_games[_gs_i]["game_id"])
+                st.markdown("Dot color = inning &nbsp; " + " &nbsp; ".join(
+                    f"<span style='color:{c}'>&#9679;</span> {label}" for label, c in game_summary.inning_key(_gs_ctx["innings"])),
+                    unsafe_allow_html=True)
+                for _gs_row in (("pitch", "swing", "delta", "est"), ("pair", "pair_delta")):
+                    for _gs_col, _gs_k in zip(st.columns(4), _gs_row):
+                        with _gs_col:
+                            st.plotly_chart(_gs_figs[_gs_k], width="stretch", config={"displayModeBar": False},
+                                            key=f"gs_{_gs_k}_p")
+
+            _game_summary_section_p(df_p_pred)
 
         st.divider()
         # ── pitch zone cooldown ─────────────────────────────────────────────

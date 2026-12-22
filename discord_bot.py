@@ -431,6 +431,14 @@ async def pitcher_shadow_result(interaction: discord.Interaction, name: str | No
     await _run_chart_command(interaction, "pitcher", name, bot_charts.shadow_delta_result_fig, "shadow_result.png")
 
 
+@pitcher_group.command(name="game", description="One game: the pitches, our swings, pitch deltas and our estimated deltas, by inning")
+@app_commands.describe(name=_NAME_HELP.format(role="pitcher"),
+                        game_code="Game to show (default: the pitcher's most recent game)")
+@app_commands.autocomplete(name=_player_autocomplete)
+async def pitcher_game(interaction: discord.Interaction, name: str | None = None, game_code: int | None = None) -> None:
+    await _run_multi_chart_command(interaction, "pitcher", name, bot_charts.game_summary_images, game_code=game_code)
+
+
 @pitcher_group.command(name="glance", description="Your go-to radials on one page: pitches and deltas by filter")
 @app_commands.describe(name=_NAME_HELP.format(role="pitcher"),
                         implied="Show deltas as implied next pitches (last pitch + delta)",

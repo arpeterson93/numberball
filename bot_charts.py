@@ -27,6 +27,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from PIL import Image, ImageOps
 
+import game_summary
 import glance
 import scouting_data
 import utils
@@ -826,6 +827,61 @@ def cooldown_figs(df: pd.DataFrame, bucket: int = HOT_ZONE_DEFAULT_BUCKET,
     return figs
 
 
+SHEET_CELL_W, SHEET_CELL_H, SHEET_HEAD = 400, 400, 58       # cell = title line + spoke labels + a 348px wheel
+
+
+def tile_sheet(figs: dict, title: str, grid: list[list], pitcher: str, state: str, key: str) -> go.Figure:
+    """Tiles the compact radial panels (glance._compact styling; one ("trace", ...) x/y panel allowed) into ONE figure with
+    many polar subplots, so a whole sheet costs one image export. Header = pitcher + title + state, then the color key."""
+    cell_w, cell_h, head = SHEET_CELL_W, SHEET_CELL_H, SHEET_HEAD
+    width, height = cell_w * max(len(r) for r in grid), head + cell_h * len(grid)
+    fig, notes, n_polar = go.Figure(), [], 0
+    shapes: list[dict] = []
+    def note(text, x_px, y_px, size, anchor="left"):
+        notes.append(dict(text=text, x=x_px / width, y=1 - y_px / height, xref="paper", yref="paper",
+                          xanchor=anchor, yanchor="top", showarrow=False, font=dict(size=size)))
+    note(f"<b>{pitcher}</b> - {title}      {state}", 10, 6, 15)
+    note(key, 10, 32, 13)
+    for r, row in enumerate(grid):
+        for c, panel_key in enumerate(row):
+            if panel_key is None:
+                continue
+            panel = figs[panel_key]
+            left, top = c * cell_w, head + r * cell_h
+            note(panel.layout.title.text, left + cell_w / 2, top + 4, 14, "center")
+            if not panel.data:
+                note("No matching pitches", left + cell_w / 2, top + cell_h / 2, 14, "center")
+                continue
+            if panel_key[0] == "trace":          # the one x/y panel on the sheet
+                for tr in panel.data:
+                    fig.add_trace(go.Scatter(tr.to_plotly_json()))
+                x_dom = [(left + 44) / width, (left + cell_w - 12) / width]
+                y_dom = [1 - (top + cell_h - 30) / height, 1 - (top + 36) / height]
+                fig.update_layout(xaxis=dict(domain=x_dom, anchor="y", showgrid=False, zeroline=False, dtick=5),
+                                  yaxis=dict(domain=y_dom, anchor="x", range=[0, 1000], dtick=250))
+                for sh in panel.layout.shapes:
+                    d = sh.to_plotly_json()
+                    if d.get("yref") == "y domain":      # game divider: spans the panel
+                        d.update(yref="paper", y0=y_dom[0], y1=y_dom[1], xref="x")
+                    else:                                # threshold line
+                        d.update(xref="paper", x0=x_dom[0], x1=x_dom[1], yref="y")
+                    shapes.append(d)
+                continue
+            n_polar += 1
+            name = "polar" if n_polar == 1 else f"polar{n_polar}"
+            for tr in panel.data:
+                fig.add_trace(go.Scatterpolar(tr.to_plotly_json()) if tr.type == "scatterpolar"
+                              else go.Barpolar(tr.to_plotly_json()))
+                fig.data[-1].subplot = name
+            polar = panel.layout.polar.to_plotly_json()
+            polar["domain"] = dict(x=[(left + 26) / width, (left + cell_w - 26) / width],
+                                   y=[1 - (top + cell_h - 16) / height, 1 - (top + 36) / height])
+            fig.update_layout({name: polar})
+    fig.update_layout(width=width, height=height, margin=dict(l=0, r=0, t=0, b=0), showlegend=False,
+                      annotations=notes, shapes=shapes)
+    return fig
+
+
 def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | None = None, level: str | None = None,
                   value_width: int | None = None, delta_width: int | None = None,
                   layout: str = "phone") -> dict[str, go.Figure]:
@@ -843,55 +899,8 @@ def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | Non
     key = f"Dot = previous result:  {key}   (after-result chart: own result)"
     if level is None:
         key += "   |   No live game" if leverage is None else f"   |   Game leverage <b>{leverage:.2f}</b>"
-    cell_w, cell_h, head = 400, 400, 58       # cell = title line + spoke labels + a 348px wheel
-
     def sheet(title: str, grid: list[list]) -> go.Figure:
-        width, height = cell_w * max(len(r) for r in grid), head + cell_h * len(grid)
-        fig, notes, n_polar = go.Figure(), [], 0
-        shapes: list[dict] = []
-        def note(text, x_px, y_px, size, anchor="left"):
-            notes.append(dict(text=text, x=x_px / width, y=1 - y_px / height, xref="paper", yref="paper",
-                              xanchor=anchor, yanchor="top", showarrow=False, font=dict(size=size)))
-        note(f"<b>{pitcher}</b> - {title}      {state}", 10, 6, 15)
-        note(key, 10, 32, 13)
-        for r, row in enumerate(grid):
-            for c, panel_key in enumerate(row):
-                if panel_key is None:
-                    continue
-                panel = figs[panel_key]
-                left, top = c * cell_w, head + r * cell_h
-                note(panel.layout.title.text, left + cell_w / 2, top + 4, 14, "center")
-                if not panel.data:
-                    note("No matching pitches", left + cell_w / 2, top + cell_h / 2, 14, "center")
-                    continue
-                if panel_key[0] == "trace":          # the one x/y panel on the sheet
-                    for tr in panel.data:
-                        fig.add_trace(go.Scatter(tr.to_plotly_json()))
-                    x_dom = [(left + 44) / width, (left + cell_w - 12) / width]
-                    y_dom = [1 - (top + cell_h - 30) / height, 1 - (top + 36) / height]
-                    fig.update_layout(xaxis=dict(domain=x_dom, anchor="y", showgrid=False, zeroline=False, dtick=5),
-                                      yaxis=dict(domain=y_dom, anchor="x", range=[0, 1000], dtick=250))
-                    for sh in panel.layout.shapes:
-                        d = sh.to_plotly_json()
-                        if d.get("yref") == "y domain":      # game divider: spans the panel
-                            d.update(yref="paper", y0=y_dom[0], y1=y_dom[1], xref="x")
-                        else:                                # threshold line
-                            d.update(xref="paper", x0=x_dom[0], x1=x_dom[1], yref="y")
-                        shapes.append(d)
-                    continue
-                n_polar += 1
-                name = "polar" if n_polar == 1 else f"polar{n_polar}"
-                for tr in panel.data:
-                    fig.add_trace(go.Scatterpolar(tr.to_plotly_json()) if tr.type == "scatterpolar"
-                                  else go.Barpolar(tr.to_plotly_json()))
-                    fig.data[-1].subplot = name
-                polar = panel.layout.polar.to_plotly_json()
-                polar["domain"] = dict(x=[(left + 26) / width, (left + cell_w - 26) / width],
-                                       y=[1 - (top + cell_h - 16) / height, 1 - (top + 36) / height])
-                fig.update_layout({name: polar})
-        fig.update_layout(width=width, height=height, margin=dict(l=0, r=0, t=0, b=0), showlegend=False,
-                          annotations=notes, shapes=shapes)
-        return fig
+        return tile_sheet(figs, title, grid, pitcher, state, key)
 
     if layout == "sheet":
         grid = [[("pitch", k) for k in glance.ROW_KEYS] + [("shadow", "all")],
@@ -906,6 +915,26 @@ def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | Non
                                               [("shadow", "all"), ("pswing", "all")]]),
         "glance_zoom.png": sheet("last %d, in order" % glance.ZOOM_N, [[("zoom", "pitch"), ("zoom", "delta")], [("trace", "all")]]),
     }
+
+
+def game_summary_images(df: pd.DataFrame, game_code: int | None = None) -> dict[str, go.Figure | None]:
+    """/pitcher game: one sheet of four radials for a single game of this pitcher - the pitches, our swings, the pitch deltas
+    and our estimated deltas - dots colored by inning. game_code picks the game; default is the pitcher's most recent."""
+    if game_code is not None:
+        games = [g for g in game_summary.games(df[df["game_code"].astype(str) == str(game_code)])]
+    else:
+        games = game_summary.games(df)
+    if not games:
+        return {"game.png": None}
+    game = games[0]
+    ctx, panels = game_summary.panels(df, game["game_id"])
+    figs = {("game", k): f for k, f in panels.items()}
+    pitcher = str(df["pitcher_name"].dropna().iloc[-1]) if "pitcher_name" in df.columns else "Pitcher"
+    key = "Dot = inning:  " + "   ".join(f"<span style='color:{c}'>●</span> {label}"
+                                         for label, c in game_summary.inning_key(ctx["innings"]))
+    return {"game.png": tile_sheet(figs, "game summary", [[("game", k) for k in ("pitch", "swing", "delta", "est")],
+                                                          [("game", "pair"), ("game", "pair_delta")]],
+                                   pitcher, game["label"], key)}
 
 
 def obr_bounds(swing_val: int, result_ranges: list, obr_extra: frozenset = frozenset()) -> tuple[int, int] | None:

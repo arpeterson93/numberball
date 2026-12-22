@@ -5651,6 +5651,15 @@ def add_dot_color_columns(df: pd.DataFrame, color_by: str | None) -> pd.DataFram
     return d
 
 
+# One color per inning for the game-summary radials. Neighbouring innings are far apart in hue so the break between two
+# innings reads at a glance; past the ninth the palette repeats.
+INNING_COLORS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#b07aa1", "#17becf", "#edc948", "#9c755f", "#7f7f7f"]
+
+
+def inning_color(inning: int) -> str:
+    return INNING_COLORS[(int(inning) - 1) % len(INNING_COLORS)]
+
+
 def _dot_color_spec(rows: pd.DataFrame, color_by: str | None) -> dict | None:
     """Per-dot hex colors for the rows a radial is plotting (same rows, same
     order as its theta) plus what the legend/colorbar needs. None when
@@ -5661,6 +5670,10 @@ def _dot_color_spec(rows: pd.DataFrame, color_by: str | None) -> dict | None:
         colors = [_DOT_MISSING_COLOR if pd.isna(v) else _lerp_color(_DOT_LEVERAGE_STOPS, v / _DOT_LEVERAGE_MAX)
                   for v in vals]
         return {"kind": "leverage", "colors": colors, "present": set()}
+    if color_by == "inning" and "inning" in rows.columns:
+        inn = pd.to_numeric(rows["inning"], errors="coerce").tolist()
+        colors = [_DOT_MISSING_COLOR if pd.isna(v) else inning_color(v) for v in inn]
+        return {"kind": "inning", "colors": colors, "present": {int(v) for v in inn if not pd.isna(v)}, "title": "Inning"}
     for mode, col, title in (("result", "_prev_result_cat", "Prev result"),
                              ("result_own", "_result_cat", "Result")):
         if color_by == mode and col in rows.columns:
@@ -5678,7 +5691,23 @@ def _dot_color_legend_traces(kind: str, present: set[str], title: str = "Result"
     the radial is the same size whichever coloring is picked): a stepped
     four-band bar for the result categories (XBH on top, K+ at the bottom -
     SEQ_RESULT_CATEGORIES' own worst-to-best order), or the leverage
-    gradient."""
+    gradient; or one band per inning present."""
+    if kind == "inning":
+        inns = sorted(present, reverse=True)           # bottom -> top, so inning 1 sits at the top
+        k = max(len(inns), 1)
+        scale = []
+        for idx, inn in enumerate(inns):
+            scale += [[idx / k, inning_color(inn)], [(idx + 1) / k, inning_color(inn)]]
+        return [go.Scatterpolar(
+            r=[0], theta=[0], mode="markers", hoverinfo="skip", showlegend=False,
+            marker=dict(
+                size=0.001, opacity=0, color=[0.0, float(k)], colorscale=scale or [[0, "#888"], [1, "#888"]], cmin=0.0,
+                cmax=float(k), showscale=True,
+                colorbar=dict(title=dict(text=title, side="right"),
+                              tickvals=[idx + 0.5 for idx in range(len(inns))], ticktext=[str(i) for i in inns],
+                              thickness=14, len=0.7),
+            ),
+        )]
     if kind == "result":
         cats = list(reversed(SEQ_RESULT_CATEGORIES))   # bottom -> top
         k = len(cats)
