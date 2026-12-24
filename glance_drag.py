@@ -38,8 +38,10 @@ def _spec(fig: go.Figure, anchor: int | None, swing: int, dark: bool) -> dict:
 
 
 def render(figs: dict, ctx: dict, *, swing: int, implied: bool, dark: bool,
-           can_apply: bool = True, key: str) -> int | None:
-    """Draws glance.panels' figures. Returns the dragged swing once, when "Use as Proposed Swing" is pressed."""
+           can_apply: bool = True, key: str, ranges: dict | None = None) -> int | None:
+    """Draws glance.panels' figures. Returns the dragged swing once, when "Use as Proposed Swing" is pressed.
+    ranges: {"obr": half-width, "sacf": half-width or None, "obr_color", "sacf_color"} - the page then lists the OBR / SacF edges
+    beside the swing, following it as it is dragged."""
     def anchor(kind: str) -> int | None:
         if kind in ("pitch", "pswing") or implied:
             return 0
@@ -55,7 +57,7 @@ def render(figs: dict, ctx: dict, *, swing: int, implied: bool, dark: bool,
             for kind, extra in (("pitch", ("shadow", "all")), ("delta", ("pswing", "all")))]
     zoom = [panel(("zoom", "pitch")), panel(("zoom", "delta")), panel(("trace", "all"))]
     zoom += [panel(k) for k in (("fp", "pitch"), ("fp", "delta")) if k in figs]     # first-pitch radials, when they apply
-    picked = _component(rows=rows, zoom=zoom, swing=swing, dark=dark,
+    picked = _component(rows=rows, zoom=zoom, swing=swing, dark=dark, ranges=ranges,
                         can_apply=can_apply, plotly_version=get_plotlyjs_version(), key=key, default=None)
     # The component's value sticks across reruns, so each press carries a stamp and is acted on once.
     if not picked or picked["at"] == st.session_state.get(f"_{key}_at"):

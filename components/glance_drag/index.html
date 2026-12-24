@@ -10,6 +10,15 @@
   body.dark #bar b { color: #f5c518; }
   button { font: inherit; color: inherit; background: transparent; border: 1px solid rgba(128,128,128,.5);
            border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+  /* swing in the middle, the OBR edges around it, the wider SacF edges around that */
+  .nest { display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px; border-radius: 999px; font-variant-numeric: tabular-nums;
+          border: 1px solid var(--c, rgba(128,128,128,.4)); background: rgba(128,128,128,.07); }
+  .nest.core { flex-direction: column; gap: 0; border-color: transparent; background: none; padding: 0; line-height: 1.05; }
+  .nest.core .lbl { margin: 0; }
+  .nest .edge { font-weight: 700; font-size: 15px; color: var(--c); }
+  .end { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.05; }
+  .end .lbl { margin: 0; }
+  .lbl { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; opacity: .6; margin-right: 2px; }
   button:disabled { opacity: .4; cursor: default; }
   .row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .row.zoom { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -22,7 +31,7 @@
 </head>
 <body>
 <div id="bar">
-  <span>Swing <b id="val"></b></span>
+  <span id="nest"></span>
   <button id="reset">Reset</button><button id="apply">Use as Proposed Swing</button>
 </div>
 <div id="grid"></div>
@@ -43,8 +52,20 @@ function loadPlotly(version) {
   });
 }
 
+// Swing in the middle, the OBR edges around it and, when it reaches further, the SacF edges around that.
+function ranges() {
+  const w = args.ranges || {};
+  let html = `<span class="nest core"><b id="val">${swing}</b><span class="lbl">Swing</span></span>`;
+  const edge = (v, tag) => `<span class="end"><span class="edge">${v}</span><span class="lbl">${tag}</span></span>`;
+  const ring = (r, tag, color) => `<span class="nest" style="--c:${color}">` +
+    `${edge(wrap(swing - r), tag)}${html}${edge(wrap(swing + r), tag)}</span>`;
+  if (w.obr != null) html = ring(w.obr, "OBR", w.obr_color);
+  if (w.obr != null && w.sacf != null) html = ring(w.sacf, "SacF", w.sacf_color);
+  $("nest").innerHTML = html;
+}
+
 function readout() {
-  $("val").textContent = swing;
+  ranges();
   $("reset").disabled = swing === args.swing;
   $("apply").disabled = !args.can_apply || swing === args.swing;
 }

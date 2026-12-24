@@ -1772,9 +1772,15 @@ with tab_p:
                             unsafe_allow_html=True)
                 st.caption(glance.COLOR_NOTE)
                 # Every radial shares one swing: drag it around any rim and all of them follow in the browser.
+                _g_sw = int(st.session_state.get("pred_swing", 500))
+                _g_rng = None
+                if _g_obr and _g_obr.get("obr_hi") is not None:       # half-widths; the page re-centers them on the dragged swing
+                    _g_rng = {"obr": (_g_obr["obr_hi"] - _g_sw) % 1000, "obr_color": "#9aa0a6",
+                              "sacf": (_g_obr["sacf_hi"] - _g_sw) % 1000 if _g_obr.get("sacf_hi") is not None else None,
+                              "sacf_color": "#c4c7cb"}
                 _g_picked = glance_drag.render(
-                    _g_figs, _g_ctx, swing=int(st.session_state.get("pred_swing", 500)), implied=_g_implied,
-                    dark=_dark_mode,
+                    _g_figs, _g_ctx, swing=_g_sw, implied=_g_implied,
+                    dark=_dark_mode, ranges=_g_rng,
                     can_apply=bool(result_ranges), key="glance_drag_p")
                 if _g_picked is not None:
                     st.session_state["_pend_swing"] = _g_picked
