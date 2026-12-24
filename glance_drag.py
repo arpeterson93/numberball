@@ -46,14 +46,16 @@ def render(figs: dict, ctx: dict, *, swing: int, implied: bool, dark: bool,
         return ctx["last_pitch"] if kind == "delta" else ctx["last_swing"]
 
     def panel(k: tuple) -> dict:
-        kind = k[1] if k[0] == "zoom" else k[0]
+        kind = k[1] if k[0] in ("zoom", "fp") else k[0]
         if kind == "trace":
             return {"fig": _spec(figs[k], None, swing, dark)["fig"], "home": None, "trace": True}
         return _spec(figs[k], anchor(kind), swing, dark)
 
     rows = [[panel((kind, r)) for r in ("all", "similar", "result", "leverage")] + [panel(extra)]
             for kind, extra in (("pitch", ("shadow", "all")), ("delta", ("pswing", "all")))]
-    picked = _component(rows=rows, zoom=[panel(("zoom", "pitch")), panel(("zoom", "delta")), panel(("trace", "all"))], swing=swing, dark=dark,
+    zoom = [panel(("zoom", "pitch")), panel(("zoom", "delta")), panel(("trace", "all"))]
+    zoom += [panel(k) for k in (("fp", "pitch"), ("fp", "delta")) if k in figs]     # first-pitch radials, when they apply
+    picked = _component(rows=rows, zoom=zoom, swing=swing, dark=dark,
                         can_apply=can_apply, plotly_version=get_plotlyjs_version(), key=key, default=None)
     # The component's value sticks across reruns, so each press carries a stamp and is acted on once.
     if not picked or picked["at"] == st.session_state.get(f"_{key}_at"):

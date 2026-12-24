@@ -20,6 +20,7 @@ TRACE_N = 30               # pitches on the trace panel
 HEIGHT = 360               # px of one panel on the Scouting page
 ZOOM_N = 15                # pitches / deltas in the zoom row
 ZOOM_HEIGHT = 440
+FIRST_FLAGS = {"app": ("is_fp_app", "First pitch of appearance"), "inn": ("is_fp_inn", "First pitch of inning")}
 ROW_KEYS = ("all", "similar", "result", "leverage")
 COLOR_NOTE = "Dot color = previous result (in the after-same-result charts: that pitch's own result). Outer = newest."
 
@@ -36,9 +37,31 @@ def _last(df: pd.DataFrame, col: str) -> int | None:
     return int(s.iloc[-1]) if len(s) else None
 
 
+def upcoming_first(df: pd.DataFrame, game_id, inning, half) -> str | None:
+    """What the coming pitch is for this pitcher in the live game: "app" (he has not thrown yet this game), "inn" (the
+    half-inning has changed since his last pitch of it) or None. df is his history, game_id the live game's internal id."""
+    if game_id is None or inning is None or not half or "game_id" not in df.columns:
+        return None
+    cur = df[df["game_id"] == game_id]
+    if cur.empty:
+        return "app"
+    last = cur.sort_values("id").iloc[-1]
+    same = (int(last["inning"]) == int(inning)) and str(last["half"]).lower()[:1] == str(half).lower()[:1]
+    return None if same else "inn"
+
+
+def historical_first(df: pd.DataFrame, play_id) -> str | None:
+    """The same, for a historical play (the Scouting page's "as of this play" view): off the play's own first-pitch flags."""
+    row = df[df["id"] == play_id] if "id" in df.columns else df.iloc[0:0]
+    if row.empty:
+        return None
+    r = row.iloc[0]
+    return "app" if bool(r.get("is_fp_app")) else ("inn" if bool(r.get("is_fp_inn")) else None)
+
+
 def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage: float | None = None,
            level: str | None = None, value_width: int = VALUE_WIDTH, delta_width: int = DELTA_WIDTH,
-           obr: dict | None = None, score_band: "list | None" = None) -> tuple[dict, dict]:
+           obr: dict | None = None, score_band: "list | None" = None, first: str | None = None) -> tuple[dict, dict]:
     """(context, {(kind, row_key): figure}) for kind "pitch" / "delta" (every row), "shadow", "pswing" (pitches after an
     opponent swing near the last one) and "trace" ("all" only), plus
     "zoom" "pitch" / "delta": the last ZOOM_N pitches / deltas joined in order, larger, on a backdrop colored from his
@@ -47,6 +70,10 @@ def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage: float
     obr: optional {"obr_lo", "obr_hi", "sacf_lo", "sacf_hi"} (utils.obr_ring_bounds) - draws the proposed swing's OBR ring
     on every radial, translated into each one's own domain (delta radials: from the last pitch, shadow: from the last swing).
     score_band: optional utils.expected_swing_scores curve (1000 long) - the thin blue/white/red rim under the OBR outline.
+
+    first: "app" when the coming pitch is the pitcher's first of the appearance, "inn" when it is the first of a half-inning
+    (and not of the appearance) - adds ("fp", "pitch") / ("fp", "delta") radials of his history on that same kind of pitch,
+    for the empty right-hand spots of the zoom row.
 
     The leverage row keeps pitches thrown in one of the pitch model's buckets (utils.LEVERAGE_BUCKET_EDGES): level
     ("low" / "med" / "high") if given, else the bucket of `leverage` (the current game's), else high.
@@ -131,6 +158,30 @@ def panels(df: pd.DataFrame, n: int = 50, implied: bool = False, leverage: float
         utils.radial_recent_pitches_chart(after, n=n, value_col="pitch", color_by="result", **rings)
         if count else go.Figure(), title, count)
     out[("trace", "all")] = _trace(df)
+    if first in FIRST_FLAGS:
+        flag, what = FIRST_FLAGS[first]
+        fp = base[base[flag].astype(bool)] if flag in base.columns else base.iloc[0:0]
+        if first == "app" and not fp.empty:
+            # A delta never crosses games in the data, so a first pitch has none - measure it from his last pitch of the
+            # previous appearance instead, the same pitch the live radials' deltas start from.
+            seq = base.sort_values("id")
+            seq = seq[seq["pitch"].notna() & seq["swing"].notna()]
+            prev = seq["pitch"].shift(1)
+            seq = seq.assign(pitch_circ_delta=[utils.circular_signed_delta(int(p), int(c)) if pd.notna(p) else float("nan")
+                                               for p, c in zip(prev, seq["pitch"])])
+            fp = seq[seq[flag].astype(bool)]
+        for kind, col in (("pitch", "pitch"), ("delta", "pitch_circ_delta")):
+            count = min(n, int(fp[col].notna().sum())) if col in fp.columns else 0
+            fig = go.Figure()
+            if count:
+                if kind == "pitch":
+                    fig = utils.radial_recent_pitches_chart(fp, n=n, value_col="pitch", color_by="result", **rings)
+                else:
+                    fig = utils.radial_recent_deltas_chart(fp, n=n, delta_col=col, value_col="pitch", center_on_prev=implied,
+                                                           anchor=ctx["last_pitch"], color_by="result", **rings)
+            name = ("Pitches" if kind == "pitch" else "Deltas" + (" (implied)" if implied else ""))
+            out[("fp", kind)] = _compact(fig, f"{name} - {what}", count)
+            out[("fp", kind)].update_layout(height=ZOOM_HEIGHT)
     out[("zoom", "pitch")] = _zoom(utils.radial_recent_pitches_chart(
         base, n=ZOOM_N, value_col="pitch", color_by="result", connect=True, backdrop_df=base, **rings),
         f"Last {min(ZOOM_N, int(base['pitch'].notna().sum()))} pitches, in order")

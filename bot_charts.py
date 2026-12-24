@@ -884,14 +884,20 @@ def tile_sheet(figs: dict, title: str, grid: list[list], pitcher: str, state: st
 
 def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | None = None, level: str | None = None,
                   value_width: int | None = None, delta_width: int | None = None,
-                  layout: str = "phone") -> dict[str, go.Figure]:
+                  layout: str = "phone", live: dict | None = None) -> dict[str, go.Figure]:
     """/pitcher glance: {filename: figure} of glance.panels tiled into sheets. layout "phone" = a pitches image (2x2) and
     a deltas image (2x3 with shadow) and a zoom image (the last few pitches / deltas joined in order), each readable at phone
     width; "sheet" = everything on one landscape image (5x2 plus the zoom pair).
-    Each sheet is ONE figure with many polar subplots, so it costs one image export rather than one per radial."""
+    Each sheet is ONE figure with many polar subplots, so it costs one image export rather than one per radial.
+    live: {"game_id", "inning", "half", "pitcher"} of the live game - when the coming pitch is this pitcher's first of the
+    appearance (or of a new half-inning), his history on that kind of pitch fills the two empty spots of the last row."""
+    first = None
+    names = df["pitcher_name"].dropna() if "pitcher_name" in df.columns else []
+    if live and (not live.get("pitcher") or not len(names) or str(names.iloc[-1]) == str(live["pitcher"])):
+        first = glance.upcoming_first(df, live.get("game_id"), live.get("inning"), live.get("half"))
     ctx, figs = glance.panels(df, n=RADIAL_DEFAULT_N, implied=implied, leverage=leverage, level=level,
                               value_width=value_width or glance.VALUE_WIDTH,
-                              delta_width=delta_width or DELTA_DEFAULT_BUCKET)
+                              delta_width=delta_width or DELTA_DEFAULT_BUCKET, first=first)
     pitcher = str(df["pitcher_name"].dropna().iloc[-1]) if "pitcher_name" in df.columns else "Pitcher"
     delta = "-" if ctx["last_delta"] is None else f"{ctx['last_delta']:+d}"
     state = f"Last pitch <b>{ctx['last_pitch']}</b>   Last delta <b>{delta}</b>   Last result <b>{ctx['last_result'] or '-'}</b>"
@@ -905,7 +911,7 @@ def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | Non
     if layout == "sheet":
         grid = [[("pitch", k) for k in glance.ROW_KEYS] + [("shadow", "all")],
                 [("delta", k) for k in glance.ROW_KEYS] + [("pswing", "all")],
-                [("zoom", "pitch"), ("zoom", "delta"), ("trace", "all")]]
+                [("zoom", "pitch"), ("zoom", "delta"), ("trace", "all")] + [k for k in (("fp", "pitch"), ("fp", "delta")) if k in figs]]
         return {"glance.png": sheet("at a glance", grid)}
     return {
         "glance_pitches.png": sheet("pitches", [[("pitch", "all"), ("pitch", "similar")],
@@ -913,7 +919,8 @@ def glance_images(df: pd.DataFrame, implied: bool = False, leverage: float | Non
         "glance_deltas.png": sheet("deltas", [[("delta", "all"), ("delta", "similar")],
                                               [("delta", "result"), ("delta", "leverage")],
                                               [("shadow", "all"), ("pswing", "all")]]),
-        "glance_zoom.png": sheet("last %d, in order" % glance.ZOOM_N, [[("zoom", "pitch"), ("zoom", "delta")], [("trace", "all")]]),
+        "glance_zoom.png": sheet("last %d, in order" % glance.ZOOM_N, [[("zoom", "pitch"), ("zoom", "delta")], [("trace", "all")]]
+                                                  + ([[("fp", "pitch"), ("fp", "delta")]] if ("fp", "pitch") in figs else [])),
     }
 
 

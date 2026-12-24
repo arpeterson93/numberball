@@ -1718,7 +1718,7 @@ with tab_p:
         with st.container(key="glance_wide"), st.expander("At a Glance", expanded=True):
             @st.fragment
             def _glance_section_p(df_, _g_obr=None, _g_band=None):
-                _g1, _g2, _g3, _g4 = st.columns(4)
+                _g1, _g2, _g3, _g4, _g5 = st.columns(5)
                 with _g1:
                     _g_implied = st.toggle("Deltas as implied pitches", key="glance_implied_p", value=False,
                                            help="Adds each delta to the last pitch (shadow: to the last swing), so "
@@ -1743,12 +1743,27 @@ with tab_p:
                 with _g4:
                     _g_dw = st.selectbox("Previous delta window", [25, 50, 100, 125, 250, 500], index=2,
                                          key="glance_dw_p")
+                with _g5:
+                    _g_first_sel = st.selectbox(
+                        "Coming pitch", ["auto", "app", "inn", "none"], key="glance_first_p",
+                        format_func={"auto": "Auto", "app": "First of appearance", "inn": "First of inning",
+                                     "none": "Neither"}.get,
+                        help="Auto: the pitcher's first pitch of the appearance, or first of a new half-inning, in the "
+                             "live game (or the loaded historical play). Then his history on that kind of pitch fills "
+                             "the empty spots in the last row. Pick one to see it regardless.")
                 if df_.empty:
                     st.caption("No pitches before this point.")
                     return
+                if _g_first_sel != "auto":
+                    _g_first = None if _g_first_sel == "none" else _g_first_sel
+                elif hist_id:
+                    _g_first = glance.historical_first(df_p, hist_id)
+                else:
+                    _g_first = glance.upcoming_first(df_, st.session_state.get("game_tab_game_id"),
+                                                     _cf_gs_inn_p, _cf_gs_half_p)
                 _g_ctx, _g_figs = glance.panels(df_, implied=_g_implied, leverage=_g_now, level=None if _g_level == "auto" else _g_level,
                                                 value_width=_g_vw, delta_width=_g_dw, obr=_g_obr,
-                                                score_band=_g_band)
+                                                score_band=_g_band, first=_g_first)
                 _g_key = " &nbsp; ".join(f"<span style='color:{c}'>&#9679;</span> {label}"
                                          for label, c in glance.color_key())
                 _g_delta = "-" if _g_ctx["last_delta"] is None else f"{_g_ctx['last_delta']:+d}"

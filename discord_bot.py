@@ -257,6 +257,16 @@ def _game_leverage(game_code: int) -> float | None:
         int(state["outs"]), str(state["obc"]), lead if half == "bottom" else -lead)
 
 
+def _live_first_state(game_code: int) -> dict | None:
+    """The live game's id, inning/half and current pitcher - what /pitcher glance needs to tell whether the coming pitch is
+    the pitcher's first of the appearance or of a half-inning."""
+    state = scouting_data.resolve_game_state(game_code)
+    if not state:
+        return None
+    return {"game_id": state.get("game_id"), "inning": state.get("inning"), "half": state.get("half"),
+            "pitcher": state.get("pitcher")}
+
+
 _SACF_EXTRA = frozenset({"SacF", "DSacF", "GORA"})
 
 
@@ -460,9 +470,10 @@ async def pitcher_glance(interaction: discord.Interaction, name: str | None = No
     await interaction.response.defer()
     gid = game_code if game_code is not None else await asyncio.to_thread(_active_game)
     now = await asyncio.to_thread(_game_leverage, gid) if leverage is None and gid is not None else None
+    live = await asyncio.to_thread(_live_first_state, gid) if gid is not None else None
     await _run_multi_chart_command(interaction, "pitcher", name, bot_charts.glance_images, separate=True,
                                     already_deferred=True, implied=implied, leverage=now, level=leverage,
-                                    value_width=value_width, delta_width=delta_width, layout=layout)
+                                    value_width=value_width, delta_width=delta_width, layout=layout, live=live)
 
 
 @pitcher_radial_group.command(name="pitches", description="Recent pitches, radial view")
