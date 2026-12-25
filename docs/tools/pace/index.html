@@ -237,7 +237,7 @@ const HALF = o => Math.floor(o / 3);                              /* 0 = top 1 .
 function label(o) {
   if (o >= FINAL) return "Final";
   const h = HALF(o);
-  return (h % 2 ? "▼" : "▲") + (Math.floor(h / 2) + 1) + ", " + (o % 3) + " out";
+  return (h % 2 ? "▼ " : "▲ ") + (Math.floor(h / 2) + 1) + ", " + (o % 3) + " out";
 }
 const inn = o => o >= FINAL ? "6.0+" : (o / 6).toFixed(1);
 function dur(h) { return h < 48 ? Math.round(h) + "h" : (h / 24).toFixed(1) + "d"; }
@@ -267,7 +267,7 @@ function renderWhere() {
   /* half-inning buckets: 0..11, 12 = extra innings, 13 = final */
   const buckets = new Array(14).fill(0);
   sts.forEach(s => { buckets[s === FINAL ? 13 : s >= 36 ? 12 : HALF(s)]++; });
-  const names = []; for (let i = 0; i < 12; i++) names.push((i % 2 ? "▼" : "▲") + (Math.floor(i / 2) + 1)); names.push("Ext", "Final");
+  const names = []; for (let i = 0; i < 12; i++) names.push((i % 2 ? "▼ " : "▲ ") + (Math.floor(i / 2) + 1)); names.push("Ext", "Final");
   /* this session's live games, where each stood at this hour (their own history, so only up to the current hour), stacked above the bars */
   const liveAt = [], nowH = state.live ? liveElapsed() : 0, byB = {};
   if (state.live) state.live.games.forEach(g => {
@@ -293,7 +293,7 @@ function renderWhere() {
            `<text class="tx fg" x="${dx + 10}" y="${cy + 4}">${esc(g.home)}</text>`;
     });
   });
-  s += `<text class="tx" x="${L}" y="${H - (liveAt.length || later ? 22 : 6)}">Games by half-inning (▲ = top, ▼ = bottom, Ext = extra innings), at hour ${t}</text>`;
+  s += `<text class="tx" x="${L}" y="${H - (liveAt.length || later ? 22 : 6)}">Games by half-inning (Ext = extra innings), at hour ${t}</text>`;
   if (liveAt.length) s += `<text class="tx" x="${L}" y="${H - 6}">Dots: ${liveAt.length} game${liveAt.length === 1 ? "" : "s"} in S${state.live.season} session ${state.live.session}, where each stood at this hour</text>`;
   else if (later) s += `<text class="tx" x="${L}" y="${H - 6}">This session's games show up to the current hour (${dhm(nowH)}); move the clock back to see them</text>`;
   $("distSvg").innerHTML = s;
@@ -339,7 +339,7 @@ function renderOuts() {
   s += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="${fan.map((q, i) => `${X(i)},${Y(q[2])}`).join(" ")}"/>`;
   for (let k = 1; k <= (ext ? oMax / 3 : 12); k++) {   /* each label sits centered across its half-inning, with a tick where it ends */
     const o = k * 3; if (o > last || (!ext && o > 36)) continue;
-    s += `<line class="ax" x1="${X(o)}" x2="${X(o)}" y1="${T + ph}" y2="${T + ph + 5}"/><text class="tx" x="${X(o - 1.5)}" y="${T + ph + 18}" text-anchor="middle">${(k % 2 ? "▲" : "▼") + Math.ceil(k / 2)}</text>`;
+    s += `<line class="ax" x1="${X(o)}" x2="${X(o)}" y1="${T + ph}" y2="${T + ph + 5}"/><text class="tx" x="${X(o - 1.5)}" y="${T + ph + 18}" text-anchor="middle">${(k % 2 ? "▲ " : "▼ ") + Math.ceil(k / 2)}</text>`;
   }
   if (!tight && !ext) s += `<text class="tx" x="${X(37)}" y="${T + ph + 18}" text-anchor="end">Final</text>`;
   state.sel.forEach(i => {
@@ -411,8 +411,8 @@ function renderOuts() {
   const f = all[36];
   $("fanNote").textContent = "Line: median game. Dark band: middle 50%. Light band: middle 80%." + (fin ? " Squares are this session's finished games, at the hour they ended." : "") + (liveOn && state.adj ? " Offense adjustment on: each game's line, past and live, is shifted at every checkpoint to where it would be with typical offense, and each live dot sits at its adjusted hour on a dotted stem from its real point on the now line; more plate appearances than typical moves it down." : "") + (ext ? " Past the dashed line, the bands cover only the games that got that far (at least " + EXT_MIN + "), and each thin gray line is one extra-inning game." : state.extras && zoom ? " Extra innings show with Zoom off." : "") + " A median game is over at " + dhm(f[2]) + ". The quickest 10% finish by " + dhm(f[0]) + ", the slowest 10% take " + dhm(f[4]) + " or longer. Half the games reach the 6th inning by " + dhm(all[29][2]) + ".";
   let h = `<thead><tr><th>Checkpoint</th><th>Innings done</th><th>Fastest 10%</th><th>25th</th><th>Median</th><th>75th</th><th>Slowest 10%</th></tr></thead><tbody>`;
-  const rows = []; for (let k = 1; k <= 12; k++) rows.push([k * 3, (k % 2 ? "▲" : "▼") + Math.ceil(k / 2) + " over", all[k * 3 - 1]]);
-  if (ext) xq.filter(r => r.o % 3 === 0).forEach(r => { const k = r.o / 3; rows.push([r.o, (k % 2 ? "▲" : "▼") + Math.ceil(k / 2) + " over<small>" + r.n + " games</small>", r.q]); });
+  const rows = []; for (let k = 1; k <= 12; k++) rows.push([k * 3, (k % 2 ? "▲ " : "▼ ") + Math.ceil(k / 2) + " over", all[k * 3 - 1]]);
+  if (ext) xq.filter(r => r.o % 3 === 0).forEach(r => { const k = r.o / 3; rows.push([r.o, (k % 2 ? "▲ " : "▼ ") + Math.ceil(k / 2) + " over<small>" + r.n + " games</small>", r.q]); });
   rows.push([37, "Game over", all[36]]);
   rows.forEach(([o, name, q]) => {
     h += `<tr><td>${name}</td><td>${o === 37 ? "6.0+" : (o / 6).toFixed(1)}</td>${q.map(v => `<td>${dhm(v)}<small>${Math.round(v)}h</small></td>`).join("")}</tr>`;
@@ -520,7 +520,7 @@ function renderLive() {
   $("livePanel").hidden = !show;
   if (!show) return;
   const t = liveElapsed(), rows = L.games.map(g => ({g, s: stats(g.o, g.final ? g.end : t, state.dl, g.pa, g.final, g.homeScore - g.awayScore)}))
-    .sort((a, b) => a.g.final - b.g.final || (a.g.final ? a.g.end - b.g.end : b.s.lag - a.s.lag));   /* in progress first, then finished in finishing order */
+    .sort((a, b) => a.g.final - b.g.final || (a.g.final ? b.g.end - a.g.end : b.s.lag - a.s.lag));   /* in progress first (furthest behind on top), then finished games, slowest on top and the fastest finisher at the bottom */
   $("liveTbl").innerHTML = `<thead><tr><th>Game</th><th>State</th><th>Score</th><th>PAs<small>typical here</small></th><th>Hours/PA<small>league ${HPA.toFixed(1)}</small></th><th>${state.adj ? "Similar-offense median" : "Median game"}<small>got here / finished at</small></th><th>This game</th><th title="Share of past games that reached this state later than this game is reaching it (higher = faster)">Pace pctile<small>${state.adj ? "similar offense" : "this state"}</small></th><th>Finish by<small>day ${(state.dl / 24).toFixed(1)}</small></th></tr></thead><tbody>` +
     rows.map(({g, s}) => `<tr class="pick${state.sel.includes("L" + g.id) ? " sel" : ""}" data-id="L${g.id}" title="Show this game's path"><td><span class="sw" style="background:${TEAMC(g.home)}"></span>${esc(g.away)} @ ${esc(g.home)}</td><td>${g.final ? `Final<small>${clockAt(g.end)}, ${dhm(g.end)} in</small>` : label(g.o)}</td><td>${esc(g.awayScore)}-${esc(g.homeScore)}</td>` +
       `<td>${g.pa}<small>${typPa(Math.min(g.o, 36))}</small></td><td class="${g.hpa > HPA * 1.25 ? "bad" : g.hpa < HPA * 0.8 ? "ok" : ""}">${g.paNow ? g.hpa.toFixed(1) + "h" : "-"}<small>${g.paNow} PAs</small></td>` +
