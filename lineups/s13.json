@@ -1,0 +1,1522 @@
+{
+"131317": [
+{
+"order_slot": 1,
+"player_name": "Peoples Champ",
+"pos": "C",
+"row": 1,
+"seq": 1,
+"team": "GHG"
+},
+{
+"order_slot": 2,
+"player_name": "Franz Lisztpitcher",
+"pos": "3B",
+"row": 2,
+"seq": 1,
+"team": "GHG"
+},
+{
+"order_slot": 3,
+"player_name": "Conor Sexton",
+"pos": "1B",
+"row": 3,
+"seq": 1,
+"team": "GHG"
+},
+{
+"order_slot": 4,
+"player_name": "Kenny Powers",
+"pos": "CF",
+"row": 4,
+"seq": 1,
+"team": "GHG"
+},
+{
+"order_slot": 5,
+"player_name": "Y.E. Wally",
+"pos": "2B",
+"row": 5,
+"seq": 1,
+"team": "GHG"
+},
+{
+"order_slot": 6,
+"player_name": "Dixon Uraz",
+"pos": "SS",
+"row": 6,
+"seq": 1,
+"team": "GHG"
+},
+{
+"order_slot": 7,
+"player_name": "Skibidi McGyatt Jr.",
+"pos": "RF",
+"row": 7,
+"seq": 1,
+"team": "GHG"
+},
+{
+"order_slot": 8,
+"player_name": "KC Bats",
+"pos": "LF",
+"row": 8,
+"seq": 1,
+"team": "GHG"
+},
+{
+"order_slot": 9,
+"player_name": "Garch McSkooter",
+"pos": "DH",
+"row": 9,
+"seq": 1,
+"team": "GHG"
+},
+{
+"order_slot": null,
+"player_name": "Mama Luigi",
+"pos": "P",
+"row": 10,
+"seq": 1,
+"team": "GHG"
+},
+{
+"order_slot": 1,
+"player_name": "Dalan Howard",
+"pos": "3B",
+"row": 11,
+"seq": 1,
+"team": "ACP"
+},
+{
+"order_slot": 2,
+"player_name": "Bob McGuire",
+"pos": "SS",
+"row": 12,
+"seq": 1,
+"team": "ACP"
+},
+{
+"order_slot": 3,
+"player_name": "Raffy Benitez",
+"pos": "CF",
+"row": 13,
+"seq": 1,
+"team": "ACP"
+},
+{
+"order_slot": 4,
+"player_name": "Jiggs Kingman",
+"pos": "2B",
+"row": 14,
+"seq": 1,
+"team": "ACP"
+},
+{
+"order_slot": 5,
+"player_name": "Milo Kerrigan",
+"pos": "DH",
+"row": 15,
+"seq": 1,
+"team": "ACP"
+},
+{
+"order_slot": 6,
+"player_name": "Ben Bramly",
+"pos": "C",
+"row": 16,
+"seq": 1,
+"team": "ACP"
+},
+{
+"order_slot": 7,
+"player_name": "Javier Tootblan",
+"pos": "1B",
+"row": 17,
+"seq": 1,
+"team": "ACP"
+},
+{
+"order_slot": 8,
+"player_name": "Lil Broski",
+"pos": "RF",
+"row": 18,
+"seq": 1,
+"team": "ACP"
+},
+{
+"order_slot": 9,
+"player_name": "Lee Luda",
+"pos": "LF",
+"row": 19,
+"seq": 1,
+"team": "ACP"
+},
+{
+"order_slot": null,
+"player_name": "Angel Leon",
+"pos": "P",
+"row": 20,
+"seq": 1,
+"team": "ACP"
+},
+{
+"order_slot": null,
+"player_name": "Mason Spurs",
+"pos": "P",
+"row": 21,
+"seq": 42,
+"team": "GHG"
+},
+{
+"order_slot": null,
+"player_name": "Mickey Martino",
+"pos": "P",
+"row": 22,
+"seq": 46,
+"team": "ACP"
+},
+{
+"order_slot": 2,
+"player_name": "Al-Wayz Buntin",
+"pos": "PH",
+"row": 23,
+"seq": 52,
+"team": "GHG"
+},
+{
+"order_slot": 2,
+"player_name": "Ornn Mistborn",
+"pos": "3B",
+"row": 24,
+"seq": 53,
+"team": "GHG"
+}
+],
+"131318": [
+{
+"order_slot": 1,
+"player_name": "Tree-O'Green Light",
+"pos": "LF",
+"row": 1,
+"seq": 1,
+"team": "RLY"
+},
+{
+"order_slot": 2,
+"player_name": "R'lyeh Coyote",
+"pos": "SS",
+"row": 2,
+"seq": 1,
+"team": "RLY"
+},
+{
+"order_slot": 3,
+"player_name": "O'R'lyeh Auto Parts",
+"pos": "2B",
+"row": 3,
+"seq": 1,
+"team": "RLY"
+},
+{
+"order_slot": 4,
+"player_name": "R'lyeh-sama",
+"pos": "CF",
+"row": 4,
+"seq": 1,
+"team": "RLY"
+},
+{
+"order_slot": 5,
+"player_name": "Cal R'lyeh",
+"pos": "1B",
+"row": 5,
+"seq": 1,
+"team": "RLY"
+},
+{
+"order_slot": 6,
+"player_name": "R'lyeh Cultist 1",
+"pos": "3B",
+"row": 6,
+"seq": 1,
+"team": "RLY"
+},
+{
+"order_slot": 7,
+"player_name": "Oh-Oh-Oh O'R'lyeh",
+"pos": "DH",
+"row": 7,
+"seq": 1,
+"team": "RLY"
+},
+{
+"order_slot": 8,
+"player_name": "R'lyeh Greene",
+"pos": "RF",
+"row": 8,
+"seq": 1,
+"team": "RLY"
+},
+{
+"order_slot": 9,
+"player_name": "R'lyeh Cultist C",
+"pos": "C",
+"row": 9,
+"seq": 1,
+"team": "RLY"
+},
+{
+"order_slot": null,
+"player_name": "Eldritch Dancer",
+"pos": "P",
+"row": 10,
+"seq": 1,
+"team": "RLY"
+},
+{
+"order_slot": 1,
+"player_name": "Calvin Briggs",
+"pos": "RF",
+"row": 11,
+"seq": 1,
+"team": "POR"
+},
+{
+"order_slot": 2,
+"player_name": "Gal Avant",
+"pos": "DH",
+"row": 12,
+"seq": 1,
+"team": "POR"
+},
+{
+"order_slot": 3,
+"player_name": "Miikka Jarvinen",
+"pos": "SS",
+"row": 13,
+"seq": 1,
+"team": "POR"
+},
+{
+"order_slot": 4,
+"player_name": "Captain Rex",
+"pos": "1B",
+"row": 14,
+"seq": 1,
+"team": "POR"
+},
+{
+"order_slot": 5,
+"player_name": "Jerk McGurkin",
+"pos": "LF",
+"row": 15,
+"seq": 1,
+"team": "POR"
+},
+{
+"order_slot": 6,
+"player_name": "Mickey Scales",
+"pos": "2B",
+"row": 16,
+"seq": 1,
+"team": "POR"
+},
+{
+"order_slot": 7,
+"player_name": "Guy Gilwater",
+"pos": "3B",
+"row": 17,
+"seq": 1,
+"team": "POR"
+},
+{
+"order_slot": 8,
+"player_name": "Speedo Meter",
+"pos": "CF",
+"row": 18,
+"seq": 1,
+"team": "POR"
+},
+{
+"order_slot": 9,
+"player_name": "Hard Candy",
+"pos": "C",
+"row": 19,
+"seq": 1,
+"team": "POR"
+},
+{
+"order_slot": null,
+"player_name": "Kevin James",
+"pos": "P",
+"row": 20,
+"seq": 1,
+"team": "POR"
+}
+],
+"131319": [
+{
+"order_slot": 1,
+"player_name": "J.G. Cobblestone",
+"pos": "LF",
+"row": 1,
+"seq": 1,
+"team": "SUN"
+},
+{
+"order_slot": 2,
+"player_name": "Rex McStrange",
+"pos": "RF",
+"row": 2,
+"seq": 1,
+"team": "SUN"
+},
+{
+"order_slot": 3,
+"player_name": "Slayer Slime",
+"pos": "1B",
+"row": 3,
+"seq": 1,
+"team": "SUN"
+},
+{
+"order_slot": 4,
+"player_name": "Scoreson McCorkle",
+"pos": "SS",
+"row": 4,
+"seq": 1,
+"team": "SUN"
+},
+{
+"order_slot": 5,
+"player_name": "Sylvia Bluesky",
+"pos": "CF",
+"row": 5,
+"seq": 1,
+"team": "SUN"
+},
+{
+"order_slot": 6,
+"player_name": "Kali McSuntas",
+"pos": "C",
+"row": 6,
+"seq": 1,
+"team": "SUN"
+},
+{
+"order_slot": 7,
+"player_name": "Hippo Jars",
+"pos": "DH",
+"row": 7,
+"seq": 1,
+"team": "SUN"
+},
+{
+"order_slot": 8,
+"player_name": "Orb",
+"pos": "2B",
+"row": 8,
+"seq": 1,
+"team": "SUN"
+},
+{
+"order_slot": 9,
+"player_name": "Rich Driver",
+"pos": "3B",
+"row": 9,
+"seq": 1,
+"team": "SUN"
+},
+{
+"order_slot": null,
+"player_name": "Fabian Seacaster",
+"pos": "P",
+"row": 10,
+"seq": 1,
+"team": "SUN"
+},
+{
+"order_slot": 1,
+"player_name": "Dungeon Crawler Daz",
+"pos": "C",
+"row": 11,
+"seq": 1,
+"team": "BBEG"
+},
+{
+"order_slot": 2,
+"player_name": "Twatt Barton",
+"pos": "LF",
+"row": 12,
+"seq": 1,
+"team": "BBEG"
+},
+{
+"order_slot": 3,
+"player_name": "Ecliptic Astrum",
+"pos": "LF",
+"row": 13,
+"seq": 1,
+"team": "BBEG"
+},
+{
+"order_slot": 4,
+"player_name": "Justin Trotter",
+"pos": "DH",
+"row": 14,
+"seq": 1,
+"team": "BBEG"
+},
+{
+"order_slot": 5,
+"player_name": "Jawsof Dafeet",
+"pos": "SS",
+"row": 15,
+"seq": 1,
+"team": "BBEG"
+},
+{
+"order_slot": 6,
+"player_name": "War Hamster",
+"pos": "2B",
+"row": 16,
+"seq": 1,
+"team": "BBEG"
+},
+{
+"order_slot": 7,
+"player_name": "Juan Sexton",
+"pos": "3B",
+"row": 17,
+"seq": 1,
+"team": "BBEG"
+},
+{
+"order_slot": 8,
+"player_name": "Calvin Huff",
+"pos": "CF",
+"row": 18,
+"seq": 1,
+"team": "BBEG"
+},
+{
+"order_slot": 9,
+"player_name": "Donny Dash",
+"pos": "RF",
+"row": 19,
+"seq": 1,
+"team": "BBEG"
+},
+{
+"order_slot": null,
+"player_name": "Annabelle TheGlorious",
+"pos": "P",
+"row": 20,
+"seq": 1,
+"team": "BBEG"
+},
+{
+"order_slot": 6,
+"player_name": "Zed Underhill",
+"pos": "2B",
+"row": 21,
+"seq": 19,
+"team": "BBEG"
+},
+{
+"order_slot": 3,
+"player_name": "Bud Weiser",
+"pos": "1B",
+"row": 22,
+"seq": 25,
+"team": "SUN"
+},
+{
+"order_slot": null,
+"player_name": "Nathanial Swenson",
+"pos": "P",
+"row": 23,
+"seq": 28,
+"team": "BBEG"
+},
+{
+"order_slot": 2,
+"player_name": "Hibiscus",
+"pos": "1B",
+"row": 24,
+"seq": 33,
+"team": "BBEG"
+}
+],
+"131320": [
+{
+"order_slot": 1,
+"player_name": "Basebally McBaseballface Jr.",
+"pos": "RF",
+"row": 1,
+"seq": 1,
+"team": "GRZ"
+},
+{
+"order_slot": 2,
+"player_name": "Brian Taylor",
+"pos": "C",
+"row": 2,
+"seq": 1,
+"team": "GRZ"
+},
+{
+"order_slot": 3,
+"player_name": "Yoel Roshi",
+"pos": "1B",
+"row": 3,
+"seq": 1,
+"team": "GRZ"
+},
+{
+"order_slot": 4,
+"player_name": "Wallace Grommet",
+"pos": "SS",
+"row": 4,
+"seq": 1,
+"team": "GRZ"
+},
+{
+"order_slot": 5,
+"player_name": "Tucker Doubt",
+"pos": "2B",
+"row": 5,
+"seq": 1,
+"team": "GRZ"
+},
+{
+"order_slot": 6,
+"player_name": "Johnny Drama",
+"pos": "DH",
+"row": 6,
+"seq": 1,
+"team": "GRZ"
+},
+{
+"order_slot": 7,
+"player_name": "Francis Herman Swagger",
+"pos": "CF",
+"row": 7,
+"seq": 1,
+"team": "GRZ"
+},
+{
+"order_slot": 8,
+"player_name": "Camden Yardsy",
+"pos": "LF",
+"row": 8,
+"seq": 1,
+"team": "GRZ"
+},
+{
+"order_slot": 9,
+"player_name": "Bryce Parker",
+"pos": "3B",
+"row": 9,
+"seq": 1,
+"team": "GRZ"
+},
+{
+"order_slot": null,
+"player_name": "Tony Smehrik",
+"pos": "P",
+"row": 10,
+"seq": 1,
+"team": "GRZ"
+},
+{
+"order_slot": 1,
+"player_name": "Superbone Threefinger",
+"pos": "RF",
+"row": 11,
+"seq": 1,
+"team": "HFX"
+},
+{
+"order_slot": 2,
+"player_name": "Chef Cook",
+"pos": "2B",
+"row": 12,
+"seq": 1,
+"team": "HFX"
+},
+{
+"order_slot": 3,
+"player_name": "Francesco Hardgust",
+"pos": "DH",
+"row": 13,
+"seq": 1,
+"team": "HFX"
+},
+{
+"order_slot": 4,
+"player_name": "Brody Page",
+"pos": "SS",
+"row": 14,
+"seq": 1,
+"team": "HFX"
+},
+{
+"order_slot": 5,
+"player_name": "Dom Emnic",
+"pos": "3B",
+"row": 15,
+"seq": 1,
+"team": "HFX"
+},
+{
+"order_slot": 6,
+"player_name": "Fatts Richard",
+"pos": "CF",
+"row": 16,
+"seq": 1,
+"team": "HFX"
+},
+{
+"order_slot": 7,
+"player_name": "King Kruul",
+"pos": "1B",
+"row": 17,
+"seq": 1,
+"team": "HFX"
+},
+{
+"order_slot": 8,
+"player_name": "Carter Kendall",
+"pos": "C",
+"row": 18,
+"seq": 1,
+"team": "HFX"
+},
+{
+"order_slot": 9,
+"player_name": "Joey Tacoma",
+"pos": "LF",
+"row": 19,
+"seq": 1,
+"team": "HFX"
+},
+{
+"order_slot": null,
+"player_name": "Jimothy Jhompson",
+"pos": "P",
+"row": 20,
+"seq": 1,
+"team": "HFX"
+},
+{
+"order_slot": null,
+"player_name": "Jamal Fyre",
+"pos": "P",
+"row": 21,
+"seq": 28,
+"team": "GRZ"
+},
+{
+"order_slot": null,
+"player_name": "Trevor Rose",
+"pos": "P",
+"row": 22,
+"seq": 50,
+"team": "HFX"
+}
+],
+"131321": [
+{
+"order_slot": 1,
+"player_name": "Sander Entman",
+"pos": "RF",
+"row": 1,
+"seq": 1,
+"team": "CAR"
+},
+{
+"order_slot": 2,
+"player_name": "Boby Chadwick Jr",
+"pos": "SS",
+"row": 2,
+"seq": 1,
+"team": "CAR"
+},
+{
+"order_slot": 3,
+"player_name": "Perome Jeterson",
+"pos": "3B",
+"row": 3,
+"seq": 1,
+"team": "CAR"
+},
+{
+"order_slot": 4,
+"player_name": "Bucky Sabre III",
+"pos": "2B",
+"row": 4,
+"seq": 1,
+"team": "CAR"
+},
+{
+"order_slot": 5,
+"player_name": "Etruscan Anthony",
+"pos": "1B",
+"row": 5,
+"seq": 1,
+"team": "CAR"
+},
+{
+"order_slot": 6,
+"player_name": "Toastman",
+"pos": "C",
+"row": 6,
+"seq": 1,
+"team": "CAR"
+},
+{
+"order_slot": 7,
+"player_name": "Daniel Harrison",
+"pos": "DH",
+"row": 7,
+"seq": 1,
+"team": "CAR"
+},
+{
+"order_slot": 8,
+"player_name": "Glorp",
+"pos": "LF",
+"row": 8,
+"seq": 1,
+"team": "CAR"
+},
+{
+"order_slot": 9,
+"player_name": "Copernicus Hel",
+"pos": "CF",
+"row": 9,
+"seq": 1,
+"team": "CAR"
+},
+{
+"order_slot": null,
+"player_name": "Dan Van Damme",
+"pos": "P",
+"row": 10,
+"seq": 1,
+"team": "CAR"
+},
+{
+"order_slot": 1,
+"player_name": "Anna De Neko",
+"pos": "LF",
+"row": 11,
+"seq": 1,
+"team": "KC"
+},
+{
+"order_slot": 2,
+"player_name": "Dutch Boggs",
+"pos": "SS",
+"row": 12,
+"seq": 1,
+"team": "KC"
+},
+{
+"order_slot": 3,
+"player_name": "Bobert Hideyoshi",
+"pos": "1B",
+"row": 13,
+"seq": 1,
+"team": "KC"
+},
+{
+"order_slot": 4,
+"player_name": "Saul Pewald",
+"pos": "C",
+"row": 14,
+"seq": 1,
+"team": "KC"
+},
+{
+"order_slot": 5,
+"player_name": "Kries Von Kriestalhauser",
+"pos": "2B",
+"row": 15,
+"seq": 1,
+"team": "KC"
+},
+{
+"order_slot": 6,
+"player_name": "Justin Time",
+"pos": "CF",
+"row": 16,
+"seq": 1,
+"team": "KC"
+},
+{
+"order_slot": 7,
+"player_name": "NoodleArmBigPowerODoyleetc",
+"pos": "RF",
+"row": 17,
+"seq": 1,
+"team": "KC"
+},
+{
+"order_slot": 8,
+"player_name": "Speed Shark",
+"pos": "3B",
+"row": 18,
+"seq": 1,
+"team": "KC"
+},
+{
+"order_slot": 9,
+"player_name": "Salsa Steve",
+"pos": "DH",
+"row": 19,
+"seq": 1,
+"team": "KC"
+},
+{
+"order_slot": null,
+"player_name": "Max Muncy",
+"pos": "P",
+"row": 20,
+"seq": 1,
+"team": "KC"
+},
+{
+"order_slot": 3,
+"player_name": "Doctor Congo",
+"pos": "1B",
+"row": 21,
+"seq": 8,
+"team": "KC"
+},
+{
+"order_slot": null,
+"player_name": "Tuck",
+"pos": "P",
+"row": 22,
+"seq": 15,
+"team": "KC"
+},
+{
+"order_slot": null,
+"player_name": "Doc Dockerson",
+"pos": "P",
+"row": 23,
+"seq": 48,
+"team": "CAR"
+},
+{
+"order_slot": 8,
+"player_name": "Kenni LaMarr Jr",
+"pos": "LF",
+"row": 24,
+"seq": 52,
+"team": "CAR"
+}
+],
+"131322": [
+{
+"order_slot": 1,
+"player_name": "Joe Yoshi",
+"pos": "SS",
+"row": 1,
+"seq": 1,
+"team": "RC"
+},
+{
+"order_slot": 2,
+"player_name": "Harvey Burton",
+"pos": "C",
+"row": 2,
+"seq": 1,
+"team": "RC"
+},
+{
+"order_slot": 3,
+"player_name": "Johnny Dickshot",
+"pos": "2B",
+"row": 3,
+"seq": 1,
+"team": "RC"
+},
+{
+"order_slot": 4,
+"player_name": "Ioe Torrent",
+"pos": "LF",
+"row": 4,
+"seq": 1,
+"team": "RC"
+},
+{
+"order_slot": 5,
+"player_name": "Ace Brickman",
+"pos": "CF",
+"row": 5,
+"seq": 1,
+"team": "RC"
+},
+{
+"order_slot": 6,
+"player_name": "Hot Dog Jeopardy",
+"pos": "3B",
+"row": 6,
+"seq": 1,
+"team": "RC"
+},
+{
+"order_slot": 7,
+"player_name": "Jarey Butts",
+"pos": "RF",
+"row": 7,
+"seq": 1,
+"team": "RC"
+},
+{
+"order_slot": 8,
+"player_name": "Cooper Simpson",
+"pos": "1B",
+"row": 8,
+"seq": 1,
+"team": "RC"
+},
+{
+"order_slot": 9,
+"player_name": "Albert Pooholes",
+"pos": "DH",
+"row": 9,
+"seq": 1,
+"team": "RC"
+},
+{
+"order_slot": null,
+"player_name": "Spitty McSpit",
+"pos": "P",
+"row": 10,
+"seq": 1,
+"team": "RC"
+},
+{
+"order_slot": 1,
+"player_name": "Mordecai Davis",
+"pos": "SS",
+"row": 11,
+"seq": 1,
+"team": "MIA"
+},
+{
+"order_slot": 2,
+"player_name": "Makesiondon Kelkboom",
+"pos": "2B",
+"row": 12,
+"seq": 1,
+"team": "MIA"
+},
+{
+"order_slot": 3,
+"player_name": "Hamburger Pete Hamburg",
+"pos": "3B",
+"row": 13,
+"seq": 1,
+"team": "MIA"
+},
+{
+"order_slot": 4,
+"player_name": "Q Kimbrel",
+"pos": "RF",
+"row": 14,
+"seq": 1,
+"team": "MIA"
+},
+{
+"order_slot": 5,
+"player_name": "Strawberry Jones",
+"pos": "1B",
+"row": 15,
+"seq": 1,
+"team": "MIA"
+},
+{
+"order_slot": 6,
+"player_name": "Bob Nutting Jr",
+"pos": "DH",
+"row": 16,
+"seq": 1,
+"team": "MIA"
+},
+{
+"order_slot": 7,
+"player_name": "Himmy Proton",
+"pos": "C",
+"row": 17,
+"seq": 1,
+"team": "MIA"
+},
+{
+"order_slot": 8,
+"player_name": "Ezra Wind",
+"pos": "LF",
+"row": 18,
+"seq": 1,
+"team": "MIA"
+},
+{
+"order_slot": 9,
+"player_name": "Tim Thrill",
+"pos": "CF",
+"row": 19,
+"seq": 1,
+"team": "MIA"
+},
+{
+"order_slot": null,
+"player_name": "Mickey May",
+"pos": "P",
+"row": 20,
+"seq": 1,
+"team": "MIA"
+},
+{
+"order_slot": 3,
+"player_name": "Jazzy Jeff",
+"pos": "2B",
+"row": 21,
+"seq": 3,
+"team": "RC"
+},
+{
+"order_slot": null,
+"player_name": "Crash Davis",
+"pos": "P",
+"row": 22,
+"seq": 31,
+"team": "RC"
+},
+{
+"order_slot": 1,
+"player_name": "Dakota Carolina Montana",
+"pos": "SS",
+"row": 23,
+"seq": 36,
+"team": "RC"
+},
+{
+"order_slot": 4,
+"player_name": "Ichiro Rose",
+"pos": "RF",
+"row": 24,
+"seq": 43,
+"team": "MIA"
+},
+{
+"order_slot": null,
+"player_name": "Guidooooo",
+"pos": "P",
+"row": 25,
+"seq": 45,
+"team": "MIA"
+},
+{
+"order_slot": null,
+"player_name": "Ant Man",
+"pos": "P",
+"row": 26,
+"seq": 50,
+"team": "MIA"
+},
+{
+"order_slot": null,
+"player_name": "Haloick Oasis",
+"pos": "P",
+"row": 27,
+"seq": 51,
+"team": "RC"
+}
+],
+"131323": [
+{
+"order_slot": 1,
+"player_name": "Isaac Snowbender",
+"pos": "LF",
+"row": 1,
+"seq": 1,
+"team": "REK"
+},
+{
+"order_slot": 2,
+"player_name": "Jarek Park",
+"pos": "SS",
+"row": 2,
+"seq": 1,
+"team": "REK"
+},
+{
+"order_slot": 3,
+"player_name": "Henry McCade",
+"pos": "1B",
+"row": 3,
+"seq": 1,
+"team": "REK"
+},
+{
+"order_slot": 4,
+"player_name": "Homer Knocker",
+"pos": "CF",
+"row": 4,
+"seq": 1,
+"team": "REK"
+},
+{
+"order_slot": 5,
+"player_name": "Mikey Reynolds",
+"pos": "RF",
+"row": 5,
+"seq": 1,
+"team": "REK"
+},
+{
+"order_slot": 6,
+"player_name": "Harry Peritestes",
+"pos": "C",
+"row": 6,
+"seq": 1,
+"team": "REK"
+},
+{
+"order_slot": 7,
+"player_name": "JZ (but not the rapper)",
+"pos": "2B",
+"row": 7,
+"seq": 1,
+"team": "REK"
+},
+{
+"order_slot": 8,
+"player_name": "Lefty Louis",
+"pos": "DH",
+"row": 8,
+"seq": 1,
+"team": "REK"
+},
+{
+"order_slot": 9,
+"player_name": "Jack Alpha",
+"pos": "3B",
+"row": 9,
+"seq": 1,
+"team": "REK"
+},
+{
+"order_slot": null,
+"player_name": "Sara Rousseau",
+"pos": "P",
+"row": 10,
+"seq": 1,
+"team": "REK"
+},
+{
+"order_slot": 1,
+"player_name": "Donatello Chalupa",
+"pos": "RF",
+"row": 11,
+"seq": 1,
+"team": "ASS"
+},
+{
+"order_slot": 2,
+"player_name": "Turn Page",
+"pos": "2B",
+"row": 12,
+"seq": 1,
+"team": "ASS"
+},
+{
+"order_slot": 3,
+"player_name": "Ovaltine",
+"pos": "LF",
+"row": 13,
+"seq": 1,
+"team": "ASS"
+},
+{
+"order_slot": 4,
+"player_name": "Benny Schwa",
+"pos": "1B",
+"row": 14,
+"seq": 1,
+"team": "ASS"
+},
+{
+"order_slot": 5,
+"player_name": "Demetrios Ooga",
+"pos": "3B",
+"row": 15,
+"seq": 1,
+"team": "ASS"
+},
+{
+"order_slot": 6,
+"player_name": "Bubson Dugnutt",
+"pos": "SS",
+"row": 16,
+"seq": 1,
+"team": "ASS"
+},
+{
+"order_slot": 7,
+"player_name": "Bony Skellinger",
+"pos": "CF",
+"row": 17,
+"seq": 1,
+"team": "ASS"
+},
+{
+"order_slot": 8,
+"player_name": "Mo Mo",
+"pos": "C",
+"row": 18,
+"seq": 1,
+"team": "ASS"
+},
+{
+"order_slot": 9,
+"player_name": "Stupido Einsteiny",
+"pos": "DH",
+"row": 19,
+"seq": 1,
+"team": "ASS"
+},
+{
+"order_slot": null,
+"player_name": "Rusty Hammerschlagen",
+"pos": "P",
+"row": 20,
+"seq": 1,
+"team": "ASS"
+},
+{
+"order_slot": null,
+"player_name": "Lightning Volt",
+"pos": "P",
+"row": 21,
+"seq": 14,
+"team": "ASS"
+},
+{
+"order_slot": 1,
+"player_name": "Dirtbag Darrell",
+"pos": "PH",
+"row": 22,
+"seq": 54,
+"team": "ASS"
+}
+],
+"131324": [
+{
+"order_slot": 1,
+"player_name": "Reservoir Butler",
+"pos": "SS",
+"row": 1,
+"seq": 1,
+"team": "SMD"
+},
+{
+"order_slot": 2,
+"player_name": "John McDonald Jr.",
+"pos": "C",
+"row": 2,
+"seq": 1,
+"team": "SMD"
+},
+{
+"order_slot": 3,
+"player_name": "Lula Pennant",
+"pos": "3B",
+"row": 3,
+"seq": 1,
+"team": "SMD"
+},
+{
+"order_slot": 4,
+"player_name": "Mac Dinger",
+"pos": "1B",
+"row": 4,
+"seq": 1,
+"team": "SMD"
+},
+{
+"order_slot": 5,
+"player_name": "Dan Gerzone",
+"pos": "2B",
+"row": 5,
+"seq": 1,
+"team": "SMD"
+},
+{
+"order_slot": 6,
+"player_name": "Cared Jarrabis",
+"pos": "RF",
+"row": 6,
+"seq": 1,
+"team": "SMD"
+},
+{
+"order_slot": 7,
+"player_name": "Spike Suzuki",
+"pos": "DH",
+"row": 7,
+"seq": 1,
+"team": "SMD"
+},
+{
+"order_slot": 8,
+"player_name": "Dingers McGee",
+"pos": "LF",
+"row": 8,
+"seq": 1,
+"team": "SMD"
+},
+{
+"order_slot": 9,
+"player_name": "Rusty Nails",
+"pos": "CF",
+"row": 9,
+"seq": 1,
+"team": "SMD"
+},
+{
+"order_slot": null,
+"player_name": "December Beckett",
+"pos": "P",
+"row": 10,
+"seq": 1,
+"team": "SMD"
+},
+{
+"order_slot": 1,
+"player_name": "Catfish Champ",
+"pos": "LF",
+"row": 11,
+"seq": 1,
+"team": "HMH"
+},
+{
+"order_slot": 2,
+"player_name": "Jerome Garcia",
+"pos": "2B",
+"row": 12,
+"seq": 1,
+"team": "HMH"
+},
+{
+"order_slot": 3,
+"player_name": "Papa Longstroke",
+"pos": "1B",
+"row": 13,
+"seq": 1,
+"team": "HMH"
+},
+{
+"order_slot": 4,
+"player_name": "Mackenzie Haraldo",
+"pos": "RF",
+"row": 14,
+"seq": 1,
+"team": "HMH"
+},
+{
+"order_slot": 5,
+"player_name": "Sonny Wortzik",
+"pos": "3B",
+"row": 15,
+"seq": 1,
+"team": "HMH"
+},
+{
+"order_slot": 6,
+"player_name": "Zed Leona",
+"pos": "C",
+"row": 16,
+"seq": 1,
+"team": "HMH"
+},
+{
+"order_slot": 7,
+"player_name": "Skillz Simanek",
+"pos": "SS",
+"row": 17,
+"seq": 1,
+"team": "HMH"
+},
+{
+"order_slot": 8,
+"player_name": "Barney Turbo",
+"pos": "DH",
+"row": 18,
+"seq": 1,
+"team": "HMH"
+},
+{
+"order_slot": 9,
+"player_name": "Jefferson Steelflex",
+"pos": "CF",
+"row": 19,
+"seq": 1,
+"team": "HMH"
+},
+{
+"order_slot": null,
+"player_name": "K Junk",
+"pos": "P",
+"row": 20,
+"seq": 1,
+"team": "HMH"
+},
+{
+"order_slot": 7,
+"player_name": "T.J. Oatman",
+"pos": "SS",
+"row": 21,
+"seq": 36,
+"team": "HMH"
+},
+{
+"order_slot": null,
+"player_name": "Atlas Quin",
+"pos": "P",
+"row": 22,
+"seq": 37,
+"team": "SMD"
+},
+{
+"order_slot": null,
+"player_name": "Gracie Mlodzianowski-Cwej",
+"pos": "P",
+"row": 23,
+"seq": 45,
+"team": "HMH"
+},
+{
+"order_slot": 4,
+"player_name": "Master Cashier",
+"pos": "PH",
+"row": 24,
+"seq": 50,
+"team": "SMD"
+},
+{
+"order_slot": 5,
+"player_name": "Meat Wad",
+"pos": "PH",
+"row": 25,
+"seq": 51,
+"team": "SMD"
+}
+]
+}

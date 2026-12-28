@@ -7647,6 +7647,38 @@ def swing_confidence_summary(
     return out
 
 
+# Predictability rating: how much probability the model put on what this pitcher actually threw over their recent
+# pitches, as a multiple of a random guess. It says how well the model reads THIS pitcher, which holds up from one pitch to
+# the next. The window and cutoffs come from tools/pitch_rating_cutoff.py (below 1.1 the next pitch was 1.00x random).
+PREDICTABILITY_WINDOW = 100
+PREDICTABILITY_MIN_PITCHES = 150
+PREDICTABILITY_NO_READ = 1.1
+PREDICTABILITY_STRONG = 1.6
+
+
+def pitch_predictability(history_points: list[dict] | None, n_pitches: int) -> dict:
+    """history_points: recent_pitch_densities' last PREDICTABILITY_WINDOW replay points; n_pitches: the pitcher's pitches
+    on file. Returns {"ratio", "n", "label"}; ratio is None when there is not enough history to rate."""
+    scores = [math.log(1000.0 * float(pt["combined"][pt["actual"] - 1]) + 1e-12)
+              for pt in history_points or [] if 1 <= pt["actual"] <= 1000]
+    if n_pitches < PREDICTABILITY_MIN_PITCHES or len(scores) < 50:
+        return {"ratio": None, "n": len(scores), "label": "Not enough history"}
+    ratio = math.exp(sum(scores) / len(scores))
+    label = ("No read" if ratio < PREDICTABILITY_NO_READ
+             else "Strong read" if ratio >= PREDICTABILITY_STRONG else "Some read")
+    return {"ratio": ratio, "n": len(scores), "label": label}
+
+
+def pitch_predictability_text(rating: dict) -> str:
+    if rating["ratio"] is None:
+        return f"Predictability: not enough history (needs {PREDICTABILITY_MIN_PITCHES} pitches)"
+    text = (f"Predictability: {rating['label']} ({rating['ratio']:.2f}x a random guess over the last "
+            f"{rating['n']} pitches)")
+    if rating["label"] == "No read":
+        text += " - don't lean on the model swing"
+    return text
+
+
 def swing_confidence_text(summary: dict | None, metric_label: str) -> str:
     """Plain-text read of swing_confidence_summary (context line, then the
     similar-spots calibration on its own line after a newline) - shared by the
@@ -13525,6 +13557,7 @@ def _is_genuine_turn(play_type, result) -> bool:
 
 def reconstruct_defense_timeline(
     team_plays: list[tuple[int, int, str, str, str]],
+    include_dh: bool = False,
 ) -> dict[str, list[tuple[int, int]]]:
     """Path B (completed games): reconstruct one team's defensive alignment
     over the course of a game from their own plate appearances alone -
@@ -13615,7 +13648,7 @@ def reconstruct_defense_timeline(
                         break
 
         for e in entries:
-            if e["pos"] and e["pos"] != "DH":
+            if e["pos"] and (include_dh or e["pos"] != "DH"):   # DH is not a fielding position: only asked for by the fielding tab's DH line
                 timeline.setdefault(e["pos"], []).append((e["entry_seq"], e["occupant"]))
 
     for entries in timeline.values():

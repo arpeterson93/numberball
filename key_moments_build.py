@@ -542,6 +542,33 @@ def _defense_entry(ref: dict, player_id: int | None, fallback_name: str | None =
     return None
 
 
+def _dh_entry_for_play(ref: dict, play: dict, half: str, is_final: bool, home_timeline: dict | None,
+                       away_timeline: dict | None, game_lineup_rows: list[dict]) -> list | None:
+    """The defending team's designated hitter as of this play, in the same [full, last, ...] shape as a defense entry - kept out of
+    `defense` itself (the animation and the roster-by-position lookups walk that dict's keys). The Fielding tab lists DH games from it."""
+    _, seq = utils.split_play_num(play["play_num"])
+    defending_is_home = (half == "top")
+    if is_final:
+        timeline = home_timeline if defending_is_home else away_timeline
+        pid = utils.timeline_alignment_at(timeline or {}, seq, positions=("DH",)).get("DH")
+        return _defense_entry(ref, pid) if pid else None
+    def_key = play.get("home") if defending_is_home else play.get("away")
+    team_abbrev = _team_view(ref, def_key)["abbrev"]
+    latest: dict = {}
+    for r in game_lineup_rows:   # same "latest row per batting slot as of this play" rule lineup_alignment_at uses
+        if r.get("team") != team_abbrev or r.get("pos") == "P" or r.get("order_slot") is None:
+            continue
+        if r.get("seq") is None or r["seq"] > seq:
+            continue
+        cur = latest.get(r["order_slot"])
+        if cur is None or (r.get("row") or -1) > (cur.get("row") or -1):
+            latest[r["order_slot"]] = r
+    dh = next((r for r in latest.values() if r.get("pos") == "DH"), None)
+    if not dh:
+        return None
+    return _defense_entry(ref, ref["name_to_id"].get(dh["player_name"]), fallback_name=dh["player_name"])
+
+
 def _defense_alignment_for_play(ref: dict, play: dict, half: str, is_final: bool,
                                  home_timeline: dict | None, away_timeline: dict | None,
                                  game_lineup_rows: list[dict]) -> dict[str, list[str]]:
@@ -1624,6 +1651,43 @@ def _stamp_recap_seen(meta: dict) -> None:
                 g["recap_seen"] = prev.get(g["game_code"]) or meta["built_at"]
 
 
+# ── Lineup snapshots ──────────────────────────────────────────────────────────────────────────────────────────
+# The sheet's Lineups tab keeps a game's rows after it goes final, until the session's games are all final and the bots clear the tab
+# (checked on the live sheet: finished games of a session still had their rows while others were running). But they do go eventually,
+# and then Path B has to infer the defense from the batting order (blind to a defensive-only substitute, and only approximate about
+# when a sub came in). So every build saves the rows it reads, per game, to lineups/sNN.json - finished games included, so the
+# snapshot ends up holding the game's last state, final substitutions and all - and once the game is final the saved rows (Path A,
+# exact positions and `seq` of each change) are used instead. The CI workflow commits the file back when it changed (GITHUB_ACTIONS /
+# LINEUP_SNAPSHOTS=1 turn writing on, so a local build never touches the repo). The one gap: if the tab were cleared before any build
+# ran after a game ended, the snapshot's own last state stands (builds run at least every 30 minutes).
+LINEUP_SNAP_DIR = "lineups"
+LINEUP_SNAP_KEYS = ("team", "pos", "player_name", "order_slot", "row", "seq")
+
+
+def _lineup_snap_path(game_code: str) -> str:
+    return os.path.join(LINEUP_SNAP_DIR, f"s{str(game_code)[:2]}.json")
+
+
+def _load_lineup_snaps() -> dict[str, dict[str, list[dict]]]:
+    """season prefix -> {game_code: rows}, every season file on disk."""
+    out: dict[str, dict] = {}
+    if os.path.isdir(LINEUP_SNAP_DIR):
+        for name in os.listdir(LINEUP_SNAP_DIR):
+            m = re.fullmatch(r"s(\d{2})\.json", name)
+            if m:
+                with open(os.path.join(LINEUP_SNAP_DIR, name), encoding="utf-8") as fh:
+                    out[m.group(1)] = json.load(fh)
+    return out
+
+
+def _save_lineup_snaps(snaps: dict[str, dict[str, list[dict]]], touched: set[str]) -> None:
+    os.makedirs(LINEUP_SNAP_DIR, exist_ok=True)
+    for pre in sorted(touched):
+        with open(os.path.join(LINEUP_SNAP_DIR, f"s{pre}.json"), "w", encoding="utf-8") as fh:
+            json.dump(snaps[pre], fh, indent=0, sort_keys=True, ensure_ascii=False)
+            fh.write("\n")
+
+
 def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
           teams_raw: list[dict] | None = None, players_raw: list[dict] | None = None,
           games_raw: list[dict] | None = None, plays_raw: list[dict] | None = None,
@@ -1698,6 +1762,11 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
     # and exported below so the JSON's scoreboard tile for that game carries
     # it; trimmed of game_id_short since it's redundant once keyed by code.
     lineup_rows_by_game: dict[str, list[dict]] = {}
+    # Saved live lineups (see "Lineup snapshots" above) and where each game's defense came from: "sheet" (live), "snapshot" (final, exact),
+    # "inferred" (final, Path B). Archive seasons are not tracked here.
+    lineup_snaps = _load_lineup_snaps() if archive_season is None else {}
+    snaps_touched: set[str] = set()
+    lineup_source: dict[str, str] = {}
 
     # Every play is scored and tagged; is_key_moment records which ones qualify.
     # The walk has to happen anyway to get WPA, so keeping the non-qualifying
@@ -1724,28 +1793,47 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
         # Each team's own batting rows are a simple half filter, per Decision 3.
         home_timeline = away_timeline = None
         game_lineup_rows: list[dict] = []
-        if is_final:
-            home_timeline = utils.reconstruct_defense_timeline([
-                (utils.split_play_num(p["play_num"])[1], p.get("batter_id"), p.get("pos"),
-                 p.get("play_type"), p.get("result"))
-                for p in game_plays if p.get("half") == "bottom"
-            ])
-            away_timeline = utils.reconstruct_defense_timeline([
-                (utils.split_play_num(p["play_num"])[1], p.get("batter_id"), p.get("pos"),
-                 p.get("play_type"), p.get("result"))
-                for p in game_plays if p.get("half") == "top"
-            ])
-        else:
+        saved_rows = (lineup_snaps.get(str(game_code)[:2]) or {}).get(str(game_code)) if archive_season is None else None
+        # The live season reads the Lineups tab for every game, final or not: a game's rows stay on the tab for a while after it goes
+        # final, which is the chance to save its last state ("final snapshot"). Archive seasons have no such tab.
+        sheet_rows: list[dict] = []
+        if archive_season is None or not is_final:
             if lineups_by_game is None:
                 lineups_by_game = {}
                 for row in utils.read_lineups_from_sheet(sheet_id):
                     lineups_by_game.setdefault(row["game_id_short"], []).append(row)
-            game_lineup_rows = lineups_by_game.get((game or {}).get("game_id_short"), [])
+            sheet_rows = lineups_by_game.get((game or {}).get("game_id_short"), [])
+        trimmed = [{k: r[k] for k in LINEUP_SNAP_KEYS} for r in sheet_rows]
+        if trimmed and archive_season is None:
+            # keep the saved copy unless the sheet has at least as many rows: a short or half-loaded read must not shrink a good snapshot
+            if len(trimmed) >= len(saved_rows or []) and trimmed != saved_rows:
+                pre = str(game_code)[:2]
+                lineup_snaps.setdefault(pre, {})[str(game_code)] = trimmed
+                snaps_touched.add(pre)
+                saved_rows = trimmed
+        use_snapshot = bool(is_final and saved_rows)
+        if use_snapshot:
+            game_lineup_rows = saved_rows
+            lineup_source[game_code] = "snapshot"
+        elif is_final:
+            if archive_season is None:
+                lineup_source[game_code] = "inferred"
+            home_timeline = utils.reconstruct_defense_timeline([
+                (utils.split_play_num(p["play_num"])[1], p.get("batter_id"), p.get("pos"),
+                 p.get("play_type"), p.get("result"))
+                for p in game_plays if p.get("half") == "bottom"
+            ], include_dh=True)
+            away_timeline = utils.reconstruct_defense_timeline([
+                (utils.split_play_num(p["play_num"])[1], p.get("batter_id"), p.get("pos"),
+                 p.get("play_type"), p.get("result"))
+                for p in game_plays if p.get("half") == "top"
+            ], include_dh=True)
+        else:
+            game_lineup_rows = sheet_rows
             if game_lineup_rows:
-                lineup_rows_by_game[game_code] = [
-                    {k: r[k] for k in ("team", "pos", "player_name", "order_slot", "row", "seq")}
-                    for r in game_lineup_rows
-                ]
+                lineup_rows_by_game[game_code] = trimmed
+                if archive_season is None:
+                    lineup_source[game_code] = "sheet"
 
         last_state = None
         game_rows_start = len(rows)
@@ -1764,7 +1852,7 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
             last_state = state
             play = state["play"]
             defense = _defense_alignment_for_play(
-                ref, play, state["half"], is_final, home_timeline, away_timeline, game_lineup_rows,
+                ref, play, state["half"], is_final and not use_snapshot, home_timeline, away_timeline, game_lineup_rows,
             )
             half_key = (state["inning"], state["half"])
             if half_key != occ_half_key:
@@ -1776,6 +1864,9 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
                 if entry:
                     runners_on_base[base] = entry
             moment = build_moment(ref, state, game, moment_tags(state), defense, runners_on_base)
+            dh_entry = _dh_entry_for_play(ref, play, state["half"], is_final and not use_snapshot, home_timeline, away_timeline, game_lineup_rows)
+            if dh_entry:
+                moment["dh"] = dh_entry
             rows.append(moment)
             occupants = _advance_base_occupants(occupants, moment)
         push_format.mark_situation_repeats(rows[game_rows_start:])   # the same tying / go-ahead / winning run as the play before
@@ -1891,6 +1982,9 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
     )
     season_num = archive_season if archive_season is not None else CURRENT_SEASON
     session_awards = _load_session_awards()
+    if snaps_touched and (os.environ.get("GITHUB_ACTIONS") or os.environ.get("LINEUP_SNAPSHOTS")):
+        _save_lineup_snaps(lineup_snaps, snaps_touched)
+        print(f"  lineup snapshots saved for {len(snaps_touched)} season file(s)", file=sys.stderr)
     meta = {
         "built_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "sheet_id": sheet_id,
@@ -1927,6 +2021,7 @@ def build(sheet_id: str = MLN_SHEET_ID, archive_season: int | None = None,
         "tag_labels": dict(TAG_LABELS),
         "bases_svg": {obc: _diamond_svg(obc) for obc in sorted(utils.BRC_TO_OBC.values())},
         "flight": _flight_meta(archive_season),
+        "lineup_source": lineup_source,   # game_code -> "sheet" (live) | "snapshot" (final, saved live lineup) | "inferred" (final, from the batting order)
         # One scoreboard per session, keyed by session number as a string
         # (JSON object keys are always strings) - the page shows whichever
         # one matches its session selector and hides the section entirely
