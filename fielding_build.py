@@ -55,18 +55,31 @@ CHAIN_JS = """(a) => {
 }"""
 
 
-def resolve_ids(roster: list[dict]) -> tuple[dict[str, int], set[str]]:
+def resolve_ids(roster: list[dict]) -> tuple[dict, set[str]]:
+    """name -> id for names held by one player; a name several players share (the banned players are all "BANNED PLAYER") is also
+    keyed (name, spd, eye), the two ratings every defense entry carries, when that pair picks one of them out."""
     seen: dict[str, set] = defaultdict(set)
+    rate: dict[tuple, set] = defaultdict(set)
     for p in roster:
         if p.get("id") and p.get("name"):
             seen[p["name"]].add(p["id"])
-    unique = {n: next(iter(ids)) for n, ids in seen.items() if len(ids) == 1}
-    return unique, {n for n, ids in seen.items() if len(ids) > 1}
+            b = p.get("bld") or {}
+            rate[(p["name"], b.get("spd"), b.get("eye"))].add(p["id"])
+    unique: dict = {n: next(iter(ids)) for n, ids in seen.items() if len(ids) == 1}
+    dups = {n for n, ids in seen.items() if len(ids) > 1}
+    for k, ids in rate.items():
+        if k[0] in dups and len(ids) == 1:
+            unique[k] = next(iter(ids))
+    return unique, {n for n in dups if not any(isinstance(k, tuple) and k[0] == n for k in unique)}
 
 
-def pid_of(name: str, by_name: dict[str, int]):
+def pid_of(entry, by_name: dict):
+    """The player id for a defense entry [name, last, spd, eye]."""
+    name = entry[0] if entry else None
     if name in by_name:
         return by_name[name]
+    if entry and len(entry) > 3 and (name, entry[2], entry[3]) in by_name:
+        return by_name[(name, entry[2], entry[3])]
     m = re.fullmatch(r"Player (\d+)", name or "")
     return int(m.group(1)) if m else None
 
@@ -194,7 +207,7 @@ def play_game(plays: list[dict], chain_at: dict, by_name: dict, key: str, acc: A
             d = defense.get(pos)
             if not d:
                 continue
-            pid = pid_of(d[0], by_name)
+            pid = pid_of(d, by_name)
             if pid is None:
                 acc.unresolved[d[0]] += 1
                 continue
@@ -207,7 +220,7 @@ def play_game(plays: list[dict], chain_at: dict, by_name: dict, key: str, acc: A
         # the DH sits while his team is in the field: a game, a start and the innings it plays, but no chances, and no
         # part in the league rates, and only games, starts and innings in the Total line (the play's `dh` entry comes from key_moments_build)
         dh = m.get("dh")
-        dh_pid = pid_of(dh[0], by_name) if dh else None
+        dh_pid = pid_of(dh, by_name) if dh else None
         if dh_pid is not None:
             acc.games[(dh_pid, key, "DH")].add(code)
             acc.games[(dh_pid, key, None)].add(code)

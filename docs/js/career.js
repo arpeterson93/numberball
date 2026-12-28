@@ -1290,9 +1290,9 @@
     var thead = "<tr>" + head.map(function (h) { return "<th>" + h + "</th>"; }).join("") + "</tr>";
     function table(body) { return '<div class="stats-table-wrap xt-table xt-fld"><table class="stats-table xt-plain"><thead>' + thead + "</thead><tbody>" + body + "</tbody></table></div>"; }
     return (hasPost ? gtPills(gt, "data-pgt") : "") +
-      '<div class="xt-sub">By season <span class="xt-hint">putouts and assists come from the Gameday animation\'s fielding chain; there are no errors</span></div>' +
+      '<div class="xt-sub">By season <span class="xt-hint">putouts and assists come from the Gameday animation\'s fielding chain</span></div>' +
       table(block(perSeason)) +
-      '<div class="xt-sub">Career <span class="xt-hint">lg = league average at the position \u00B7 DH: games and innings only \u00B7 Total includes the DH games and innings</span></div>' +
+      '<div class="xt-sub">Career</div>' +
       table(block([career]));
   }
 

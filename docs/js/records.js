@@ -207,7 +207,7 @@
     var status = m.set.length ? '<span class="tag set">Record</span>' : tied ? '<span class="tag tie">Tied</span>' : fr.rank != null ? "#" + fr.rank + " of " + fr.total : "";
     var now = '<div class="cg"><div class="cv">' + (fr.now != null ? esc(fmt(st.key, fr.now)) : "-") + '</div><div class="cn"><div class="calc">' + status + "</div></div></div>";
     REG.push(m); m.kind = "fteam";
-    return '<div class="rec' + (m.set.length || tied ? " hot" : "") + '" tabindex="0" role="button" data-i="' + (REG.length - 1) + '"><div class="st"><div class="stn">' + label(st) + '</div>' +
+    return '<div class="rec ft' + (m.set.length || tied ? " hot" : "") + '" tabindex="0" role="button" data-i="' + (REG.length - 1) + '"><div class="st"><div class="stn">' + label(st) + '</div>' +
       (m.set.length ? '<div class="hotag">New record</div>' : tied ? '<div class="hotag">Tied</div>' : "") + '<div class="rv' + (m.set.length ? " new" : "") + '">' + esc(fmt(st.key, m.eff)) + '</div></div><div class="hd">' + held + '</div><div class="ch">' + now + "</div></div>";
   }
   function recHtml(m, scope) {

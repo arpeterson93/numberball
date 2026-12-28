@@ -46,7 +46,7 @@
 .rw section.sc{margin-bottom:22px}
 .rw section.sc>h2{font:700 26px/1 var(--display);text-transform:uppercase;letter-spacing:.02em;margin:16px 0 8px;border-bottom:2px solid var(--fg);padding-bottom:4px}
 .rw section.sc>h3{font:500 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
-.rw .rec{display:grid;grid-template-columns:minmax(130px,.7fr) minmax(220px,1.3fr) minmax(250px,1.7fr);gap:4px 16px;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-bottom:6px;align-items:start}
+.rw .rec{display:grid;grid-template-columns:minmax(150px,190px) minmax(230px,300px) minmax(240px,1fr);gap:4px 22px;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-bottom:6px;align-items:start}
 .rw .rec .st{font:600 15px/1.25 var(--body)}
 .rw .rec .st small{color:var(--muted);font:500 11px var(--mono);letter-spacing:.04em;text-transform:uppercase;display:block}
 .rw .mk .num{font:700 22px/1 var(--mono);letter-spacing:-.03em}
@@ -93,7 +93,7 @@
 .rw .tr .nt{font:500 11.5px var(--mono);color:var(--muted);text-align:right}
 .rw .tr.cur{background:var(--soft);margin:0 -8px;padding:6px 8px;border-radius:6px;border-top-color:transparent}
 .rw .tr.cur .nt{color:var(--fg)}
-@media (max-width:760px){.rw .rhd{display:none}.rw .rec{grid-template-columns:1fr;gap:8px}.rw .built{margin-left:0}}
+
 #records-view{padding:0 0 24px}
 .rw .howd{margin:0 0 12px}
 .rw .howd summary{cursor:pointer;font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
@@ -121,7 +121,7 @@
 .rw .hotag{display:inline-block;margin-top:3px;font:700 9.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
 .rw .who .s{font:500 13px var(--body);color:var(--muted)}
 .rw .who .s.cur{color:var(--fg);font-weight:700}
-.rw .rhd{display:grid;grid-template-columns:minmax(130px,.7fr) minmax(220px,1.3fr) minmax(250px,1.7fr);gap:4px 16px;padding:0 13px;margin:0 0 4px;font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.rw .rhd{display:grid;grid-template-columns:minmax(150px,190px) minmax(230px,300px) minmax(240px,1fr);gap:4px 22px;padding:0 13px;margin:0 0 4px;font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .rw .hd .prevh{margin:7px 0 2px;padding-top:6px;border-top:1px solid var(--line);font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .rw .hd .prevrows{opacity:.8}
 
@@ -135,3 +135,41 @@
 .rw .sin{font:800 16px/1.5 var(--body)}
 .rw .sin.cur{color:var(--gold)}
 .rw .who .was{color:var(--muted);font-size:12.5px;margin-left:8px}
+
+/* phones: one card per record, labelled blocks instead of columns, and a filter bar that fits the screen. Last in the file so it
+   wins over the desktop rules above (the column-header rule used to override the earlier media query and spill off the page). */
+.rw .rec .hd,.rw .rec .ch{min-width:0}
+@media (max-width:760px){
+  .rw .rhd{display:none}
+  .rw .built{margin-left:0}
+  .rw .bar{gap:10px;padding:10px}
+  .rw .bar .lbl{margin-right:0}
+  .rw #rw-segScope{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);width:100%}
+  .rw #rw-segScope button{border:0;padding:8px 4px;white-space:normal;line-height:1.2}
+  .rw #rw-segShow{width:100%}
+  .rw #rw-segShow button{flex:1;padding:8px 6px}
+  .rw #rw-frWrap{width:100%}
+  .rw #rw-frWrap select{width:100%;box-sizing:border-box}
+  .rw .sl{flex:1 1 100%;min-width:0;max-width:none}
+  .rw .qnote,.rw .rtnote{font-size:12px}
+  .rw .rec{grid-template-columns:minmax(0,1fr);gap:0;padding:10px 12px}
+  .rw .rec .st{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:baseline;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  .rw .rec .st .stn{font-size:15px}
+  .rw .rec .st .rv{margin:0;font-size:22px;text-align:right;grid-row:1 / span 2;grid-column:2}
+  .rw .rec .st .hotag{grid-column:1;margin:0}
+  .rw .rec .hd::before,.rw .rec .ch::before{display:block;font:700 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:2px 0 3px}
+  .rw .rec .hd::before{content:"Held by"}
+  .rw .rec .ch{margin-top:8px}
+  .rw .rec .ch::before{content:"In the hunt"}
+  .rw .rec.ft{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:14px}
+  .rw .rec.ft .st{grid-column:1 / -1}
+  .rw .rec.ft .ch{margin-top:0}
+  .rw .rec.ft .hd::before{content:"Set in"}
+  .rw .rec.ft .ch::before{content:"This season"}
+  .rw .ch .cv{width:40px}
+  .rw .ch .cg{gap:8px}
+  .rw .who .nmx{white-space:normal;overflow:visible}
+  .rw section.sc>h2{font-size:16px}
+  .rw .mdl{padding:12px}
+  .rw .mdl h3{font-size:16px}
+}
