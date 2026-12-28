@@ -278,16 +278,6 @@ jobs:
           name: push-baseline
           path: push_baseline
 
-      # The baseline above is the live site, which can come back stale and make an alert "new" a second time. This ledger of what
-      # was already sent rides in the Actions cache from run to run (runs are serialized by the concurrency group, so the newest is the last).
-      - name: Restore the sent-alerts ledger
-        continue-on-error: true
-        uses: actions/cache/restore@v4
-        with:
-          path: push_sent.json
-          key: push-sent-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: push-sent-
-
       - name: Send push notifications
         env:
           PUSH_ENDPOINT: ${{ secrets.PUSH_ENDPOINT }}
@@ -297,12 +287,4 @@ jobs:
           STATE: ${{ needs.gate.outputs.state }}
         run: |
           if [ -n "$PUSH_SECRET" ]; then pip install pywebpush; fi
-          python3 -u tools/push_send.py --old-base push_baseline --new-base https://mlngameday.com/data --expect-state "$STATE" --sent-file push_sent.json
-
-      - name: Save the sent-alerts ledger
-        if: always() && hashFiles('push_sent.json.changed') != ''
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: push_sent.json
-          key: push-sent-${{ github.run_id }}-${{ github.run_attempt }}
+          python3 -u tools/push_send.py --old-base push_baseline --new-base https://mlngameday.com/data --expect-state "$STATE"
