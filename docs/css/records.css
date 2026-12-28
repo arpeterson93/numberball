@@ -174,3 +174,11 @@
   .rw .mdl{padding:12px}
   .rw .mdl h3{font-size:16px}
 }
+
+.rw .rw-copy{margin-left:auto;background:none;border:0;color:var(--muted);padding:6px;border-radius:6px;cursor:pointer;line-height:0}
+.rw .rw-copy:hover{color:var(--fg);background:var(--soft)}
+.rw .rw-copy svg{width:20px;height:20px}
+@media (max-width:760px){
+  .rw .bar{position:relative}
+  .rw .rw-copy{position:absolute;top:4px;right:6px;margin:0}
+}

@@ -1714,7 +1714,7 @@
   // Records tab: the record watch (js/records.js mounts it once and re-checks the data each time the tab opens)
   function renderRecords() {
     var el = $("records-view");
-    if (el && window.MLNRecords) window.MLNRecords.render(el, {base: "", params: new URLSearchParams(location.search), compact: true, syncUrl: true, prefix: "r", view: "records"});
+    if (el && window.MLNRecords) window.MLNRecords.render(el, {base: "", params: new URLSearchParams(location.search), compact: true, syncUrl: true, prefix: "r", view: "records", copyLink: copyLinkToClipboard});
   }
 
   function toggleStatsExpand(rowKey) {
