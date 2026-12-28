@@ -113,7 +113,7 @@
 .rw .ch .cv{flex:none;width:54px;font:700 15px/1.5 var(--mono);letter-spacing:-.02em}
 .rw .ch .cn{min-width:0;flex:1}
 .rw .ch .calc{color:var(--muted);font:500 11.5px var(--mono);margin-top:1px}
-.rw .tr{grid-template-columns:34px 64px minmax(0,1fr) 52px}
+.rw .tr{grid-template-columns:28px var(--vw,3ch) minmax(0,1fr) 52px;gap:8px}
 .rw .tr .s{margin:0;padding:0;text-align:right}
 .rw .tr .nt{grid-column:3 / 5;text-align:left;margin-top:-4px}
 .rw .tr.cur .nt{color:var(--fg)}

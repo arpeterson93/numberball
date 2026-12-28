@@ -308,7 +308,12 @@
     var st = m.st, scope = m.kind, tm = isTeam(scope), all = scope === "fteam", N = 10;
     var rows = st.top.filter(function (r) { return r[1] >= state.lo && r[1] <= state.hi; }).map(function (r) { return { v: r[0], s: r[1], h: r[2] }; });
     st.cands.forEach(function (c) { if (c.now != null) rows.push({ v: c.now, cur: c }); });
-    rows.sort(function (a, b) { return st.dir === "hi" ? b.v - a.v : a.v - b.v || 0; });
+    function rowSeason(r) { return r.cur ? D.season : r.s; }
+    function rowName(r) { return r.cur ? r.cur.name || "" : (r.h && r.h[1]) || ""; }
+    rows.sort(function (a, b) {    // best value first; ties oldest season first (this season last), then alphabetical - same as the list outside the pop-up
+      if (!same(a.v, b.v)) return st.dir === "hi" ? b.v - a.v : a.v - b.v;
+      return rowSeason(a) - rowSeason(b) || String(rowName(a)).localeCompare(String(rowName(b)));
+    });
     var out = [], rank = 0;
     rows.forEach(function (r, i) {
       rank = i > 0 && same(r.v, rows[i - 1].v) ? rank : i + 1; r.rk = rank;
@@ -335,6 +340,8 @@
     var head = scope === "fteam" || (st.fr && D.franchises) ? ((D.franchises.filter(function (f) { return f.abbr === st.fr; })[0] || {}).name || "") : "";
     $("mdl").innerHTML = '<header><div><h3>' + esc(titleOf(e)) + '</h3><div class="msub">' + (head ? esc(head) + " &middot; " : "") + (all ? "Every season" : "Top " + N + " single seasons") + " &middot; S" + state.lo + " - S" + state.hi + "</div></div><button class=\"x\" id=\"rw-mx\" aria-label=\"Close\">&times;</button></header>" +
       (body || '<div class="empty">No seasons in the selected range.</div>') + (short ? '<div class="empty">Only the best ' + st.top.length + ' seasons of all time are stored, so a season or two from this range could be missing from the bottom of this list.</div>' : "");
+    var vw = out.reduce(function (n, r) { return Math.max(n, fmt(st.key, r.v).length); }, 1);     // the value column is only as wide as the longest value
+    $("mdl").style.setProperty("--vw", (vw * 1.12 + 0.2).toFixed(2) + "ch");
     $("mod").classList.add("on"); $("mx").focus();
   }
   function closeMod() { $("mod").classList.remove("on"); }
