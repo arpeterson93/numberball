@@ -188,6 +188,8 @@
       (!c.q ? '<div class="none">not yet qualified</div>' : "") + (need ? '<div class="calc">' + need + "</div>" : "") + "</div></div>";
   }
   /* A franchise's own team-season mark: the franchise is known, so the row is the record, the season(s) it was set, and where this season stands among the franchise's own */
+  /* A mark is only locked in when it can't be undone: a counting stat where more is better only goes up. Fewest-type marks and rates can still move on the last game. */
+  function pending(st) { return D.remaining > 0 && !(st.dir === "hi" && !st.rate); }
   function fteamRank(m) {
     var st = m.st, c = st.cands[0] || null, now = c && c.now != null ? c.now : null;
     var rows = st.top.filter(function (r) { return r[1] >= state.lo && r[1] <= state.hi; });
@@ -204,11 +206,11 @@
     var tied = m.chasers.some(function (c) { return c.status === "tied"; }), curSin = '<div class="who"><span class="sin cur">S' + D.season + "</span></div>", held;
     if (m.set.length) held = curSin + '<div class="prevh">Previous record &middot; ' + esc(fmt(st.key, m.record)) + '</div><div class="prevrows">' + m.holders.map(sin).join("") + "</div>";
     else held = m.holders.map(sin).join("") + (tied ? curSin : "");
-    var status = m.set.length ? '<span class="tag set">Record</span>' : tied ? '<span class="tag tie">Tied</span>' : fr.rank != null ? "#" + fr.rank + " of " + fr.total : "";
+    var status = m.set.length ? '<span class="tag set">' + (pending(st) ? "Pending" : "Record") + "</span>" : tied ? '<span class="tag tie">' + (pending(st) ? "Pending tie" : "Tied") + "</span>" : fr.rank != null ? "#" + fr.rank + " of " + fr.total : "";
     var now = '<div class="cg"><div class="cv">' + (fr.now != null ? esc(fmt(st.key, fr.now)) : "-") + '</div><div class="cn"><div class="calc">' + status + "</div></div></div>";
     REG.push(m); m.kind = "fteam";
     return '<div class="rec ft' + (m.set.length || tied ? " hot" : "") + '" tabindex="0" role="button" data-i="' + (REG.length - 1) + '"><div class="st"><div class="stn">' + label(st) + '</div>' +
-      (m.set.length ? '<div class="hotag">New record</div>' : tied ? '<div class="hotag">Tied</div>' : "") + '<div class="rv' + (m.set.length ? " new" : "") + '">' + esc(fmt(st.key, m.eff)) + '</div></div><div class="hd">' + held + '</div><div class="ch">' + now + "</div></div>";
+      (m.set.length ? '<div class="hotag">' + (pending(st) ? "Pending record" : "New record") + "</div>" : tied ? '<div class="hotag">' + (pending(st) ? "Pending tie" : "Tied") + "</div>" : "") + '<div class="rv' + (m.set.length ? (pending(st) ? " pend" : " new") : "") + '">' + esc(fmt(st.key, m.eff)) + '</div></div><div class="hd">' + held + '</div><div class="ch">' + now + "</div></div>";
   }
   function recHtml(m, scope) {
     if (scope === "fteam") return fteamRow(m);
@@ -220,7 +222,7 @@
     else ch = '<span class="none">No qualifier yet.</span>';
     REG.push(m); m.kind = scope;
     var hot = m.set.length ? "set" : m.chasers.some(function (c) { return c.status === "tied"; }) ? "tied" : "";
-    return '<div class="rec' + (hot ? " hot" : "") + '" tabindex="0" role="button" data-i="' + (REG.length - 1) + '"><div class="st"><div class="stn">' + label(st) + '</div>' + (hot ? '<div class="hotag">' + (hot === "set" ? "New record" : "Tied") + "</div>" : "") + '<div class="rv' + (m.set.length ? " new" : "") + '">' + esc(fmt(st.key, m.eff)) +
+    return '<div class="rec' + (hot ? " hot" : "") + '" tabindex="0" role="button" data-i="' + (REG.length - 1) + '"><div class="st"><div class="stn">' + label(st) + '</div>' + (hot ? '<div class="hotag">' + (hot === "set" ? (pending(st) ? "Pending record" : "New record") : (pending(st) ? "Pending tie" : "Tied")) + "</div>" : "") + '<div class="rv' + (m.set.length ? (pending(st) ? " pend" : " new") : "") + '">' + esc(fmt(st.key, m.eff)) +
       '</div></div><div class="hd">' + holdersHtml(m, scope) + '</div><div class="ch">' + ch + "</div></div>";
   }
 

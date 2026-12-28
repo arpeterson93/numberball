@@ -182,3 +182,4 @@
   .rw .bar{position:relative}
   .rw .rw-copy{position:absolute;top:4px;right:6px;margin:0}
 }
+.rw .rec .rv.pend{color:var(--gold)}
