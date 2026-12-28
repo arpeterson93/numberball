@@ -1,0 +1,425 @@
+/* Record watch: single-season marks (individual, rookie, team, franchise; batting and pitching; counting and rate) that the current
+   regular season could still tie or break, and who could still reach each. Data: data/records_watch.json (records_watch_build.py).
+   Used by the home page's Records tab (index.html) and by tools/records/. window.MLNRecords.render(el, {base, params, syncUrl}):
+   base = path back to the site root ("" on the home page, "../../" from tools/records/); params = URLSearchParams to start from
+   (scope, side, show, from, to, fr); syncUrl = keep those in the address bar (only the stand-alone page does). */
+(function () {
+  "use strict";
+  var TEMPLATE = "<p class=\"sub\" id=\"rw-sub\">Loading&hellip;</p>\n  <details class=\"howd\"><summary>How this works</summary><p class=\"how\">Regular-season single-season marks only. A rookie is a player in their first season with a game line (season 1 counts for individual rookie marks, but is left out of the rookie team marks, since every founding player was a rookie and the team totals are sky-high). Rookie team marks add up every rookie on one team for the season. Rate stats need the MLN Reference qualifiers at the end of the season (2.067 PA or 1.25 IP per team game, rounded up); for rookie teams the rookies together need twice that, from at least 3 hitters or 2 pitchers who played. A mark is <b>in range</b> when one more game like one the player (or team) has had recently, or like a typical league game, would reach it; those come first. The rest show the closest player this season. The season slider limits which past seasons count toward a record (for example, S3 and later for the 14-game era), and everything is re-worked against what is left. For rate marks the page works out what the final game would have to be: a game as big as their biggest recent one (most PA, or longest outing) for a player, an average game for a team.</p></details>\n\n  <div class=\"bar\" id=\"rw-bar\">\n    <span class=\"lbl\">Records</span>\n    <span class=\"seg\" id=\"rw-segScope\"><button data-v=\"*\">All</button><button data-v=\"all\">Individual</button><button data-v=\"rookie\">Rookie</button><button data-v=\"team\">Team</button><button data-v=\"rookieteam\">Rookie Team</button><button data-v=\"franchise\">Franchise</button></span>\n    <span class=\"seg\" id=\"rw-frWrap\" hidden><select id=\"rw-selFr\" aria-label=\"Franchise\"></select></span>\n    <span class=\"seg\" id=\"rw-segShow\"><button data-v=\"all\">All Records</button><button data-v=\"live\">In Range</button></span>\n    <span class=\"sl\"><span class=\"lbl\">Records set</span><span class=\"val\" id=\"rw-drv\"></span><div class=\"dr\" id=\"rw-dr\"><div class=\"dr-track\"><div class=\"dr-fill\"></div></div><input type=\"range\" class=\"dr-a\" min=\"1\" max=\"12\" step=\"1\" value=\"1\" aria-label=\"Records set from season\"><input type=\"range\" class=\"dr-b\" min=\"1\" max=\"12\" step=\"1\" value=\"12\" aria-label=\"Records set to season\"></div></span>\n    <span class=\"built\" id=\"rw-built\"></span>\n  </div>\n\n  <p class=\"qnote\" id=\"rw-qnote\"></p><p class=\"rtnote\" id=\"rw-rtnote\" hidden>Number in parentheses is how many rookies played that season.</p><div class=\"hero\" id=\"rw-hero\"></div>\n  <div id=\"rw-out\"></div>\n  <div class=\"mod\" id=\"rw-mod\"><div class=\"mdl\" id=\"rw-mdl\" role=\"dialog\" aria-modal=\"true\"></div></div>\n  <p class=\"foot\">Source: MLN Gameday game data (regular season only). Records through the last finished season are compared with this season's lines as they stand; marks already tied or broken this year are tagged. <b class=\"ast\">*</b> on a rate mark: qualified on the games played so far, but would fall short of the full-season minimum (2.067 PA or 1.25 IP per team game, over 14 games: 29 PA or 17.2 IP) if their playing time stopped now. Some marks come from the 12- and 16-game seasons (S1, S2) and are noted where they matter.</p>";
+
+  function mount(root, opts) {
+    var BASE = opts.base || "";
+    // Title Case for stat names: "Sacrifice flies" -> "Sacrifice Flies", "Extra-base hits" -> "Extra-Base Hits", "(earned runs per 6 IP)" -> "(Earned Runs per 6 IP)".
+    // Words already in capitals (ER6, OPS, RBI, K/BB, DP) are left alone, and a few small words stay lower case.
+    var SMALL = { per: 1, of: 1, vs: 1, and: 1, the: 1, a: 1 };
+    function tc(t) {
+      return String(t == null ? "" : t).split(" ").map(function (w, i) {
+        if (i > 0 && SMALL[w.toLowerCase()]) return w.toLowerCase();
+        return w.replace(/(^|[(\-])([a-z])/g, function (m, pre, c) { return pre + c.toUpperCase(); });
+      }).join(" ");
+    }
+    root.classList.add("rw");
+    if (opts.compact) root.classList.add("rw-compact");      // the home page tab leaves out the season line and the "How this works" note
+    root.innerHTML = TEMPLATE;
+    // a player name opens the site's player modal when it is there (the plain link still works on its own)
+    root.addEventListener("click", function (e) {
+      var a = e.target.closest("[data-open-player]");
+      if (a && window.MLNExtras && window.MLNExtras.openPlayer) { e.preventDefault(); window.MLNExtras.openPlayer(Number(a.getAttribute("data-open-player")), a.getAttribute("data-open-player-name")); }
+    });
+
+    var $ = function (id) { return root.querySelector("#rw-" + id); };
+  var Q = opts.params || new URLSearchParams("");
+  var P = opts.prefix || "";      // the home page tab prefixes its link parameters (rscope, rside...) because ?side= and ?view= mean other things there
+    var state = { scope: Q.get(P + "scope") || "*", side: "*", show: Q.get(P + "show") || "all", lo: +Q.get(P + "from") || 0, hi: +Q.get(P + "to") || 0, fr: Q.get(P + "fr") || "" };
+  var D = null, sliderReady = false, REG = [];
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function fix3(v) { return (v < 0 ? "-" : "") + Math.abs(v).toFixed(3).replace(/^0/, ""); }
+  var R3 = { avg: 1, obp: 1, slg: 1, ops: 1, wpct: 1 }, R2 = { er6: 1, whip: 1, k6: 1, bb6: 1, h6: 1, hr6: 1, kbb: 1 }, PCT = { kpct: 1, bbpct: 1 }, R1 = { dpa: 1, dbf: 1 };
+  function ipStr(v) { var w = Math.floor(v + 1e-9), r = Math.round((v - w) * 3); if (r === 3) { w++; r = 0; } return w + "." + r; }
+  function fmt(key, v) {
+    if (v == null) return "-";
+    if (R3[key]) return Math.abs(v) < 1 ? fix3(v) : v.toFixed(3);
+    if (R1[key]) return v.toFixed(1);
+    if (R2[key]) return v.toFixed(2);
+    if (PCT[key]) return (v * 100).toFixed(1) + "%";
+    if (key === "ip") return ipStr(v);
+    if (key === "diff") return (v > 0 ? "+" : "") + v;
+    return String(Math.round(v * 1000) / 1000);
+  }
+  function gapStr(key, g) {
+    if (g == null) return "";
+    var a = Math.abs(g);
+    return R3[key] ? fix3(a) : R1[key] ? a.toFixed(1) : R2[key] ? a.toFixed(2) : PCT[key] ? (a * 100).toFixed(1) + " pts" : key === "ip" ? ipStr(a) : String(Math.round(a * 1000) / 1000);
+  }
+  var EPS = 1e-9;
+  function beats(v, rec, dr) { return dr === "hi" ? v > rec + EPS : v < rec - EPS; }
+  function same(a, b) { return Math.abs(a - b) <= EPS; }
+  /* how a section's rows read: franchise sections are team-style on the team side, player-style otherwise */
+  function kindOf(sc, sd) { return sc.id === "franchise" ? (sd.id === "t" ? "fteam" : "all") : sc.id; }
+  function isTeam(sc) { return sc === "team" || sc === "rookieteam" || sc === "fteam"; }
+  var COUNT = function (st) { return !st.rate && st.key !== "ip" && st.key !== "diff"; };
+
+  /* How rare is a value among every qualifying season on record? Returns the share of seasons that did better (0 = it would be the record).
+     Exact from the top rows where the value reaches them, otherwise placed on the quantiles the builder ships - so a counting stat and a
+     rate stat land on the same 0-1 scale. */
+  function fracBetter(st, v) {
+    var hi = st.dir === "hi", top = st.top || [], tn = Math.max(1, st.tn || 1);
+    if (top.length) {
+      var worst = top[top.length - 1][0];
+      if (hi ? v >= worst - EPS : v <= worst + EPS) return top.filter(function (r) { return hi ? r[0] > v + EPS : r[0] < v - EPS; }).length / tn;
+    }
+    var P = [0, .1, .2, .3, .4, .5, .6, .7, .8, .9, .95, .98], D = st.dist || [], pts = [];
+    D.forEach(function (x, i) { if (x != null) pts.push([x, P[i]]); });
+    if (top.length) pts.push([top[top.length - 1][0], hi ? 1 - top.length / tn : top.length / tn]);
+    pts.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    if (!pts.length) return 0.5;
+    var F;                                                  // share of seasons at or below v
+    if (v <= pts[0][0]) F = pts[0][1];
+    else if (v >= pts[pts.length - 1][0]) F = pts[pts.length - 1][1];
+    else for (var i = 1; i < pts.length; i++) if (v <= pts[i][0]) { var a = pts[i - 1], b = pts[i]; F = b[0] === a[0] ? b[1] : a[1] + (b[1] - a[1]) * (v - a[0]) / (b[0] - a[0]); break; }
+    return hi ? 1 - F : F;
+  }
+  /* how special the run is: "nines" of the best chaser's value (0.99 = 2, 0.999 = 3), plus a nudge for headline stats and against shame stats */
+  function markScore(st, ch, lead) {
+    var tn = Math.max(1, st.tn || 1), best = -1;
+    (ch.length ? ch : lead ? [lead] : []).forEach(function (c) {
+      if (c.now == null) return;
+      var z = -Math.log(Math.max(fracBetter(st, c.now), 0.5 / tn)) / Math.LN10;
+      if (z > best) best = z;
+    });
+    return (best < 0 ? 0 : best) + 0.6 * (st.tier || 0);
+  }
+
+  /* one mark for the chosen run of seasons: the record, who holds it, and who is chasing it */
+  function derive(st) {
+    var hist = st.hist.filter(function (h) { return h[0] >= state.lo && h[0] <= state.hi; });
+    if (!hist.length) return null;
+    var best = hist[0][1];
+    hist.forEach(function (h) { if (st.dir === "hi" ? h[1] > best : h[1] < best) best = h[1]; });
+    if ((st.dir === "lo" && best === 0) || (st.dir === "hi" && !st.rate && best <= 1)) return null;
+    var seas = hist.filter(function (h) { return same(h[1], best); }).sort(function (a, b) { return a[0] - b[0]; });      // oldest season first: whoever got there first heads the list
+    var holders = [], n = 0;
+    seas.forEach(function (h) { n += h[2]; h[3].slice().sort(function (a, b) { return String(a[1]).toLowerCase() < String(b[1]).toLowerCase() ? -1 : 1; }).forEach(function (x) { holders.push({ s: h[0], x: x }); }); });
+    var lead = null;
+    st.cands.forEach(function (c) { if (c.now != null && (!lead || (st.dir === "hi" ? c.now > lead.now : c.now < lead.now))) lead = c; });
+    var eff = best, set = [];
+    if (lead && beats(lead.now, best, st.dir)) {                     // this season already holds the mark
+      eff = lead.now;
+      set = st.cands.filter(function (c) { return c.now != null && same(c.now, eff); }).map(function (c) { return Object.assign({}, c, { status: "set" }); });
+    }
+    var ch = [], leadO = null;
+    st.cands.forEach(function (c) {
+      if (set.some(function (x) { return (x.id != null ? x.id === c.id : x.team === c.team) && x.now === c.now; })) return;
+      var status = c.now != null && same(c.now, eff) ? "tied" : null;
+      var rb = c.rv != null && beats(c.rv, eff, st.dir), rt = c.rv != null && (rb || same(c.rv, eff));
+      var gap = c.now == null ? null : (st.dir === "hi" ? eff - c.now : c.now - eff);
+      var calc = st.rate ? (c.block || null) : null;   // no "needs X in the final game" line: it would rest on a guess at how many AB/PA that game holds, and on a record that may still move
+      var o = Object.assign({}, c, { status: status, rb: rb, rt: rt, gap: gap, calc: calc });
+      if (c.now != null && (!leadO || (st.dir === "hi" ? c.now > leadO.now : c.now < leadO.now))) leadO = o;
+      if (status || rb || rt) ch.push(o);
+    });
+    var nameOf = function (c) { return String(c.name || "").toLowerCase(); };
+    ch.sort(function (a, b) { return nameOf(a) < nameOf(b) ? -1 : nameOf(a) > nameOf(b) ? 1 : 0; });      // names A-Z within a tie (the later sorts are stable, so the order carries into each group)
+    ch.sort(function (a, b) {
+      var ra = a.status === "tied" ? 0 : 1, rb2 = b.status === "tied" ? 0 : 1;
+      return ra - rb2 || (a.rb ? 0 : 1) - (b.rb ? 0 : 1) || (a.gap == null ? 1e9 : a.gap) - (b.gap == null ? 1e9 : b.gap);
+    });
+    var leads = leadO ? st.cands.filter(function (c) { return c.now != null && same(c.now, leadO.now); }).sort(function (a, b) { return nameOf(a) < nameOf(b) ? -1 : 1; }) : [];
+    return { st: st, record: best, eff: eff, set: set, holders: holders, n: n, chasers: ch, lead: leadO, leads: leads, score: markScore(st, ch, leadO) };
+  }
+
+  var LO_DEFAULT = { er6: 1, whip: 1, bb6: 1, h6: 1, hr6: 1, dpa: 1 };
+  function label(st) { var dflt = LO_DEFAULT[st.key] ? "lo" : "hi"; return esc(tc(st.label.replace(/ \((batting|pitching)\)$/i, ""))) + (st.dir !== dflt ? " <small>" + esc(tc(st.dw)) + "</small>" : ""); }
+  function logo(ab) {
+    var u = D.logos && D.logos[ab];
+    return u ? '<img class="lg" src="' + BASE + esc(u) + '" alt="' + esc(ab) + '" title="' + esc(ab) + '">' : '<span class="ab">' + esc(ab) + "</span>";
+  }
+  /* a player or team on one line: logo, name, and (for past holders) the season */
+  function whoLine(scope, x, season, o) {
+    o = o || {};
+    var tm = isTeam(scope), nm, ab, extra = "";
+    if (scope === "fteam" && season == null) return "";            // this season's team is the franchise already named in the heading
+    if (season != null) {                      // [id, name, team] or [team, name, players] from the history
+      if (tm) { ab = x[0]; nm = esc(x[1]); if (scope === "rookieteam" && x[2]) extra = " (" + x[2] + ")"; }
+      else { ab = x[2]; nm = '<a href="' + BASE + '?player=' + x[0] + '" data-open-player="' + x[0] + '" data-open-player-name="' + esc(x[1]) + '">' + esc(x[1]) + "</a>"; }
+    } else if (tm) { ab = x.team; nm = esc(x.name); if (scope === "rookieteam" && x.players) extra = " (" + x.players + ")"; }
+    else { ab = x.team; nm = '<a href="' + BASE + '?player=' + x.id + '" data-open-player="' + x.id + '" data-open-player-name="' + esc(x.name) + '">' + esc(x.name) + "</a>"; }
+    var tail = o.tail != null ? o.tail : season != null && !o.notail ? seasonTag(season) : "";
+    var ast = season == null && x.qf === false ? '<span class="ast" title="Qualifies on the games played so far, but would fall short of the ' + D.regular_games + '-game minimum if ' + (tm ? "the team's rookies" : "they") + ' stopped playing">&dagger;</span>' : "";
+    return '<div class="who">' + logo(ab) + '<span class="nmx">' + nm + esc(extra) + ast + "</span>" + tail + "</div>";
+  }
+  /* "S7", or "S2*" when that season was not the usual length */
+  function seasonTag(season, cls) {
+    var g = D.season_games[String(season)], odd = g && g !== D.regular_games;
+    return '<span class="s' + (cls ? " " + cls : "") + '"' + (odd ? ' title="' + g + '-game season"' : "") + ">S" + season + (odd ? "*" : "") + "</span>";
+  }
+  /* record holders: every season that shares the mark, plus anyone who has tied or set it this season */
+  function holdersHtml(m, scope) {
+    var st = m.st, sc2 = scope === "fteam" ? "team" : scope, cur = seasonTag(D.season, "cur"), h = "";
+    if (m.set.length) {
+      // the new mark first, then the one it replaced, listed the same way (logo, name, season)
+      h = m.set.map(function (c) { return whoLine(sc2, c, null, { tail: cur }); }).join("") +
+        '<div class="prevh">Previous record &middot; ' + esc(fmt(st.key, m.record)) + "</div>" +
+        '<div class="prevrows">' + m.holders.map(function (x) { return whoLine(scope, x.x, x.s); }).join("") + "</div>";
+      return h;
+    }
+    h = m.holders.map(function (x) { return whoLine(scope, x.x, x.s); }).join("");
+    m.chasers.filter(function (c) { return c.status === "tied"; }).forEach(function (c) { h += whoLine(sc2, c, null, { tail: cur }); });
+    return h;
+  }
+  function needText(st, c) { return st.rate && c.calc ? esc(c.calc) : ""; }
+  /* chasers on the same current mark share one line: the mark on the left, the players to its right */
+  function groupChasers(m) {
+    var groups = [], idx = {};
+    m.chasers.forEach(function (c) {
+      if (c.status === "tied") return;                       // already listed with the holders
+      var k = [c.now, c.q, needText(m.st, c)].join("|");
+      if (idx[k] == null) { idx[k] = groups.length; groups.push({ c: c, all: [] }); }
+      groups[idx[k]].all.push(c);
+    });
+    return groups;
+  }
+  function groupHtml(m, g, scope) {
+    var st = m.st, c = g.c, need = needText(st, c);
+    return '<div class="cg"><div class="cv">' + (c.now != null ? esc(fmt(st.key, c.now)) : "-") + '</div><div class="cn">' +
+      g.all.slice(0, 6).map(function (x) { return whoLine(scope, x, null); }).join("") +
+      (g.all.length > 6 ? '<div class="none">+' + (g.all.length - 6) + " more</div>" : "") +
+      (!c.q ? '<div class="none">not yet qualified</div>' : "") + (need ? '<div class="calc">' + need + "</div>" : "") + "</div></div>";
+  }
+  /* A franchise's own team-season mark: the franchise is known, so the row is the record, the season(s) it was set, and where this season stands among the franchise's own */
+  function fteamRank(m) {
+    var st = m.st, c = st.cands[0] || null, now = c && c.now != null ? c.now : null;
+    var rows = st.top.filter(function (r) { return r[1] >= state.lo && r[1] <= state.hi; });
+    var rank = null, total = rows.length + (now != null ? 1 : 0);
+    if (now != null) rank = 1 + rows.filter(function (r) { return beats(r[0], now, st.dir); }).length;
+    return { now: now, rank: rank, total: total };
+  }
+  function fteamRow(m) {
+    var st = m.st, fr = fteamRank(m), cur = D.franchises.filter(function (f) { return f.abbr === state.fr; })[0] || {};
+    function sin(x) {
+      var g = D.season_games[String(x.s)], odd = g && g !== D.regular_games, nm = x.x[1];
+      return '<div class="who"><span class="sin"' + (odd ? ' title="' + g + '-game season"' : "") + ">S" + x.s + (odd ? "*" : "") + "</span>" + (nm && nm !== cur.name ? '<span class="was">' + esc(nm) + "</span>" : "") + "</div>";
+    }
+    var tied = m.chasers.some(function (c) { return c.status === "tied"; }), curSin = '<div class="who"><span class="sin cur">S' + D.season + "</span></div>", held;
+    if (m.set.length) held = curSin + '<div class="prevh">Previous record &middot; ' + esc(fmt(st.key, m.record)) + '</div><div class="prevrows">' + m.holders.map(sin).join("") + "</div>";
+    else held = m.holders.map(sin).join("") + (tied ? curSin : "");
+    var status = m.set.length ? '<span class="tag set">Record</span>' : tied ? '<span class="tag tie">Tied</span>' : fr.rank != null ? "#" + fr.rank + " of " + fr.total : "";
+    var now = '<div class="cg"><div class="cv">' + (fr.now != null ? esc(fmt(st.key, fr.now)) : "-") + '</div><div class="cn"><div class="calc">' + status + "</div></div></div>";
+    REG.push(m); m.kind = "fteam";
+    return '<div class="rec' + (m.set.length || tied ? " hot" : "") + '" tabindex="0" role="button" data-i="' + (REG.length - 1) + '"><div class="st"><div class="stn">' + label(st) + '</div>' +
+      (m.set.length ? '<div class="hotag">New record</div>' : tied ? '<div class="hotag">Tied</div>' : "") + '<div class="rv' + (m.set.length ? " new" : "") + '">' + esc(fmt(st.key, m.eff)) + '</div></div><div class="hd">' + held + '</div><div class="ch">' + now + "</div></div>";
+  }
+  function recHtml(m, scope) {
+    if (scope === "fteam") return fteamRow(m);
+    var st = m.st, ch;
+    var gs = m.chasers.length ? groupChasers(m) : [];
+    if (gs.length) ch = gs.slice(0, 5).map(function (g) { return groupHtml(m, g, scope); }).join("");
+    else if (m.chasers.length) ch = '<span class="none">Tied this season</span>';
+    else if (m.lead) ch = '<div class="cg"><div class="cv">' + esc(fmt(st.key, m.lead.now)) + '</div><div class="cn">' + m.leads.slice(0, 6).map(function (x) { return whoLine(scope, x, null); }).join("") + (m.leads.length > 6 ? '<div class="none">+' + (m.leads.length - 6) + " more</div>" : "") + "</div></div>";
+    else ch = '<span class="none">No qualifier yet.</span>';
+    REG.push(m); m.kind = scope;
+    var hot = m.set.length ? "set" : m.chasers.some(function (c) { return c.status === "tied"; }) ? "tied" : "";
+    return '<div class="rec' + (hot ? " hot" : "") + '" tabindex="0" role="button" data-i="' + (REG.length - 1) + '"><div class="st"><div class="stn">' + label(st) + '</div>' + (hot ? '<div class="hotag">' + (hot === "set" ? "New record" : "Tied") + "</div>" : "") + '<div class="rv' + (m.set.length ? " new" : "") + '">' + esc(fmt(st.key, m.eff)) +
+      '</div></div><div class="hd">' + holdersHtml(m, scope) + '</div><div class="ch">' + ch + "</div></div>";
+  }
+
+  function titleOf(e) {
+    var scl = e.kind === "rookie" ? "Rookie " : (e.kind === "team" || e.kind === "fteam") && !/^Team /.test(e.st.label) ? "Team " : e.kind === "rookieteam" ? "Rookie Team " : "";
+    var dflt = LO_DEFAULT[e.st.key] ? "lo" : "hi";
+    return scl + tc(e.st.label) + (e.st.dir !== dflt ? " (" + tc(e.st.dw) + ")" : "");
+  }
+  /* [entry, chaser] pairs -> one item per mark and current value */
+  function bundle(items) {
+    var out = [], idx = {};
+    items.forEach(function (x) {
+      var k = x[0].kind + "|" + x[0].sd.id + "|" + x[0].st.key + "|" + x[0].st.dir + "|" + x[1].now;
+      if (idx[k] == null) { idx[k] = out.length; out.push([x[0], []]); }
+      out[idx[k]][1].push(x[1]);
+    });
+    return out;
+  }
+  function renderHero(ents) {
+    var set = [], tie = [];
+    ents.forEach(function (e) {
+      e.m.set.forEach(function (c) { set.push([e, c]); });
+      e.m.chasers.forEach(function (c) { if (c.status === "tied") tie.push([e, c]); });
+    });
+    function chips(items, cls) {
+      return bundle(items).map(function (x) {
+        var e = x[0], l = x[1];
+        return '<span class="chip ' + cls + '"><b>' + esc(titleOf(e)) + "</b> " + esc(fmt(e.st.key, l[0].now)) + ' <span class="cw">' +
+          l.slice(0, 3).map(function (c) { return esc(c.name); }).join(", ") + (l.length > 3 ? " +" + (l.length - 3) : "") + "</span></span>";
+      }).join("");
+    }
+    $("hero").innerHTML = (set.length ? '<div class="hrow"><span class="hl2">Broken this season</span>' + chips(set, "set") + "</div>" : "") +
+      (tie.length ? '<div class="hrow"><span class="hl2">Tied this season</span>' + chips(tie, "tie") + "</div>" : "");
+  }
+
+  /* 2 = set or tied this season, 1 = someone in range, 0 = the rest (the sort is stable, so within a group the more special run comes first - see markScore) */
+  function heat(m) { return m.set.length || m.chasers.some(function (c) { return c.status === "tied"; }) ? 2 : m.chasers.length ? 1 : 0; }
+  /* the single Team list, split by what the mark measures */
+  var TEAM_PIT = { ra: 1, pk: 1, pbb: 1, ph: 1, phr: 1, per: 1, pdp: 1, er6: 1, whip: 1, sho_p: 1 }, TEAM_RES = { w: 1, l: 1, wpct: 1, diff: 1 };
+  function splitTeam(sd, pre) {
+    return [["Batting", function (k) { return !TEAM_PIT[k] && !TEAM_RES[k]; }], ["Pitching", function (k) { return !!TEAM_PIT[k]; }], ["Results", function (k) { return !!TEAM_RES[k]; }]].map(function (g) {
+      return { id: "t", label: (pre || "") + g[0], stats: sd.stats.filter(function (st) { return g[1](st.key); }) };
+    });
+  }
+  function render() {
+    ["segScope", "segShow"].forEach(function (id) {
+      var key = id === "segScope" ? "scope" : "show";
+      [].forEach.call($(id).children, function (b) { b.classList.toggle("on", b.dataset.v === state[key]); });
+    });
+    $("frWrap").hidden = state.scope !== "franchise";
+    $("rtnote").hidden = state.scope !== "rookieteam" && state.scope !== "*";
+    var html = "", ents = [];
+    REG = [];
+    D.scopes.forEach(function (sc) {
+      if (sc.id === "franchise" ? state.scope !== "franchise" : (state.scope !== "*" && sc.id !== state.scope)) return;
+      (sc.id === "team" ? splitTeam(sc.sides[0]) : sc.id === "franchise" ? splitTeam(sc.sides[0], "Team ").concat(sc.sides.slice(1)) : sc.sides).forEach(function (sd) {
+        if (sc.id === "franchise") { if (state.side !== "*" && sd.id !== state.side) return; }
+        else if (state.side !== "*" && sd.id !== state.side && sc.id !== "team") return;
+        var kind = kindOf(sc, sd), ms = [];
+        sd.stats.forEach(function (st) {
+          if (sc.id === "franchise" && st.fr !== state.fr) return;
+          var m = derive(st); if (m) { ms.push(m); ents.push({ sc: sc, sd: sd, st: st, m: m, kind: kind }); }
+        });
+        var head = sc.id === "franchise" ? (D.franchises.filter(function (f) { return f.abbr === state.fr; })[0] || {}).name : sc.label;
+        var indiv = (sc.id === "all" || sc.id === "rookie" || sc.id === "team" || sc.id === "rookieteam" || sc.id === "franchise") && state.scope !== "*";      // Individual / Rookie on their own: Batting / Pitching are the section headers themselves (under "All" the scope names stay, or the sections would be indistinguishable)
+        var h2 = indiv ? sd.label : head, h3 = indiv ? "" : sd.label;
+        var show = ms.filter(function (m) { return state.show === "all" || kind === "fteam" || heat(m) > 0; }).sort(function (a, b) {
+          if (kind === "fteam") { var fa = fteamRank(a), fb = fteamRank(b), ra = fa.rank != null ? (fa.rank - 1) / fa.total : 9, rb = fb.rank != null ? (fb.rank - 1) / fb.total : 9; return heat(b) - heat(a) || ra - rb; }      // franchise team marks: where this season ranks among the franchise's own, best first
+          return heat(b) - heat(a) || b.score - a.score;
+        });
+        if (!show.length) {
+          html += '<section class="sc"><h2>' + esc(h2) + "</h2><h3>" + esc(h3 + (h3 ? " &middot; " : "") + "none in range").replace(/&amp;middot;/g, "&middot;") + "</h3></section>";
+          return;
+        }
+        html += '<section class="sc"><h2>' + esc(h2) + "</h2>" + (h3 ? "<h3>" + esc(h3) + "</h3>" : "") + '<div class="rhd"><span>Record</span><span>' + (kind === "fteam" ? "Set in" : "Held by") + "</span><span>" + (kind === "fteam" ? "This season" : "In the hunt") + "</span></div>" +
+          show.map(function (m) { return recHtml(m, kind); }).join("") + "</section>";
+      });
+    });
+    $("out").innerHTML = html;
+    $("hero").innerHTML = "";
+  }
+
+  /* click a record: the top 10 single seasons ever (every season for a franchise's team marks), this season's runners slotted in */
+  function openMod(m) {
+    var st = m.st, scope = m.kind, tm = isTeam(scope), all = scope === "fteam", N = 10;
+    var rows = st.top.filter(function (r) { return r[1] >= state.lo && r[1] <= state.hi; }).map(function (r) { return { v: r[0], s: r[1], h: r[2] }; });
+    st.cands.forEach(function (c) { if (c.now != null) rows.push({ v: c.now, cur: c }); });
+    rows.sort(function (a, b) { return st.dir === "hi" ? b.v - a.v : a.v - b.v || 0; });
+    var out = [], rank = 0;
+    rows.forEach(function (r, i) {
+      rank = i > 0 && same(r.v, rows[i - 1].v) ? rank : i + 1; r.rk = rank;
+      if (all || rank <= N) out.push(r);
+    });
+    // Only the best few dozen seasons of all time are stored. The list is provably complete when it is full and its last mark is strictly better
+    // than the worst stored season (anything not stored is no better than that); otherwise a season of this range could be missing from the bottom.
+    var worst = st.top.length ? st.top[st.top.length - 1][0] : null, lastV = out.length ? out[out.length - 1].v : null;
+    var short = !all && st.top.length < st.tn && !(out.length >= N && lastV != null && (st.dir === "hi" ? lastV > worst + EPS : lastV < worst - EPS));
+    var chased = {};
+    m.chasers.forEach(function (c) { chased[c.id != null ? "i" + c.id : "t" + c.team] = c; });
+    var body = out.map(function (r) {
+      var who, seas, note = "";
+      if (r.cur) {
+        var c = r.cur, k = c.id != null ? "i" + c.id : "t" + c.team, ch = chased[k] || null;
+        who = whoLine(scope === "fteam" ? "team" : scope, c, null, { tail: "" });
+        seas = seasonTag(D.season, "cur");
+        if (ch && st.rate && ch.calc && ch.status !== "tied") note = esc(ch.calc);      // only the "needs 2 rookie pitchers" kind of explanation; this season's row is already highlighted
+      } else { who = whoLine(scope, r.h, r.s, { notail: true }); seas = seasonTag(r.s); }
+      var tie = rows.filter(function (x) { return x.rk === r.rk; }).length > 1;
+      return '<div class="tr' + (r.cur ? " cur" : "") + '"><span class="rk">' + (tie ? "T" : "") + r.rk + '</span><span class="v">' + esc(fmt(st.key, r.v)) + "</span>" + who + seas + (note ? '<span class="nt">' + note + "</span>" : "") + "</div>";
+    }).join("");
+    var e = { kind: scope, st: st };
+    var head = scope === "fteam" || (st.fr && D.franchises) ? ((D.franchises.filter(function (f) { return f.abbr === st.fr; })[0] || {}).name || "") : "";
+    $("mdl").innerHTML = '<header><div><h3>' + esc(titleOf(e)) + '</h3><div class="msub">' + (head ? esc(head) + " &middot; " : "") + (all ? "Every season" : "Top " + N + " single seasons") + " &middot; S" + state.lo + " - S" + state.hi + "</div></div><button class=\"x\" id=\"rw-mx\" aria-label=\"Close\">&times;</button></header>" +
+      (body || '<div class="empty">No seasons in the selected range.</div>') + (short ? '<div class="empty">Only the best ' + st.top.length + ' seasons of all time are stored, so a season or two from this range could be missing from the bottom of this list.</div>' : "");
+    $("mod").classList.add("on"); $("mx").focus();
+  }
+  function closeMod() { $("mod").classList.remove("on"); }
+
+  function url() {
+    if (!opts.syncUrl) return;
+    var u = new URL(location.href), top = D.season - 1;
+    if (opts.view) u.searchParams.set("view", opts.view);
+    [["scope", "*"]].forEach(function (p) { if (state[p[0]] === p[1]) u.searchParams.delete(P + p[0]); else u.searchParams.set(P + p[0], state[p[0]]); });
+    if (state.show === "all") u.searchParams.delete(P + "show"); else u.searchParams.set(P + "show", state.show);
+    if (state.scope === "franchise" && state.fr) u.searchParams.set(P + "fr", state.fr); else u.searchParams.delete(P + "fr");
+    if (state.lo <= 1) u.searchParams.delete(P + "from"); else u.searchParams.set(P + "from", state.lo);
+    if (state.hi >= top) u.searchParams.delete(P + "to"); else u.searchParams.set(P + "to", state.hi);
+    history.replaceState(null, "", u);
+  }
+  function paint() {
+    var dr = $("dr"), a = dr.querySelector(".dr-a"), b = dr.querySelector(".dr-b"), min = +a.min, max = +a.max, fill = dr.querySelector(".dr-fill");
+    // When both knobs sit on the same season, the one on top must be the one that can still move: the left knob at the right end, the right knob at the left end
+    var same_ = +a.value === +b.value;
+    a.style.zIndex = same_ && +a.value >= (min + max) / 2 ? 3 : 1; b.style.zIndex = 2;
+    fill.style.left = ((+a.value - min) / (max - min) * 100) + "%";
+    fill.style.right = (100 - (+b.value - min) / (max - min) * 100) + "%";
+    $("drv").textContent = "S" + a.value + " - S" + b.value;
+  }
+  function wire() {
+    $("out").addEventListener("click", function (e) {
+      if (e.target.closest("a")) return;
+      var r = e.target.closest(".rec"); if (r) openMod(REG[+r.dataset.i]);
+    });
+    $("out").addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      var r = e.target.closest && e.target.closest(".rec"); if (r && e.target === r) { e.preventDefault(); openMod(REG[+r.dataset.i]); }
+    });
+    $("mod").addEventListener("click", function (e) { if (e.target === $("mod") || e.target.closest("#rw-mx")) closeMod(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMod(); });
+    [["segScope", "scope"], ["segShow", "show"]].forEach(function (p) {
+      $(p[0]).addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b) return;
+        state[p[1]] = b.dataset.v;
+        if (p[1] === "scope" && b.dataset.v === "franchise" && !state.fr) state.fr = $("selFr").value;
+        url(); render();
+      });
+    });
+    $("selFr").addEventListener("change", function () { state.fr = this.value; url(); render(); });
+    var dr = $("dr"), a = dr.querySelector(".dr-a"), b = dr.querySelector(".dr-b");
+    function on(which) {
+      return function () {
+        var lo = +a.value, hi = +b.value;
+        if (lo > hi) { if (which === "a") { lo = hi; a.value = lo; } else { hi = lo; b.value = hi; } }
+        state.lo = lo; state.hi = hi; paint(); url(); render();
+      };
+    }
+    a.addEventListener("input", on("a")); b.addEventListener("input", on("b"));
+  }
+  function setup() {
+    $("selFr").innerHTML = D.franchises.map(function (f) { return '<option value="' + esc(f.abbr) + '">' + esc(f.name) + "</option>"; }).join("");
+    if (!state.fr || !D.franchises.some(function (f) { return f.abbr === state.fr; })) state.fr = D.franchises[0].abbr;
+    $("selFr").value = state.fr;
+    var top = D.season - 1, a = $("dr").querySelector(".dr-a"), b = $("dr").querySelector(".dr-b");
+    a.max = b.max = top;
+    state.lo = Math.min(Math.max(state.lo || 1, 1), top); state.hi = Math.min(Math.max(state.hi || top, state.lo), top);
+    a.value = state.lo; b.value = state.hi; paint();
+  }
+
+  function load() {
+    fetch(BASE + "data/records_watch.json?t=" + Date.now()).then(function (r) { return r.json(); }).then(function (d) {
+      D = d;
+      if (!sliderReady) { setup(); wire(); sliderReady = true; }
+      var left = d.remaining, G = d.regular_games || 14, odd = Object.keys(d.season_games || {}).filter(function (k) { return d.season_games[k] !== G; }).map(function (k) { return "S" + k + " " + d.season_games[k] + " games"; }), qpa = Math.ceil(2.067 * G), qouts = Math.ceil(3.75 * G);
+      $("qnote").innerHTML = "Rate marks need <b>" + qpa + " PA</b> or <b>" + ipStr(qouts / 3) + " IP</b> (2.067 PA / 1.25 IP per team game over " + G + " games, rounded up). <b class=\"ast\">&dagger;</b> qualified now, but would fall short if playing time stopped." + (odd.length ? " <b class=\"ast\">*</b> " + odd.join(", ") + "." : "");
+      $("sub").innerHTML = "Season <b>" + d.season + "</b> &middot; " + d.games_played + " of " + d.regular_games + " regular-season games played &middot; " +
+        (left > 0 ? "<b>" + left + " left</b> (the final session)" : "regular season complete");
+      $("built").textContent = d.built_at ? "data built " + new Date(d.built_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+      render();
+      if (root.offsetParent !== null) url();      // the tab sets its link once it is on screen
+    }).catch(function (e) { console.error(e); $("sub").textContent = "The record data is not available yet."; });
+  }
+  load();
+  root._rwLoad = load;
+  root._rwUrl = function () { if (D) url(); };
+  setInterval(function () { if (root.offsetParent !== null) load(); }, 300000);      // only while the tab is on screen
+  }
+  window.MLNRecords = {
+    render: function (el, opts) {
+      if (!el._rwLoad) mount(el, opts || {}); else el._rwLoad();
+    }
+  };
+})();

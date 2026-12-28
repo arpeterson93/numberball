@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tools - MLN Gameday</title>
+<link rel="icon" href="../favicon.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<script src="../js/theme.js"></script>
+<style>
+/* The tools index: one card per page under /tools, so none of them needs its URL remembered. Add a tool by adding a card below. */
+:root{
+  --bg:#eef1f4; --card:#ffffff; --border:#d3dae1; --text:#14202b; --muted:#566676; --tint:#f4f6f8;
+  --accent:#1f5fd6; --on-accent:#ffffff;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e141b; --card:#16202a; --border:#263442; --text:#e6edf3; --muted:#93a1b0; --tint:#1b2733;
+  --accent:#5b9cff; --on-accent:#08121f; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e141b; --card:#16202a; --border:#263442; --text:#e6edf3; --muted:#93a1b0; --tint:#1b2733;
+  --accent:#5b9cff; --on-accent:#08121f; color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 14px/1.45 Arial,"Helvetica Neue",Helvetica,sans-serif;padding:0 max(14px,env(safe-area-inset-left,0px)) 48px}
+.wrap{max-width:1040px;margin:0 auto}
+.back{display:inline-block;margin:14px 0 8px;font-weight:700;font-size:13px;color:var(--accent);text-decoration:none}
+.back:hover{text-decoration:underline}
+h1{font-size:28px;line-height:1.1;margin:6px 0 4px}
+.lead{color:var(--muted);margin:0 0 6px;max-width:70ch}
+h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:26px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+a.card{display:block;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;color:inherit;text-decoration:none}
+a.card:hover{border-color:var(--accent)}
+a.card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a.card b{display:block;font-size:15px;margin-bottom:2px}
+a.card span{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="../">&larr; MLN Gameday</a>
+  <h1>Tools</h1>
+
+  <h2>For the league</h2>
+  <div class="grid">
+    <a class="card" href="records/"><b>Record Watch</b><span>Single-season records that could fall before the regular season ends, who holds them and who is in the hunt. Also a tab on the home page.</span></a>
+    <a class="card" href="pace/"><b>Session Pace</b><span>How long each session's games take to reach each out count, checkpoint by checkpoint, and where today's games stand.</span></a>
+    <a class="card" href="promo/"><b>Award Promo</b><span>Player award-candidate graphics for a season: hitters and pitchers, as shareable cards or a table.</span></a>
+    <a class="card" href="promo/team.html"><b>Team Award Candidates</b><span>One graphic per team listing its award candidates, with session awards and rookie flags.</span></a>
+    <a class="card" href="../?ump=1"><b>Ump Suite</b><span>Pitch, swing and result to a replay for live games, the way the umpire write-ups see it.</span></a>
+    <a class="card" href="range_calculator.html"><b>Range Calculator</b><span>An exact port of the stadium sheet's calculator tab: pick pitcher, batter, outs, runners and strategy to get swing and bunt ranges.</span></a>
+  </div>
+
+  <h2>Behind the scenes</h2>
+  <div class="grid">
+    <a class="card" href="plays_audit.html"><b>Plays Data Audit</b><span>Checks every play of every season for baserunner, out and score continuity, numbering gaps and missing sessions.</span></a>
+    <a class="card" href="reconciliation_audit.html"><b>Reconciler Knob Audit</b><span>Runs every play through the replay reconciliation pipeline and lists the ones that needed tuning knobs.</span></a>
+    <a class="card" href="brc_editor.html"><b>import_BRC Editor</b><span>A visual editor for the runner-movement table: change a situation and watch the play run on the diamond before exporting.</span></a>
+  </div>
+</div>
+</body>
+</html>

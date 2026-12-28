@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Record watch - MLN Gameday</title>
+<link rel="icon" href="../../favicon.png">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<script src="../../js/theme.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="../../css/records.css">
+<style>
+/* Record watch, stand-alone page: the same module as the home page's Records tab (js/records.js), with its own colours.
+   Linkable: ?scope=all|rookie|team|rookieteam|franchise&fr=GHG&side=b|p&show=live&from=3&to=12 */
+:root{
+  --bg:#eef1f4; --card:#ffffff; --border:#d3dae1; --text:#14202b; --muted:#566676; --tint:#f4f6f8;
+  --accent:#1f5fd6; --on-accent:#ffffff; --green:#1b7f4f; --red:#c0392b;
+  --display-font:"Barlow Condensed","Arial Narrow",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e141b; --card:#16202a; --border:#263442; --text:#e6edf3; --muted:#93a1b0; --tint:#1b2733;
+  --accent:#5b9cff; --on-accent:#08121f; --green:#4cc38a; --red:#ff6b6b; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e141b; --card:#16202a; --border:#263442; --text:#e6edf3; --muted:#93a1b0; --tint:#1b2733;
+  --accent:#5b9cff; --on-accent:#08121f; --green:#4cc38a; --red:#ff6b6b; color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 14px/1.45 "IBM Plex Sans",system-ui,sans-serif;padding:0 max(14px,env(safe-area-inset-left,0px)) 48px}
+.wrap{max-width:1040px;margin:0 auto}
+.back{display:inline-block;margin:14px 0 8px;font:500 13px "IBM Plex Mono",ui-monospace,Consolas,monospace;color:var(--accent);text-decoration:none}
+.back:hover{text-decoration:underline}
+h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:uppercase;margin:6px 0 4px}
+@media (max-width:760px){h1{font-size:32px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="../../">&larr; MLN Gameday</a>
+  <h1>Record watch</h1>
+  <div id="app"></div>
+</div>
+<script src="../../js/records.js"></script>
+<script>
+MLNRecords.render(document.getElementById("app"), {base: "../../", params: new URLSearchParams(location.search), syncUrl: true});
+</script>
+</body>
+</html>

@@ -1317,7 +1317,9 @@
   // rotate(WHEEL_BAT_ROT_DEG) translate(0,WHEEL_BAT_TIP_OUT), via
   // svgpathtools off the live path data): x:[-7.11,7.10], y:[-9.74,4.48].
   // AWARD_BAT_VIEWBOX below is that box with a little rounding-up padding.
-  var AWARD_BAT_VIEWBOX = "-7.6 -10.3 15.2 15.2";
+  // The award badge draws the bat un-rotated (wheelBatAwardSvg): the art's own knob-bottom-left, barrel-top-right slant.
+  // The viewBox is that art's raw extent plus a little padding. The DIFF wheel keeps its outward-pointing wheelBatIconSvg.
+  var AWARD_BAT_VIEWBOX = "-150 -150 4600 4600";
   var AWARD_BALL_R = 6.5;
 
   // "player" (top tier - Player of the Session) gets a plain gold trophy
@@ -1329,7 +1331,7 @@
     if (award === "player") return ' <span class="award-badge award-badge-trophy" title="Player of the Session">🏆</span>';
     if (award === "hitter") {
       return ' <span class="award-badge" title="Hitter of the Session">' +
-        '<svg viewBox="' + AWARD_BAT_VIEWBOX + '" aria-hidden="true">' + wheelBatIconSvg() + "</svg></span>";
+        '<svg viewBox="' + AWARD_BAT_VIEWBOX + '" aria-hidden="true">' + wheelBatAwardSvg() + "</svg></span>";
     }
     if (award === "pitcher") {
       var r = AWARD_BALL_R;
@@ -1709,6 +1711,12 @@
     if (el && window.MLNExtras) window.MLNExtras.render("feats", el);
   }
 
+  // Records tab: the record watch (js/records.js mounts it once and re-checks the data each time the tab opens)
+  function renderRecords() {
+    var el = $("records-view");
+    if (el && window.MLNRecords) window.MLNRecords.render(el, {base: "", params: new URLSearchParams(location.search), compact: true, syncUrl: true, prefix: "r", view: "records"});
+  }
+
   function toggleStatsExpand(rowKey) {
     // Keep the clicked row where it is on screen (the plays open below it), whatever the rebuild does to the page.
     var parts = rowKey.split("|");
@@ -1832,6 +1840,14 @@
     renderStats();
   }
 
+  // The Records tab keeps its filters in the address bar (?view=records&rscope=rookie...) so a view can be shared; leaving the tab clears them
+  function stripRecordsLink() {
+    var u = new URL(location.href), had = false;
+    ["view", "rscope", "rside", "rshow", "rfr", "rfrom", "rto"].forEach(function (k) {
+      if (u.searchParams.has(k) && (k !== "view" || u.searchParams.get("view") === "records")) { u.searchParams.delete(k); had = true; }
+    });
+    if (had) history.replaceState(null, "", u);
+  }
   function switchView(view) {
     if (activeView === view) return;
     activeView = view;
@@ -1842,8 +1858,11 @@
     $("plays-view").hidden = view !== "plays";
     $("stats-view").hidden = view !== "stats";
     $("feats-view").hidden = view !== "feats";
+    $("records-view").hidden = view !== "records";
+    if (view !== "records") stripRecordsLink();
     if (view === "stats") renderStats();
     else if (view === "feats") renderFeats();
+    else if (view === "records") renderRecords();
     else if (view === "plays") applyAllTimeMode();
   }
 
@@ -12285,6 +12304,11 @@
     ["#231f20", "M1419.01,2963.59c-17.12-12.13-38.13-25.74-59.27-36.42-13.15-6.64-27.08-12.91-41.76-18.53-24.73-9.49-73.04-23.41-107.66-31.17,2.54-2.54,5-5,7.36-7.38l5.72-5.72c31.71,7.43,76.37,20.22,103.2,31.28,16.63,6.85,31.44,13.54,44.71,20.16,17.06,8.53,32.65,18.04,45.97,27.36,2.15,8.19,2.36,14.98,1.73,20.41Z"],
     ["#231f20", "M399.25,4014.28c-29.5-18.08-72.8-42.78-122.57-64.21-28.29-12.19-99.57-34.19-126.29-37.92,4.54-4.26,8.43-7.88,13.62-12.76,32.52,4.42,90.36,23.19,120.61,36.37,54.13,23.6,100.08,49.52,126.29,66.48-3.28,3.42-8.46,8.73-11.65,12.04Z"]
   ];
+  function wheelBatAwardSvg() {
+    return "<g>" + WHEEL_BAT_PATHS.map(function (p) {
+      return '<path fill="' + p[0] + '" d="' + p[1] + '"></path>';
+    }).join("") + "</g>";
+  }
   function wheelBatIconSvg() {
     var xf = "translate(0," + WHEEL_BAT_TIP_OUT + ") rotate(" + WHEEL_BAT_ROT_DEG + ") scale(" +
       WHEEL_BAT_SCALE.toFixed(6) + ") translate(-" + WHEEL_BAT_TIP_X + ",-" + WHEEL_BAT_TIP_Y + ")";
@@ -18436,6 +18460,7 @@
   function handleDeepLink() {
     // ?search=... (All-Time filters) and ?player=<id> (player panel) are the other two link kinds
     var params = new URLSearchParams(location.search);
+    if (params.get("view") === "records" && !params.get("game") && !params.get("player") && !params.get("search")) { switchView("records"); return; }
     if (window.MLNExtras) {
       if (params.get("search") && window.MLNExtras.setSearchFromLink(params.get("search"))) {
         allTime = true;

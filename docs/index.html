@@ -21,6 +21,7 @@
 <script src="js/theme.js"></script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/push.css">
+<link rel="stylesheet" href="css/records.css">
 </head>
 <body>
 <!-- Fielder glove icon sprite (Alex's asset, exported from Illustrator) - defined once here, referenced by every fielder token via <use href="#fielder-glove">
@@ -151,6 +152,7 @@
     <button type="button" class="view-tab active" data-view="plays">Plays</button>
     <button type="button" class="view-tab" data-view="stats">Stats</button>
     <button type="button" class="view-tab" data-view="feats">Feats</button>
+    <button type="button" class="view-tab" data-view="records">Records</button>
   </div>
 
   <div id="plays-view">
@@ -291,6 +293,8 @@
   <div id="stats-view" hidden></div>
   <!-- Feats: accomplishments earned in the picked session / season / All-Time (career.js's renderFeats) -->
   <div id="feats-view" hidden></div>
+  <!-- Records: the record watch - single-season marks that could still fall before the regular season ends (js/records.js, data/records_watch.json) -->
+  <div id="records-view" hidden></div>
 
 
 </div>
@@ -636,6 +640,7 @@
 <script src="js/feedback.js"></script>
 <script src="js/ump.js"></script>
 <script src="js/career.js"></script>
+<script src="js/records.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
