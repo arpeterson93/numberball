@@ -730,12 +730,12 @@ def build():
     # marks left off the page on purpose: (scope, side) -> {(stat key, direction)}
     _pit_drop = {("bb", "hi"), ("bb6", "lo"), ("hr6", "lo"), ("kbb", "hi")}
     drop = {("all", "p"): _pit_drop, ("rookie", "p"): _pit_drop, ("rookieteam", "p"): _pit_drop,
-            ("team", "t"): {("bb", "lo"), ("pbb", "hi"), ("pbb", "lo")}}
+            ("team", "t"): {("bb", "lo"), ("pbb", "hi"), ("pbb", "lo"), ("per", "hi"), ("per", "lo")}}
     for sc in result["scopes"]:
         for sd in sc["sides"]:
             ds = drop.get((sc["id"], sd["id"]), set())
             if sc["id"] == "franchise":
-                ds = {"t": {("bb", "lo"), ("gidp", "lo"), ("pbb", "hi"), ("pbb", "lo")}, "p": _pit_drop}.get(sd["id"], set())
+                ds = {"t": {("bb", "lo"), ("gidp", "lo"), ("pbb", "hi"), ("pbb", "lo"), ("per", "hi"), ("per", "lo")}, "p": _pit_drop}.get(sd["id"], set())
             if ds:
                 sd["stats"] = [st for st in sd["stats"] if (st["key"], st["dir"]) not in ds]
     result["season_games"] = {str(s_): max(tg[s_].values()) for s_ in tg if s_ < cur}
