@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Award promo - MLN Gameday</title>
+<link rel="icon" href="../../favicon.png">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<script src="../../js/theme.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Award promo: one candidate, one page. A compact banner in the team's colors with the player's individual regular-season trophies, the season's stat lines with where each ranks (this season, and all-time when it is that good), the biggest plays with a link to each replay, the game-by-game arc and feats. Every accent is the team's own color. Linkable: ?player=<id>&season=<n>&award=<key>. */
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --fg:#14202b; --muted:#566676; --line:#d3dae1;
+  --accent:#1f5fd6; --on-accent:#ffffff; --hot:#c0392b; --good:#1b7f4f; --tc:#1f5fd6;
+  --display:"Barlow Condensed","Arial Narrow",sans-serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e141b; --surface:#16202a; --fg:#e6edf3; --muted:#93a1b0; --line:#263442;
+  --accent:#5b9cff; --on-accent:#08121f; --hot:#ff6b6b; --good:#4cc38a; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e141b; --surface:#16202a; --fg:#e6edf3; --muted:#93a1b0; --line:#263442;
+  --accent:#5b9cff; --on-accent:#08121f; --hot:#ff6b6b; --good:#4cc38a; color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 14px/1.45 var(--body);padding:0 max(14px,env(safe-area-inset-left,0px)) 40px}
+.wrap{max-width:1040px;margin:0 auto}
+.back{display:inline-block;margin:14px 0 8px;font:500 13px var(--mono);color:var(--accent);text-decoration:none}
+.back:hover{text-decoration:underline}
+.pick{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px}
+.pick .ctl{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pick label{font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+select,input[type=search]{font:500 13px var(--body);background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;max-width:100%}
+input[type=search]{width:190px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;align-items:center}
+.chip{font:500 12px var(--body);border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:3px 9px;cursor:pointer}
+.chip:hover{border-color:var(--tc)}
+.chip small{color:var(--muted);margin-left:4px;font:500 11px var(--mono)}
+.chiphd{font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-right:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 10px 30px -18px rgba(0,0,0,.5)}
+.banner{display:flex;gap:16px;align-items:center;padding:16px 22px;color:var(--bn-ink,#fff);background:linear-gradient(115deg,var(--bn1,#244) 0%,var(--bn1,#244) 70%,var(--bn2,#466) 100%)}
+.banner .logo{width:70px;height:70px;border-radius:50%;background:#fff;padding:7px;flex:none;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.banner .logo img{width:100%;height:100%;object-fit:contain;display:block}
+.banner .who{flex:1 1 auto;min-width:0}
+.banner .ribbon{font:600 11px var(--mono);letter-spacing:.15em;text-transform:uppercase;opacity:.92}
+.banner h1{margin:1px 0 2px;font:700 40px/1 var(--display);letter-spacing:.01em;text-transform:uppercase}
+.banner .sub{font:500 13px var(--body);opacity:.95}
+.banner .sub b{font-weight:600}
+.badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.badge{font:600 10.5px var(--mono);letter-spacing:.04em;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.42);color:inherit;white-space:nowrap}
+.shelf{display:flex;flex-wrap:wrap;gap:4px 6px;justify-content:flex-end;max-width:300px;flex:none;background:rgba(255,255,255,.92);color:#14202b;border-radius:10px;padding:5px 7px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.trophy{display:flex;flex-direction:column;align-items:center;width:52px;text-align:center}
+.trophy svg{display:block}
+.trophy b{font:600 9px/1.15 var(--mono);letter-spacing:.04em;text-transform:uppercase;margin-top:1px;opacity:.95}
+.sec{padding:13px 22px 15px;border-top:1px solid var(--line)}
+.sec h2{margin:0 0 9px;font:700 17px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.sec h2::before{content:"";width:4px;height:15px;border-radius:2px;background:var(--tc)}
+.sec h2 small{font:500 11px var(--mono);letter-spacing:0;text-transform:none;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.tile{border:1px solid var(--line);border-radius:9px;padding:8px 9px 7px;background:var(--bg);display:flex;flex-direction:column;gap:1px;min-width:0}
+.tile .l{font:500 9.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .v{font:700 27px/1.1 var(--display);letter-spacing:.01em}
+.tile .rk{display:flex;flex-wrap:wrap;gap:2px 5px;align-items:center;font:500 10.5px var(--mono);color:var(--muted);min-height:15px}
+.tile .rk b{color:var(--fg);font-weight:600}
+.tile .gd{background:color-mix(in srgb,var(--tc) 16%,transparent);color:var(--tc);border:1px solid color-mix(in srgb,var(--tc) 45%,transparent);border-radius:999px;padding:0 6px;font-weight:600}
+.bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;background:var(--tc)}
+.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.two > .sec{border-top:1px solid var(--line)}
+.two > .sec + .sec{border-left:1px solid var(--line)}
+.plays{display:flex;flex-direction:column}
+.play{display:grid;grid-template-columns:62px 1fr auto;gap:2px 10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.play:last-child{border-bottom:0;padding-bottom:0}
+.play .w{font:700 22px/1 var(--display);color:var(--good)}
+.play .t{font:600 14px var(--body)}
+.play .m{font:400 12px var(--body);color:var(--muted);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.play .m img{width:14px;height:14px;object-fit:contain}
+.play a{font:600 11px var(--mono);color:var(--tc);text-decoration:none;white-space:nowrap;border:1px solid color-mix(in srgb,var(--tc) 50%,var(--line));border-radius:999px;padding:3px 9px}
+.play a:hover{background:color-mix(in srgb,var(--tc) 14%,transparent)}
+.awrow{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));margin-top:5px}
+.awc{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.aic{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;color:var(--fg)}
+.aic svg{width:100%;height:100%;display:block}
+.aic-t{font-size:17px;line-height:1}
+.gpill{display:inline-block;padding:1px 3px;border-radius:3px;font:800 8.5px/1.4 var(--body);border:1px solid var(--line);color:var(--muted)}
+.gpill.gp-potg{color:#a8730a;border-color:#a8730a}
+.gpill.gp-none{visibility:hidden}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .gpill.gp-potg{color:#e6b93a;border-color:#e6b93a}}
+:root[data-theme="dark"] .gpill.gp-potg{color:#e6b93a;border-color:#e6b93a}
+.awc .sn{font:500 9px var(--mono);color:var(--muted)}
+.awc .ob{font:600 9px/17px var(--mono);color:var(--muted);height:17px}
+.gcard .awc .ob{font-size:1.9cqw;line-height:3.6cqw;height:3.6cqw;color:var(--gi);opacity:.8}
+.awc .ol{width:17px;height:17px;object-fit:contain;margin-top:1px}
+.gcard .awc .ol{width:3.6cqw;height:3.6cqw}
+.awleg{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-top:7px;font:400 11.5px var(--body);color:var(--muted)}
+.awleg-end{padding:10px 22px 12px;border-top:1px solid var(--line);margin-top:0}
+.gcard .g-awleg{margin-top:auto;margin-bottom:.5cqw}
+.awleg span{display:inline-flex;align-items:center;gap:5px}
+.awleg .sn2{font:500 10px var(--mono);margin-left:auto}
+.gcard .awrow{margin-top:1.4cqw}
+.gcard .aic{width:3.8cqw;height:3.8cqw;color:var(--gi)}
+.gcard .aic-t{font-size:3.6cqw}
+.gcard .awleg{margin-top:1.4cqw;font-size:2.1cqw;gap:.6cqw 2.4cqw;color:var(--gi);opacity:.85}
+.gcard .awleg .sn2{font-size:1.7cqw}
+.gcard .awleg .gpill{font-size:1.6cqw}
+.gcard .gpill{font-size:1.6cqw;padding:.1cqw .6cqw;border-color:currentColor;color:var(--gi);opacity:.9}
+.gcard .gpill.gp-none{visibility:hidden}
+.gcard .awc .sn{font-size:1.7cqw;color:var(--gi);opacity:.7}
+.gsw{position:relative}
+.gv{position:absolute;font:600 10px/1 var(--mono);font-style:normal;color:var(--fg);transform:translate(-50%,-100%);margin-top:-2px;pointer-events:none}
+.gv.d{transform:translate(-50%,0);margin-top:2px}
+.gcard .g-arc{position:relative}
+.gcard .gv{font-size:2.1cqw;color:var(--gi)}
+.arc svg{width:100%;height:auto;display:block}
+.arc p{margin:0 0 6px;color:var(--muted);font-size:12px}
+.feats{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:5px}
+.feats li a{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:3px 9px;font:500 12px var(--body);color:inherit;text-decoration:none;background:var(--bg)}
+.feats li a:hover{border-color:var(--tc)}
+.feats li b{font:600 10.5px var(--mono);color:var(--tc);margin-right:6px}
+.note{color:var(--muted);font-size:11.5px;padding:9px 22px 11px;border-top:1px solid var(--line)}
+.sw{display:inline-flex;gap:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.sw button{font:500 12px var(--body);padding:5px 11px;background:var(--surface);color:var(--fg);border:0;cursor:pointer}
+.sw button[aria-pressed=true]{background:var(--tc);color:var(--tc-ink,#fff)}
+.copy{font:500 12px var(--mono);border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);padding:6px 10px;cursor:pointer}
+.empty{color:var(--muted);padding:4px 0;margin:0}
+@media (max-width:900px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:760px){
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .banner{padding:14px 16px;gap:12px;flex-wrap:wrap}.banner .logo{width:56px;height:56px;padding:6px}.banner h1{font-size:32px}
+  .shelf{max-width:none;justify-content:flex-start;flex-basis:100%}
+  .sec{padding:12px 16px 14px}.note{padding:9px 16px 11px}
+  .two{grid-template-columns:1fr}.two > .sec + .sec{border-left:0}
+  .play{grid-template-columns:56px 1fr}.play a{grid-column:1 / -1;justify-self:start}
+}
+
+/* ---- graphic card (?view=card): a flat, poster-style version for posting. Everything is sized in container units so it scales as one picture. ---- */
+.gwrap{width:min(100%,720px);margin:0 auto}
+.gcard{container-type:inline-size;aspect-ratio:4/5;position:relative;overflow:hidden;background:linear-gradient(158deg,var(--g1) 0%,var(--g1) 38%,color-mix(in srgb,var(--g2) var(--gm,60%),var(--g1)) 100%);color:var(--gi);font-family:var(--body);border-radius:10px}
+.gcard *{box-sizing:border-box}
+.gcard .g-bar{display:none}
+.gcard{display:flex;flex-direction:column;padding:12% 7.5% 7.5%}
+.gcard .g-top{position:absolute;left:6cqw;right:6cqw;top:5cqw;display:flex;justify-content:space-between;font:500 2.5cqw var(--mono);letter-spacing:.16em;text-transform:uppercase;opacity:.85}
+.gcard .g-logo{position:absolute;right:5cqw;top:9cqw;width:22cqw;height:22cqw;display:flex;align-items:center;justify-content:center}
+.gcard .g-logo img{width:100%;height:100%;object-fit:contain}
+.gcard .g-id{padding-right:25cqw;min-height:18cqw}
+.gcard .g-id.hb{min-height:21.5cqw}
+.gcard .g-id.hb+.g-hero{margin-top:1cqw}
+.gcard .g-name{margin:0;font:700 var(--gn,13cqw)/.92 var(--display);text-transform:uppercase;letter-spacing:.005em;overflow-wrap:normal}
+.gcard .g-badges{display:flex;flex-wrap:wrap;gap:1cqw;margin-top:1.6cqw}
+.gcard .g-badge{font:600 2.2cqw var(--mono);letter-spacing:.04em;padding:.5cqw 2cqw;border-radius:99cqw;background:color-mix(in srgb,currentColor 18%,transparent);border:.25cqw solid color-mix(in srgb,currentColor 42%,transparent);white-space:nowrap}
+.gcard .g-team{margin-top:2cqw;font:500 2.9cqw/1.3 var(--body);opacity:.9}
+.gcard .g-hero{margin-top:1.4cqw;display:flex;align-items:baseline;gap:2.4cqw;border-top:.5cqw solid currentColor;padding-top:2cqw}
+.gcard .g-hero b{font:700 12.5cqw/.85 var(--display);letter-spacing:-.01em}
+.gcard .g-hero span{font:700 5cqw var(--display);letter-spacing:.08em}
+.gcard .g-hero em{margin-left:auto;align-self:flex-end;text-align:right;font:500 2.7cqw/1.25 var(--body);font-style:normal;max-width:30cqw;opacity:.9}
+.gcard .g-stats{margin-top:2.2cqw;display:grid;grid-template-columns:repeat(6,1fr);gap:1.6cqw}
+.gcard .g-stat{background:var(--gt);border-radius:1.2cqw;padding:1.5cqw 1.6cqw 1.2cqw;min-width:0}
+.gcard .g-stat b{display:block;font:700 6.8cqw/1 var(--display)}
+.gcard .g-stat span{display:block;font:500 2.1cqw var(--mono);letter-spacing:.1em;text-transform:uppercase;opacity:.85;margin-top:.8cqw}
+.gcard .g-stat i{display:block;font:600 1.9cqw/1.2 var(--mono);font-style:normal;margin-top:.6cqw;min-height:2.4cqw}
+.gcard .g-play{margin-top:5cqw;font:500 3.1cqw/1.3 var(--body)}
+.gcard .g-play b{font:700 7.4cqw var(--display);letter-spacing:.02em;margin-right:1.6cqw}
+ .gcard .g-moms{margin-top:1.4cqw}
+.gcard .g-moms small{display:block;font:500 2.3cqw var(--mono);letter-spacing:.14em;text-transform:uppercase;opacity:.75;margin-bottom:.8cqw}
+.gcard .g-mom{display:grid;grid-template-columns:20cqw 1fr;gap:2cqw;align-items:center;padding:.15cqw 0;border-top:.25cqw solid color-mix(in srgb,currentColor 25%,transparent)}
+.gcard .g-mom>b{font:700 5.2cqw/1 var(--display);letter-spacing:.01em;white-space:nowrap}
+.gcard .g-mom>b:has(i.gl){display:flex;align-items:center}
+.gcard .g-mom>b i.gl{display:block;margin-right:1.2cqw;font:600 1.9cqw/1.05 var(--mono);font-style:normal;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
+.gcard .g-mom>b.sm{font-size:3.5cqw;line-height:1.05;white-space:normal;letter-spacing:.03em}
+.gcard .g-mom span{font:500 2.8cqw/1.2 var(--body);min-width:0}
+.gcard .g-mom span em{display:flex;align-items:center;gap:.8cqw;font-style:normal;font-size:2.3cqw;opacity:.85;margin-top:.3cqw;white-space:nowrap}
+.gcard .g-mom span b{font:700 3.2cqw/1.1 var(--body)}
+.gcard .st-sc b,.gcard .st-inn b{font:inherit}
+.gcard .g-ol{width:3.2cqw;height:3.2cqw;object-fit:contain}
+.gcard .g-mom.has-st{grid-template-columns:20cqw 1fr auto}
+.gcard .g-st{display:grid;grid-template-columns:4cqw 12cqw 9cqw;gap:2cqw;align-items:center}
+.gcard .st-inn{display:flex;flex-direction:column;align-items:center;gap:.4cqw;font:700 2.6cqw/1 var(--mono)}
+.gcard .tri{width:0;height:0;border-left:1.1cqw solid transparent;border-right:1.1cqw solid transparent}
+.gcard .tri.up{border-bottom:1.5cqw solid var(--gi)}.gcard .tri.down{border-top:1.5cqw solid var(--gi)}
+.gcard .st-sc{display:flex;flex-direction:column;gap:.3cqw;width:12cqw;font:600 2.5cqw/1.1 var(--mono)}
+.gcard .st-sc div{display:grid;grid-template-columns:1fr 3.2cqw;align-items:baseline;opacity:.6}.gcard .st-sc div span{text-align:left}.gcard .st-sc div b{text-align:right;font-variant-numeric:tabular-nums}.gcard .st-sc div.bat{opacity:1;font-weight:800}
+.gcard .st-bs{display:flex;flex-direction:column;align-items:center;gap:.6cqw;width:9cqw}
+.gcard .st-bs svg{width:6.6cqw;height:6.6cqw;display:block}
+.gcard .base-diamond.on{fill:var(--gi);stroke:var(--gi)}.gcard .base-diamond.off{fill:none;stroke:var(--gi);opacity:.4}
+.gcard .outs{display:flex;gap:.9cqw}.gcard .outs .dot{width:1.3cqw;height:1.3cqw;border-radius:50%;border:.2cqw solid var(--gi);opacity:.55}.gcard .outs .dot.on{background:var(--gi);opacity:1}
+.gcard .st-fin{font:700 2.4cqw var(--mono);letter-spacing:.08em;width:9cqw;text-align:center}
+.gcard .g-play small{display:block;font:500 2.3cqw var(--mono);letter-spacing:.14em;text-transform:uppercase;opacity:.75;margin-bottom:.6cqw}
+.gcard .g-ah{margin-top:1.2cqw;display:flex;justify-content:space-between;font:500 2.3cqw var(--mono);letter-spacing:.14em;text-transform:uppercase;opacity:.75}
+.gcard .g-ah+.g-arc{margin-top:.6cqw}
+.gcard .g-lga{position:absolute;left:-5.2cqw;width:4.6cqw;transform:translateY(-50%);text-align:right;font:600 1.7cqw/1.15 var(--mono);font-style:normal;letter-spacing:.04em;opacity:.8}
+.gcard .g-arc{margin-top:4cqw;flex:1;min-height:8cqw;max-height:40cqw}
+.gcard .g-arc svg{width:100%;height:100%;display:block}
+.gcard .g-foot{position:absolute;left:6cqw;right:6cqw;bottom:2.4cqw;display:flex;justify-content:space-between;gap:3cqw;font:500 2.3cqw var(--mono);letter-spacing:.1em;text-transform:uppercase;opacity:.85}
+.view-clean .back,.view-clean .pick,.view-clean .chips{display:none}
+.view-clean .gcard{border-radius:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="../../">&larr; MLN Gameday</a>
+  <div class="pick" id="pick">
+    <div class="ctl"><label for="selS">Season</label><select id="selS"></select></div>
+    <div class="ctl"><label for="selP">Player</label><input type="search" id="selP" list="plist" placeholder="Search a name" autocomplete="off"><datalist id="plist"></datalist></div>
+    <div class="ctl"><label for="selA">Ballot</label><select id="selA"></select></div>
+    <div class="ctl" id="sideCtl" hidden><label>Side</label><span class="sw" id="side"><button type="button" data-s="b" aria-pressed="true">Hitting</button><button type="button" data-s="p" aria-pressed="false">Pitching</button></span></div>
+    <div class="ctl"><label>View</label><span class="sw" id="viewSw"><button type="button" data-v="table" aria-pressed="true">Table</button><button type="button" data-v="card" aria-pressed="false">Graphic</button></span></div>
+    <button class="copy" id="copy" type="button">Copy link</button>
+  </div>
+  <div class="chips" id="cands"></div>
+  <div class="card" id="card"><div class="sec"><p class="empty">Loading...</p></div></div>
+</div>
+<script>
+"use strict";
+const ACC_TITLES = {"lead_dpa": ["DPA Leader", "season"], "lead_dbf": ["DBF Leader", "season"], "lead_wpa_bat": ["Batting WPA Leader", "season"], "lead_wpa_pit": ["Pitching WPA Leader", "season"], "lead_er6": ["ER6 Leader", "season"], "lead_whip": ["WHIP Leader", "season"], "lead_k": ["K Leader", "season"], "lead_h": ["Hits Leader", "season"], "lead_hr": ["HR Leader", "season"], "lead_rbi": ["RBI Leader", "season"], "lead_sb": ["SB Leader", "season"], "perfect_game": ["Perfect Game", "game"], "no_hitter": ["No-hitter", "game"], "cycle": ["Cycle", "game"], "multi_hr_2plus": ["Multi-HR Game", "game"], "cg_shutout": ["Complete Game Shutout", "game"], "reached_5plus": ["5+ Hit+BB Game", "game"], "hits_4plus": ["4+ Hit Game", "game"], "rbi_5plus": ["5+ RBI Game", "game"], "k_10plus": ["10+ K Game", "game"], "sb_3plus": ["3+ SB Game", "game"], "golden_sombrero": ["Golden Sombrero", "game"], "grand_slam": ["Grand Slam", "play"], "walk_off": ["Walk-off", "play"], "immaculate_inning": ["Immaculate Inning", "play"], "struck_out_side": ["Struck Out the Side", "play"], "noble_tiger": ["NOBLETIGER", "play"], "zero_diff_bat": ["0 Diff (Batter)", "play"], "five_hundred_pit": ["500 Diff (Pitcher)", "play"], "five_hundred_bat": ["500 Diff Against (Batter)", "play"], "zero_diff_pit": ["0 Diff Allowed (Pitcher)", "play"]};
+const $ = id => document.getElementById(id);
+const J = u => fetch(u).then(r => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const AWARD_LABEL = {mvp: "MVP", cy_young: "Cy Young", roy: "Rookie of the Year", all_star: "All-Star", most_improved: "Most Improved Player", reliever_of_year: "Reliever of the Year",
+  gm_of_year: "GM of the Year", toos: "Team of the Season", person_of_year: "Person of the Year"};
+const BALLOTS = [["", "No ballot label"], ["mvp", "MVP"], ["cy_young", "Cy Young"], ["roy", "Rookie of the Year"], ["all_star", "All-Star"], ["most_improved", "Most Improved Player"], ["reliever_of_year", "Reliever of the Year"]];
+const RES_NAME = {HR: "Home run", "3B": "Triple", "2B": "Double", "2BWH": "Double", "1B": "Single", "1BWH": "Single", "1BWH2": "Single", IF1B: "Infield single", B1B: "Bunt single", B1BWH: "Bunt single",
+  BB: "Walk", IBB: "Intentional walk", AutoBB: "Walk", K: "Strikeout", AutoK: "Strikeout", bAuto: "Strikeout", GO: "Groundout", FO: "Flyout", DFO: "Deep flyout", PO: "Popout", LO: "Lineout",
+  FC: "Fielder's choice", FC3rd: "Fielder's choice", FCH: "Fielder's choice", SacF: "Sacrifice fly", DSacF: "Sacrifice fly", GORA: "Groundout, runner advances",
+  DP: "Double play", DP21: "Double play", DP31: "Double play", DPH1: "Double play", DPRun: "Double play", LODP: "Lineout double play", TP: "Triple play", LOTP: "Triple play", SB: "Stolen base", CS: "Caught stealing"};
+const resName = r => RES_NAME[r] || r;
+
+/* stat definitions: k = key in the totals row (or derived), low = lower is better, rate = ranked among qualified players only */
+const BAT = [
+  {k: "ops", l: "OPS", f: v => rate3(v), rate: 1}, {k: "avg", l: "AVG", f: v => rate3(v), rate: 1}, {k: "obp", l: "OBP", f: v => rate3(v), rate: 1}, {k: "slg", l: "SLG", f: v => rate3(v), rate: 1},
+  {k: "hr", l: "HR"}, {k: "rbi", l: "RBI"}, {k: "sb", l: "SB"}, {k: "wpa", l: "WPA", tip: "Win probability added, in percentage points (100 = one full win)", f: v => sgn(v)}];
+const PIT = [
+  {k: "era", l: "ER6", f: v => v.toFixed(2), low: 1, rate: 1, tip: "Earned runs per 6 innings"}, {k: "whip", l: "WHIP", f: v => v.toFixed(2), low: 1, rate: 1}, {k: "k", l: "K"}, {k: "outs", l: "IP", f: v => ip(v)},
+  {k: "w", l: "W"}, {k: "sv", l: "SV"}, {k: "dp", l: "DP", tip: "Double plays induced"}, {k: "bb", l: "BB", low: 1, rate: 1, tip: "Walks allowed"}, {k: "wpa", l: "WPA", tip: "Win probability added, in percentage points (100 = one full win)", f: v => sgn(v)}];
+const rate3 = v => v == null ? "-" : v.toFixed(3).replace(/^0(?=\.)/, "");
+const sgn = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1);
+const ip = o => Math.floor(o / 3) + "." + (o % 3);
+const ord = n => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+
+let META, TOT, AW, ACC, ROSTER, CUR, ROWS = {b: [], p: []}, TG = {}, NAME = {}, ROSTER_BY = {};
+const state = {pid: null, season: null, side: null, award: "", view: "table"};
+const cache = {};
+
+function derive(side, s) {
+  const o = Object.assign({}, s);
+  if (side === "b") {
+    const ab = s.ab || 0, h = s.h || 0, bb = s.bb || 0, sf = s.sf || 0, tb = h + (s["2b"] || 0) + 2 * (s["3b"] || 0) + 3 * (s.hr || 0);
+    o.avg = ab ? h / ab : null; o.obp = (ab + bb + sf) ? (h + bb) / (ab + bb + sf) : null; o.slg = ab ? tb / ab : null; o.ops = o.obp != null && o.slg != null ? o.obp + o.slg : null;
+  } else {
+    const outs = s.outs || 0;
+    o.era = outs ? (s.er || 0) * 6 / (outs / 3) : null; o.whip = outs ? ((s.bb || 0) + (s.h || 0)) / (outs / 3) : null;
+  }
+  ["hr", "rbi", "sb", "wpa", "k", "w", "sv", "dp", "bb", "pa", "g"].forEach(k => { if (o[k] == null) o[k] = 0; });
+  return o;
+}
+function buildIndex() {
+  for (const [pid, p] of Object.entries(TOT.players)) {
+    NAME[pid] = p.n;
+    for (const [sk, v] of Object.entries(p.s)) {
+      if (!/^\d+$/.test(sk)) continue;                 // keys like "12p" are the postseason
+      const season = +sk;
+      ["b", "p"].forEach(side => {
+        if (!v[side]) return;
+        const row = {pid: +pid, season, team: v.t, side, s: derive(side, v[side])};
+        ROWS[side].push(row);
+        TG[season] = Math.max(TG[season] || 0, v[side].g || 0);
+      });
+    }
+  }
+  ROWS.b.forEach(r => r.q = r.s.pa >= Math.ceil(2.067 * TG[r.season]));          // qualified the way MLN Reference does it: 2.067 PA per team game, rounded up
+  ROWS.p.forEach(r => r.q = (r.s.outs || 0) >= Math.ceil(3.75 * TG[r.season]));  // ...and 1.25 IP (3.75 outs) per team game, rounded up
+}
+function rowOf(pid, season, side) { return ROWS[side].find(r => r.pid === pid && r.season === season); }
+function rankIn(pool, st, val) {
+  let better = 0, n = 0;
+  for (const r of pool) { const x = r.s[st.k]; if (x == null) continue; n++; if (st.low ? x < val : x > val) better++; }
+  return {rank: better + 1, n};
+}
+function statTiles(row) {
+  const defs = row.side === "b" ? BAT : PIT, season = row.season, side = row.side;
+  const cur = ROWS[side].filter(r => r.season === season), all = ROWS[side];
+  const qual = cur.filter(r => r.q), qualAll = all.filter(r => r.q);
+  return defs.map(st => {
+    const v = row.s[st.k];
+    if (v == null) return `<div class="tile"><span class="l">${esc(st.l)}</span><span class="v">-</span></div>`;
+    const pool = st.rate ? qual : cur.filter(r => r.s.pa > 0 || r.s.outs > 0), poolAll = st.rate ? qualAll : all;
+    const rk = (st.rate && !row.q) ? null : rankIn(pool, st, v);
+    const at = (st.rate && !row.q) ? null : rankIn(poolAll, st, v);
+    const show = st.f ? st.f(v) : String(v);
+    const zero = !st.rate && !v;
+    const pct = rk ? Math.max(4, 100 * (1 - (rk.rank - 1) / rk.n)) : 0;
+    const sc = st.rate ? `Among ${qual.length} qualified ${side === "b" ? "hitters (2.067 PA" : "pitchers (1.25 IP"} per team game) in S${season}` : `Among ${pool.length} ${side === "b" ? "hitters" : "pitchers"} in S${season}`;
+    return `<div class="tile" title="${esc((st.tip ? st.tip + ". " : "") + sc)}"><span class="l">${esc(st.l)}</span><span class="v">${esc(show)}</span>` +
+      (rk && !zero ? `<span class="rk"><b>#${rk.rank}</b> of ${rk.n}` +
+        (at && at.rank <= 25 ? `<span class="gd" title="Top 25 among every ${st.rate ? "qualified " : ""}${side === "b" ? "hitting" : "pitching"} season in league history">#${at.rank} all-time</span>` : "") + `</span><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`
+        : `<span class="rk">${row.q || !st.rate ? "" : "not qualified"}</span>`) + `</div>`;
+  }).join("");
+}
+/* team colors: the first of primary / secondary that reads on the page surface, else the text color */
+const lum = hex => { const n = parseInt(hex, 16), f = c => { c /= 255; return c <= .03928 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4); }; return .2126 * f(n >> 16) + .7152 * f((n >> 8) & 255) + .0722 * f(n & 255); };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+function teamAccent(p1, p2) {
+  const surf = (getComputedStyle(document.body).getPropertyValue("--surface").trim() || "#ffffff").replace("#", "");
+  const c = [p1, p2].map(h => ({h, c: contrast(h, surf)})).sort((a, b) => b.c - a.c);
+  const ok = [p1, p2].find(h => contrast(h, surf) >= 3);
+  return ok ? "#" + ok : c[0].c >= 2 ? "#" + c[0].h : getComputedStyle(document.body).getPropertyValue("--fg").trim();
+}
+/* individual regular-season trophies (the same cup the player modal's trophy case draws): [award key, caption, tone] */
+const TROPHIES = [["mvp", "MVP", "gold"], ["cy_young", "Cy Young", "gold"], ["roy", "Rookie", "silver"], ["reliever_of_year", "Reliever", "silver"], ["most_improved", "Most Impr.", "bronze"]];
+const TONE = {gold: ["#e6b93a", "#9a6f0c"], silver: ["#c3ccd6", "#6b7886"], bronze: ["#cf9460", "#7a4a1d"]};
+function cup(tone, size, etch) {
+  const c = TONE[tone];
+  return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><path d="M17 12H8c0 9 4 14 11 15M47 12h9c0 9-4 14-11 15" fill="none" stroke="${c[1]}" stroke-width="3.2" stroke-linecap="round"/>` +
+    `<path d="M16 7h32v15c0 10-7 17-16 17S16 32 16 22z" fill="${c[0]}" stroke="${c[1]}" stroke-width="2.4"/><rect x="28" y="39" width="8" height="9" fill="${c[0]}" stroke="${c[1]}" stroke-width="2"/>` +
+    `<path d="M19 48h26l3 6H16z" fill="${c[0]}" stroke="${c[1]}" stroke-width="2.2" stroke-linejoin="round"/><rect x="14" y="54" width="36" height="5" rx="1.5" fill="${c[1]}"/>` +
+    `<text x="32" y="27" text-anchor="middle" font-size="${etch.length > 2 ? 11 : 13}" font-weight="800" fill="${c[1]}" opacity=".85" font-family="inherit">${etch}</text></svg>`;
+}
+const logoUrl = abbr => { const t = META.teams[abbr]; return t && t.logo_url ? "../../" + t.logo_url : ""; };
+const ink = hex => { const n = parseInt(hex, 16), l = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; return l > 0.62 ? "#10151b" : "#fff"; };
+
+async function load(pid, season) {
+  const k1 = "p" + pid, k2 = "pa" + pid + "_" + season;
+  if (!cache[k1]) cache[k1] = J("../../data/career/p/" + pid + ".json").catch(() => null);
+  if (!cache[k2]) cache[k2] = J("../../data/career/pa/" + pid + "_" + season + ".json").catch(() => ({}));
+  return Promise.all([cache[k1], cache[k2]]);
+}
+
+async function render() {
+  const {pid, season, side, award} = state;
+  const row = rowOf(pid, season, side);
+  const card = $("card");
+  card.className = state.view === "card" ? "gwrap" : "card";
+  if (!row) { card.innerHTML = '<div class="sec"><p class="empty">No ' + (side === "b" ? "hitting" : "pitching") + " line for this player in season " + season + ".</p></div>"; return; }
+  if (state.view === "card") return renderGraphic(row);
+  const team = META.teams[row.team] || {};
+  const ros = ROSTER_BY[pid] || {};
+  const p1 = (team.primary_hex || "244466").replace("#", ""), p2 = (team.secondary_hex || "446688").replace("#", "");
+  const acc = teamAccent(p1, p2);
+  const root = document.documentElement.style;
+  root.setProperty("--tc", acc); root.setProperty("--tc-ink", /^#/.test(acc) ? ink(acc.slice(1)) : "var(--bg)");
+  // trophies from earlier seasons only: this season's vote is the one being cast
+  const honors = (AW[pid] || []).filter(h => h[0] < season);
+  const trophies = TROPHIES.flatMap(([key, cap, tone]) => honors.filter(h => h[1] === key).sort((a, b) => a[0] - b[0]).map(h => ({cap, tone, season: h[0], lg: h[2]})));
+  const liveSeason = season === CUR;
+  const lg = team.sub_league === "GL" ? "Galactic League" : team.sub_league === "LL" ? "Liberty League" : "";
+  const games = row.s.g || 0;
+  const accs = ACC.filter(a => a[1] === pid && a[2] === season);
+  const titles = accs.filter(a => (ACC_TITLES[a[0]] || [])[1] === "season");
+  const feats = accs.filter(a => (ACC_TITLES[a[0]] || [])[1] !== "season");
+  const ballot = award ? (AWARD_LABEL[award] || award) : "";
+  const pos = side === "p" ? (ros.pos1 || "P") : [ros.pos1, ros.pos2].filter(Boolean).join(" / ");
+  document.title = NAME[pid] + (ballot ? " - " + ballot + " candidate" : "") + " - S" + season + " - MLN Gameday";
+  const badges = titles.map(a => `<span class="badge">${esc(ACC_TITLES[a[0]][0])}</span>`).join("");
+  card.innerHTML =
+    `<div class="banner" style="--bn1:#${p1};--bn2:#${p2};--bn-ink:${ink(p1)}">` +
+    (logoUrl(row.team) ? `<div class="logo"><img src="${esc(logoUrl(row.team))}" alt="${esc(team.name || row.team)}"></div>` : "") +
+    `<div class="who"><div class="ribbon">${ballot ? esc(ballot) + " candidate &middot; " : ""}Season ${season}</div>` +
+    `<h1>${esc(NAME[pid])}</h1><div class="sub"><b>${esc(team.name || row.team)}</b>${lg ? " &middot; " + lg : ""}${pos ? " &middot; " + esc(pos) : ""}${ros.hand && side === "b" ? " &middot; bats " + esc(ros.hand) : ""} &middot; ${games} G</div>` +
+    (badges ? `<div class="badges">${badges}</div>` : "") + `</div>` +
+    (trophies.length ? `<div class="shelf" title="Individual regular-season awards won in earlier seasons">${trophies.map(t => `<div class="trophy" title="${esc(t.cap)}, season ${t.season}${t.lg ? " (" + esc(t.lg) + ")" : ""}">${cup(t.tone, 40, "S" + t.season)}<b>${esc(t.cap)}</b></div>`).join("")}</div>` : "") +
+    `</div>` +
+    `<div class="sec"><h2>${side === "b" ? "At the plate" : "On the mound"} <small>rank in S${season} &middot; chip = top 25 all-time</small></h2><div class="tiles">${statTiles(row)}</div></div>` +
+    `<div id="dyn"><div class="two"><div class="sec"><p class="empty">Loading highlights...</p></div></div></div>` +
+    `<div class="note">Hover a stat for how it is ranked. Prototype: stats come from the same files as the player panel.</div>`;
+  const [pdata, pa] = await load(pid, season);
+  if (state.pid !== pid || state.season !== season || state.side !== side) return;
+  $("dyn").innerHTML = dynamic(pdata, pa, row, feats, await lgGsc(season, side));
+}
+/* ---- graphic card ---- */
+let CLEAN = false, WARJ, MODELJ;
+const lgGsc = async (season, side) => {            /* league average Game Score for the season (regular season), same data as the player modal */
+  const m = await (MODELJ || (MODELJ = J("../../data/career/model.json").catch(() => null)));
+  const a = m && m.lg_gsc && (m.lg_gsc[side === "b" ? "bat" : "pit"] || {})[String(season)];
+  return a && a[1] ? a[0] / a[1] : null;
+};
+const warData = () => WARJ || (WARJ = J("../../data/war.json").catch(() => null));
+const rosterCache = {};
+const rosterFor = s => s === CUR ? Promise.resolve(ROSTER) : (rosterCache[s] || (rosterCache[s] = J("../../data/s" + String(s).padStart(2, "0") + "/players.json").catch(() => [])));
+async function warInfo(pid, season, side) {
+  const W = await warData(); const ws = W && W.seasons[String(season)]; if (!ws) return null;
+  const grp = side === "b" ? ws.h : ws.p, mine = grp[String(pid)]; if (!mine) return null;
+  const ros = await rosterFor(season), by = {}; ros.forEach(p => by[String(p.id)] = p);
+  const lg = (by[String(pid)] || {}).sub_league;
+  const pool = Object.keys(grp).filter(k => (by[k] || {}).sub_league === lg).map(k => grp[k][0]).sort((a, b) => b - a);
+  return {war: mine[0], rank: pool.indexOf(mine[0]) + 1, n: pool.length, lg};
+}
+const G_STATS = {b: ["avg", "obp", "slg", "hr", "rbi", "sb"], p: ["era", "whip", "k", "outs", "w", "sv"]};   // pitchers: a starter gets W and DP, a reliever SV and DP (see renderGraphic)
+async function renderGraphic(row) {
+  const {pid, season, side, award} = state;
+  const team = META.teams[row.team] || {}, ros = ROSTER_BY[pid] || {};
+  const p1 = (team.primary_hex || "244466").replace("#", ""), p2 = (team.secondary_hex || "446688").replace("#", "");
+  const gi = ink(p1), light = gi !== "#fff";
+  const g2 = "#" + p2;
+  const [[pdata, pa], wi, rosS, lga] = await Promise.all([load(pid, season), warInfo(pid, season, side), rosterFor(season), lgGsc(season, side)]);
+  const lgOf = {}; rosS.forEach(r => lgOf[r.id] = r.sub_league);
+  const myLg = lgOf[pid] || team.sub_league;
+  if (state.pid !== pid || state.season !== season || state.side !== side || state.view !== "card") return;
+  const defs = (side === "b" ? BAT : PIT), cur = ROWS[side].filter(r => r.season === season && lgOf[r.pid] === myLg), qual = cur.filter(r => r.q);
+  const prow = ((pdata || {}).pit || []).filter(g => g.s === season && !g.po), starter = prow.filter(g => g.gs).length * 2 >= prow.length;      // primarily a starter if he started at least half his games
+  const keys = side === "b" ? G_STATS.b : ["era", "whip", "k", "outs", starter ? "w" : "sv", "dp"];
+  const shown = keys.filter(k => !(["sv", "dp", "hr", "rbi", "sb"].includes(k) && !row.s[k]));      // counting stats left off when they are 0 (saves for a starter, HR / RBI / SB for a hitter); the rest keep their size and fill from the left
+  const tiles = shown.map(k => {
+    const st = defs.find(d => d.k === k), v = row.s[k]; if (!st || v == null) return "";
+    const rk = (st.rate && !row.q) ? null : rankIn(st.rate ? qual : cur.filter(r => r.s.pa > 0 || r.s.outs > 0), st, v);
+    const tag = rk && rk.rank <= 10 && (st.rate || v) ? "#" + rk.rank + " in " + (myLg || "MLN") : "";
+    return `<div class="g-stat"><b>${esc(st.f ? st.f(v) : String(v))}</b><span>${esc(st.l)}</span><i>${tag}</i></div>`;
+  }).join("");
+  const lgName = {GL: "Galactic League", LL: "Liberty League"}[team.sub_league] || "";
+  const ballot = award ? (AWARD_LABEL[award] || award) + " candidate" : "Season highlights";
+  const pos = side === "p" ? (ros.pos1 || "P") : [ros.pos1, ros.pos2].filter(Boolean).join(" / ");
+  const nm = (NAME[pid] || "").toUpperCase(), gn = nm.length > 24 ? 8 : nm.length > 17 ? 9.8 : nm.length > 12 ? 11.5 : 13.5;
+  /* biggest single swing */
+  const src = (pa || {})[side === "b" ? "b" : "p"] || {}, list = [];
+  for (const [gc, arr] of Object.entries(src)) arr.forEach(e => { const w = side === "b" ? e[1] : e[2]; if (e[0] && w != null && w > 0) list.push({gc, w, res: e[0], play: e[3], inn: e[5], vs: side === "p" ? e[4] : ""}); });
+  list.sort((a, b) => b.w - a.w);
+  const grows = ((pdata || {})[side === "b" ? "bat" : "pit"] || []).filter(g => g.s === season && !g.po).sort((a, b) => a.n - b.n);
+  const info = {}; grows.forEach(g => info[g.g] = g);
+  const feats = ACC.filter(a => a[1] === pid && a[2] === season && (ACC_TITLES[a[0]] || [])[1] !== "season");
+  const gBadges = (() => { const t = feats.length || true ? ACC.filter(a => a[1] === pid && a[2] === season && (ACC_TITLES[a[0]] || [])[1] === "season") : []; return t.length ? `<div class="g-badges">${t.map(a => `<span class="g-badge">${esc(ACC_TITLES[a[0]][0])}</span>`).join("")}</div>` : ""; })();
+  const play = await momentsHtml(side, list, info, grows, feats, season, row.team);
+  let arc = "";
+  if (grows.length > 1) {
+    const gp = gscPlot(grows, 600, 90, gi, gi, gi, 0, lga, .38);
+    if (gp) arc = `<div class="g-ah">Game score</div><div class="g-arc"><svg viewBox="0 0 600 90" preserveAspectRatio="none" aria-hidden="true">${gp.svg}</svg>${gp.lab}${gp.avg != null ? `<i class="g-lga" style="top:${gp.midPct}%">LG<br>AVG</i>` : ""}</div>` + awRow(grows);
+  }
+  const hero = wi ? `<div class="g-hero"><b>${wi.war.toFixed(2)}</b><span>WAR</span><em>${wi.rank ? "#" + wi.rank + " of " + wi.n + " " + (side === "b" ? "hitters" : "pitchers") + (lgName ? " in the " + esc(lgName) : "") : ""}</em></div>` : "";
+  $("card").innerHTML = `<div class="gcard" style="--g1:#${p1};--g2:${g2};--gm:${ink(p2) === gi ? 78 : 28}%;--gi:${gi};--gt:${light ? "rgba(0,0,0,.10)" : "rgba(255,255,255,.13)"};--gn:${gn}cqw">` +
+    `<div class="g-top"><span>${esc(ballot)}</span><span>Season ${season}</span></div>` +
+    (logoUrl(row.team) ? `<div class="g-logo"><img src="${esc(logoUrl(row.team))}" alt=""></div>` : "") +
+    `<div class="g-id${gBadges ? " hb" : ""}"><h1 class="g-name">${esc(nm)}</h1><div class="g-team">${esc(team.name || row.team)}${pos ? " &middot; " + esc(pos) : ""}${lgName ? " &middot; " + esc(lgName) : ""}</div>${gBadges}</div>` +
+    hero + `<div class="g-stats">${tiles}</div>` + play + arc + (grows.length > 1 ? awLegend(grows).replace('class="awleg"', 'class="awleg g-awleg"') : "") +
+    `<div class="g-foot"><span>WAR: mln-reference.com</span><span>mlngameday.com</span></div><div class="g-bar"></div></div>`;
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  /* the whole name always shows: shrink until no word is wider than its box, and the block fits its height */
+  const nel = document.querySelector(".gcard .g-name"); let gsz = gn;
+  while (nel && (nel.scrollWidth > nel.clientWidth + 0.5 || nel.offsetHeight > nel.parentElement.clientWidth * 0.34) && gsz > 4) { gsz -= 0.4; nel.style.fontSize = gsz + "cqw"; }
+  document.title = NAME[pid] + " - S" + season + " - MLN Gameday";
+}
+/* ---- session / game award icons, the same art the stats tables use (app.js statsAwardBadgeHtml) ---- */
+  var WHEEL_BALL_R0 = 761.47;
+  var WHEEL_BALL_WHITE_D = "M344.98,1165.13l-39.99-1.27c-10.41-.33-18.58-9.04-18.25-19.45.33-10.42,9.03-18.52,19.45-18.25l62.5,1.99c10.31-17.24,19.9-34.86,28.68-52.86l-39.89,4.43c-.71.08-1.41.12-2.11.12-9.48,0-17.65-7.13-18.72-16.78-1.15-10.35,6.31-19.67,16.66-20.83l61.98-6.89c7.64-18.51,14.52-37.33,20.57-56.46l-38.35,10.19c-1.62.43-3.25.64-4.86.64-8.34,0-15.97-5.58-18.22-14.02-2.68-10.07,3.32-20.39,13.38-23.07l59.94-15.93c4.85-19.43,8.87-39.13,12.09-59.04l-36.57,15.58c-2.41,1.03-4.92,1.51-7.38,1.51-7.33,0-14.31-4.3-17.36-11.47-4.08-9.58.38-20.66,9.96-24.74l57.05-24.3c1.98-19.92,3.11-40.03,3.45-60.29l-33.4,20.6c-3.09,1.91-6.51,2.81-9.88,2.81-6.33,0-12.51-3.18-16.07-8.96-5.47-8.86-2.71-20.49,6.15-25.95l52.64-32.47c-.87-20.42-2.55-40.68-5.09-60.73l-30.73,25.25c-3.51,2.88-7.75,4.29-11.96,4.29-5.45,0-10.86-2.35-14.58-6.89-6.61-8.05-5.45-19.93,2.6-26.54l47.81-39.28c-3.76-19.85-8.33-39.47-13.72-58.81l-27.33,30.05c-3.72,4.09-8.83,6.17-13.96,6.17-4.53,0-9.07-1.62-12.69-4.91-7.71-7.01-8.27-18.94-1.26-26.64l42.19-46.38c-6.57-18.94-13.96-37.57-22.12-55.87l-22.17,33.19c-3.64,5.44-9.61,8.38-15.7,8.38-3.6,0-7.24-1.03-10.46-3.18-8.66-5.79-10.99-17.5-5.21-26.16l34.52-51.67c-9.31-17.81-19.43-35.23-30.28-52.26l-17.27,36.28c-3.23,6.79-9.99,10.76-17.04,10.76-2.72,0-5.47-.59-8.09-1.83-9.4-4.48-13.4-15.73-8.92-25.14l26.75-56.2c-12.1-16.65-24.97-32.85-38.58-48.56l-15.54,38.65c-2.96,7.36-10.03,11.83-17.51,11.83-2.34,0-4.72-.44-7.03-1.37-9.66-3.89-14.35-14.87-10.46-24.53l19.61-48.78c-125.36,126.58-202.9,300.6-202.9,492.4,0,172.13,62.47,329.91,165.88,451.97,3.31-8.09,11.92-13.03,20.88-11.39l60.87,11.27c12.75-15.61,24.75-31.7,36.06-48.19ZM1169.79,1294.23c-8.64,0-16.43-5.97-18.39-14.76-2.27-10.17,4.13-20.25,14.3-22.52l40.49-9.03c-14.14-16.33-27.51-33.17-40.07-50.48l-59.87,9.52c-1,.16-2,.24-2.98.24-9.11,0-17.13-6.62-18.6-15.9-1.63-10.29,5.38-19.95,15.66-21.59l42.26-6.72c-12.01-18.66-23.18-37.78-33.4-57.36l-60.7.78h-.25c-10.3,0-18.72-8.28-18.86-18.62-.13-10.42,8.2-18.97,18.62-19.1l42.98-.55c-9.19-20.33-17.44-41.08-24.74-62.18l-59.59-8.17c-10.32-1.41-17.54-10.93-16.12-21.25,1.41-10.32,10.95-17.55,21.24-16.12l41.95,5.75c-5.95-21.02-10.94-42.37-15.03-63.98l-58.59-16.93c-10.01-2.89-15.77-13.34-12.88-23.35,2.89-10.01,13.36-15.78,23.35-12.88l41.5,11.99c-2.9-21.94-4.83-44.12-5.79-66.5l-55.8-24.67c-9.53-4.21-13.84-15.35-9.62-24.88,4.21-9.53,15.35-13.83,24.87-9.63l39.9,17.64c.25-22.56,1.43-44.95,3.64-67.11l-51.36-32.65c-8.79-5.59-11.38-17.24-5.8-26.03,5.59-8.79,17.24-11.39,26.04-5.8l36.41,23.15c3.43-21.99,7.84-43.71,13.18-65.13l-46.17-39.61c-7.91-6.78-8.82-18.69-2.04-26.6,6.79-7.9,18.7-8.81,26.6-2.03l32.78,28.13c6.61-21.31,14.23-42.27,22.74-62.85l-39.54-45.77c-6.81-7.88-5.94-19.79,1.94-26.6,7.88-6.81,19.79-5.94,26.6,1.94l28,32.41c9.61-19.93,20.13-39.44,31.54-58.49l-32.56-50.8c-5.62-8.77-3.07-20.43,5.7-26.06,8.77-5.62,20.43-3.07,26.05,5.7l23.16,36.13c12.35-18.21,25.51-35.96,39.56-53.16l-24.78-55.7c-4.24-9.52.05-20.66,9.56-24.9,9.5-4.23,20.66.04,24.9,9.56l17.59,39.52c4.7-5.15,9.49-10.24,14.35-15.28-124.6-114.01-290.42-183.67-472.21-183.67s-344.43,68.33-468.61,180.4l56.16-12.53c10.16-2.28,20.25,4.13,22.51,14.3,2.27,10.17-4.13,20.25-14.3,22.51l-40.49,9.03c14.14,16.33,27.51,33.17,40.07,50.48l59.87-9.51c10.3-1.66,19.95,5.38,21.59,15.66,1.64,10.29-5.38,19.95-15.66,21.59l-42.25,6.72c12.01,18.66,23.18,37.79,33.4,57.37l60.7-.78c.08,0,.17,0,.25,0,10.3,0,18.72,8.29,18.85,18.62.13,10.42-8.2,18.97-18.62,19.1l-42.98.55c9.19,20.34,17.45,41.08,24.74,62.19l59.6,8.17c10.32,1.42,17.54,10.93,16.12,21.25-1.3,9.45-9.38,16.3-18.66,16.3-.85,0-1.72-.06-2.59-.18l-41.94-5.75c5.95,21.02,10.94,42.37,15.03,63.97l58.59,16.93c10.01,2.89,15.77,13.35,12.88,23.35-2.39,8.26-9.92,13.63-18.11,13.63-1.73,0-3.49-.24-5.24-.75l-41.5-11.99c2.9,21.94,4.83,44.12,5.79,66.49l55.8,24.67c9.53,4.21,13.84,15.35,9.63,24.88-3.11,7.04-10.02,11.24-17.26,11.24-2.55,0-5.14-.52-7.62-1.62l-39.9-17.64c-.25,22.56-1.43,44.95-3.64,67.12l51.36,32.65c8.79,5.59,11.39,17.24,5.8,26.03-3.59,5.65-9.7,8.75-15.93,8.75-3.46,0-6.96-.95-10.1-2.95l-36.41-23.15c-3.43,21.98-7.84,43.71-13.18,65.13l46.17,39.61c7.91,6.78,8.82,18.69,2.03,26.6-3.73,4.35-9.01,6.58-14.32,6.58-4.35,0-8.71-1.49-12.27-4.54l-32.78-28.12c-6.61,21.31-14.22,42.27-22.73,62.84l39.55,45.77c6.81,7.88,5.94,19.79-1.94,26.6-3.57,3.08-7.95,4.59-12.32,4.59-5.29,0-10.55-2.21-14.28-6.53l-28-32.4c-9.61,19.93-20.13,39.44-31.54,58.49l32.56,50.8c5.62,8.77,3.07,20.43-5.7,26.05-3.15,2.02-6.68,2.99-10.16,2.99-6.21,0-12.29-3.07-15.9-8.69l-23.16-36.12c-12.35,18.21-25.52,35.96-39.56,53.16l24.79,55.69c4.24,9.51-.05,20.66-9.56,24.9-2.49,1.11-5.1,1.63-7.66,1.63-7.22,0-14.11-4.17-17.24-11.2l-17.59-39.52c-4.7,5.15-9.49,10.24-14.35,15.28,124.6,114.01,290.42,183.67,472.21,183.67s344.42-68.33,468.61-180.4l-56.16,12.53c-1.38.31-2.76.46-4.13.46ZM268.77,1258.45c3.85-4,7.65-8.03,11.4-12.1l-28.29-5.24c5.53,5.87,11.15,11.66,16.88,17.33ZM1258.74,1253.87c125.36-126.58,202.91-300.6,202.91-492.4,0-172.14-62.48-329.94-165.9-452-2.88,7.05-9.76,11.73-17.4,11.73-1.14,0-2.3-.1-3.46-.32l-60.86-11.27c-12.75,15.61-24.76,31.7-36.06,48.19l39.99,1.27c10.41.33,18.58,9.04,18.25,19.45-.33,10.21-8.7,18.26-18.84,18.26-.2,0-.41,0-.61,0l-62.5-1.99c-10.31,17.24-19.9,34.87-28.68,52.86l39.9-4.43c10.3-1.15,19.67,6.31,20.83,16.66,1.15,10.35-6.31,19.68-16.66,20.83l-61.98,6.89c-7.64,18.51-14.53,37.34-20.58,56.47l38.35-10.2c10.03-2.66,20.39,3.31,23.07,13.38,2.68,10.07-3.32,20.4-13.39,23.07l-59.94,15.93c-4.84,19.43-8.87,39.12-12.09,59.04l36.57-15.58c9.58-4.09,20.66.38,24.74,9.96,4.08,9.58-.38,20.66-9.96,24.74l-57.05,24.3c-1.98,19.92-3.11,40.03-3.45,60.29l33.4-20.61c8.88-5.47,20.49-2.71,25.96,6.15,5.47,8.86,2.72,20.48-6.15,25.95l-52.64,32.48c.87,20.42,2.55,40.68,5.09,60.73l30.73-25.25c8.04-6.61,19.93-5.45,26.54,2.6,6.61,8.05,5.45,19.93-2.6,26.54l-47.81,39.27c3.76,19.85,8.32,39.47,13.72,58.81l27.33-30.05c7.01-7.72,18.94-8.27,26.64-1.26,7.71,7.01,8.27,18.94,1.26,26.64l-42.19,46.38c6.57,18.94,13.96,37.57,22.12,55.87l22.17-33.19c5.79-8.66,17.5-11,26.16-5.21,8.66,5.79,11,17.5,5.21,26.16l-34.52,51.67c9.31,17.82,19.44,35.23,30.28,52.26l17.27-36.28c4.47-9.41,15.72-13.41,25.13-8.92,9.41,4.48,13.4,15.73,8.92,25.13l-26.75,56.2c12.1,16.66,24.97,32.85,38.59,48.56l15.54-38.66c3.88-9.66,14.87-14.36,24.53-10.46,9.66,3.89,14.35,14.87,10.46,24.53l-19.62,48.78ZM1254.16,264.48c-3.86,3.99-7.65,8.03-11.4,12.1l28.29,5.24c-5.53-5.87-11.16-11.66-16.88-17.34Z";
+  var WHEEL_BALL_SEAM_D = "M552.47,753.08l-55.8-24.67c-.96-22.37-2.9-44.55-5.79-66.49l41.5,11.99c1.75.51,3.51.75,5.24.75,8.18,0,15.72-5.37,18.11-13.63,2.89-10.01-2.88-20.46-12.88-23.35l-58.59-16.93c-4.09-21.6-9.07-42.95-15.03-63.97l41.94,5.75c.87.12,1.73.18,2.59.18,9.28,0,17.37-6.85,18.66-16.3,1.42-10.32-5.8-19.83-16.12-21.25l-59.6-8.17c-7.3-21.11-15.56-41.85-24.74-62.19l42.98-.55c10.42-.13,18.75-8.68,18.62-19.1-.13-10.33-8.55-18.62-18.85-18.62-.08,0-.16,0-.25,0l-60.7.78c-10.23-19.58-21.4-38.7-33.4-57.37l42.25-6.72c10.29-1.63,17.3-11.3,15.66-21.59-1.63-10.29-11.29-17.32-21.59-15.66l-59.87,9.51c-12.57-17.31-25.93-34.15-40.07-50.48l40.49-9.03c10.17-2.27,16.57-12.35,14.3-22.51-2.27-10.17-12.35-16.58-22.51-14.3l-56.16,12.53c-.75.67-1.51,1.33-2.25,2.01-.46.42-.9.84-1.35,1.26-6.96,6.37-13.78,12.88-20.48,19.52-.04.04-.09.09-.13.13-1.49,1.48-2.97,2.96-4.44,4.45l-19.61,48.78c-3.88,9.66.8,20.65,10.46,24.53,2.31.93,4.69,1.37,7.03,1.37,7.47,0,14.55-4.47,17.51-11.83l15.54-38.65c13.62,15.71,26.49,31.9,38.58,48.56l-26.75,56.2c-4.48,9.4-.48,20.66,8.92,25.14,2.62,1.25,5.38,1.83,8.09,1.83,7.05,0,13.81-3.97,17.04-10.76l17.27-36.28c10.84,17.03,20.97,34.45,30.28,52.26l-34.52,51.67c-5.79,8.66-3.46,20.37,5.21,26.16,3.22,2.15,6.86,3.18,10.46,3.18,6.09,0,12.06-2.94,15.7-8.38l22.17-33.19c8.16,18.3,15.54,36.93,22.12,55.87l-42.19,46.38c-7.01,7.71-6.44,19.63,1.26,26.64,3.61,3.29,8.15,4.91,12.69,4.91,5.12,0,10.24-2.08,13.96-6.17l27.33-30.05c5.4,19.34,9.96,38.96,13.72,58.81l-47.81,39.28c-8.05,6.61-9.21,18.5-2.6,26.54,3.73,4.54,9.14,6.89,14.58,6.89,4.21,0,8.45-1.4,11.96-4.29l30.73-25.25c2.54,20.05,4.22,40.31,5.09,60.73l-52.64,32.47c-8.86,5.47-11.62,17.09-6.15,25.95,3.56,5.78,9.74,8.96,16.07,8.96,3.38,0,6.8-.91,9.88-2.81l33.4-20.6c-.34,20.26-1.47,40.37-3.45,60.29l-57.05,24.3c-9.58,4.08-14.04,15.16-9.96,24.74,3.06,7.17,10.03,11.47,17.36,11.47,2.46,0,4.97-.49,7.38-1.51l36.57-15.58c-3.21,19.91-7.24,39.61-12.09,59.04l-59.94,15.93c-10.07,2.68-16.06,13.01-13.38,23.07,2.24,8.44,9.87,14.02,18.22,14.02,1.6,0,3.23-.21,4.86-.64l38.35-10.19c-6.05,19.13-12.93,37.96-20.57,56.46l-61.98,6.89c-10.35,1.15-17.81,10.48-16.66,20.83,1.07,9.65,9.24,16.78,18.72,16.78.7,0,1.4-.04,2.11-.12l39.89-4.43c-8.78,18-18.36,35.62-28.68,52.86l-62.5-1.99c-10.42-.27-19.12,7.84-19.45,18.25-.33,10.41,7.84,19.12,18.25,19.45l39.99,1.27c-11.3,16.49-23.3,32.57-36.06,48.19l-60.87-11.27c-8.96-1.64-17.58,3.3-20.88,11.39,8,9.44,16.24,18.68,24.72,27.69l28.29,5.24c-3.75,4.07-7.55,8.1-11.4,12.1,6.7,6.64,13.52,13.15,20.48,19.51,4.86-5.04,9.65-10.13,14.35-15.28l17.59,39.52c3.13,7.03,10.02,11.2,17.24,11.2,2.56,0,5.16-.52,7.66-1.63,9.52-4.24,13.8-15.38,9.56-24.9l-24.79-55.69c14.04-17.2,27.21-34.95,39.56-53.16l23.16,36.12c3.6,5.62,9.68,8.69,15.9,8.69,3.48,0,7.01-.97,10.16-2.99,8.77-5.62,11.32-17.29,5.7-26.05l-32.56-50.8c11.41-19.05,21.93-38.55,31.54-58.49l28,32.4c3.73,4.31,8.99,6.53,14.28,6.53,4.37,0,8.76-1.51,12.32-4.59,7.88-6.81,8.75-18.72,1.94-26.6l-39.55-45.77c8.51-20.58,16.12-41.53,22.73-62.84l32.78,28.12c3.56,3.05,7.92,4.54,12.27,4.54,5.31,0,10.59-2.23,14.32-6.58,6.78-7.91,5.87-19.81-2.03-26.6l-46.17-39.61c5.34-21.42,9.75-43.15,13.18-65.13l36.41,23.15c3.14,1.99,6.64,2.95,10.1,2.95,6.24,0,12.34-3.09,15.93-8.75,5.59-8.79,2.99-20.44-5.8-26.03l-51.36-32.65c2.2-22.16,3.39-44.55,3.64-67.12l39.9,17.64c2.48,1.1,5.07,1.62,7.62,1.62,7.24,0,14.14-4.19,17.26-11.24,4.21-9.53-.1-20.66-9.63-24.88ZM1274.88,320.89c1.16.21,2.32.32,3.46.32,7.64,0,14.52-4.68,17.4-11.73-7.99-9.43-16.22-18.66-24.69-27.65l-28.29-5.24c3.75-4.07,7.55-8.1,11.4-12.1-6.7-6.64-13.52-13.15-20.48-19.52-4.86,5.04-9.65,10.13-14.35,15.28l-17.59-39.52c-4.24-9.52-15.4-13.79-24.9-9.56-9.52,4.23-13.8,15.38-9.56,24.9l24.78,55.7c-14.04,17.2-27.21,34.94-39.56,53.16l-23.16-36.13c-5.62-8.77-17.29-11.32-26.05-5.7-8.77,5.62-11.32,17.29-5.7,26.06l32.56,50.8c-11.41,19.05-21.93,38.56-31.54,58.49l-28-32.41c-6.81-7.88-18.72-8.75-26.6-1.94-7.88,6.81-8.75,18.72-1.94,26.6l39.54,45.77c-8.51,20.58-16.12,41.53-22.74,62.85l-32.78-28.13c-7.9-6.78-19.8-5.87-26.6,2.03-6.78,7.91-5.87,19.81,2.04,26.6l46.17,39.61c-5.34,21.43-9.75,43.15-13.18,65.13l-36.41-23.15c-8.8-5.59-20.44-2.99-26.04,5.8-5.59,8.79-2.99,20.45,5.8,26.03l51.36,32.65c-2.2,22.16-3.39,44.55-3.64,67.11l-39.9-17.64c-9.53-4.21-20.66.09-24.87,9.63-4.21,9.53.1,20.66,9.62,24.88l55.8,24.67c.96,22.37,2.9,44.55,5.79,66.5l-41.5-11.99c-10-2.9-20.46,2.88-23.35,12.88-2.89,10.01,2.88,20.46,12.88,23.35l58.59,16.93c4.09,21.61,9.08,42.95,15.03,63.98l-41.95-5.75c-10.29-1.43-19.83,5.8-21.24,16.12-1.41,10.32,5.8,19.83,16.12,21.25l59.59,8.17c7.3,21.11,15.55,41.85,24.74,62.18l-42.98.55c-10.42.14-18.75,8.69-18.62,19.1.13,10.33,8.55,18.62,18.86,18.62h.25l60.7-.78c10.23,19.58,21.4,38.7,33.4,57.36l-42.26,6.72c-10.29,1.63-17.3,11.3-15.66,21.59,1.47,9.28,9.49,15.9,18.6,15.9.99,0,1.98-.08,2.98-.24l59.87-9.52c12.57,17.31,25.93,34.15,40.07,50.48l-40.49,9.03c-10.17,2.27-16.57,12.35-14.3,22.52,1.96,8.79,9.75,14.76,18.39,14.76,1.36,0,2.74-.15,4.13-.46l56.16-12.53c.75-.68,1.52-1.34,2.27-2.03.45-.41.89-.84,1.34-1.25,6.96-6.37,13.78-12.88,20.48-19.51.04-.04.09-.09.14-.13,1.49-1.48,2.97-2.96,4.44-4.45l19.62-48.78c3.89-9.66-.8-20.65-10.46-24.53-9.66-3.9-20.65.8-24.53,10.46l-15.54,38.66c-13.62-15.71-26.49-31.91-38.59-48.56l26.75-56.2c4.48-9.4.48-20.66-8.92-25.13-9.41-4.48-20.66-.49-25.13,8.92l-17.27,36.28c-10.84-17.03-20.97-34.45-30.28-52.26l34.52-51.67c5.79-8.66,3.45-20.37-5.21-26.16-8.66-5.79-20.37-3.45-26.16,5.21l-22.17,33.19c-8.16-18.3-15.54-36.93-22.12-55.87l42.19-46.38c7.01-7.7,6.45-19.63-1.26-26.64-7.7-7.01-19.63-6.46-26.64,1.26l-27.33,30.05c-5.4-19.34-9.96-38.96-13.72-58.81l47.81-39.27c8.05-6.61,9.21-18.5,2.6-26.54-6.62-8.05-18.51-9.21-26.54-2.6l-30.73,25.25c-2.54-20.05-4.22-40.31-5.09-60.73l52.64-32.48c8.86-5.47,11.62-17.09,6.15-25.95-5.47-8.86-17.08-11.62-25.96-6.15l-33.4,20.61c.34-20.26,1.47-40.37,3.45-60.29l57.05-24.3c9.58-4.08,14.04-15.16,9.96-24.74-4.08-9.58-15.16-14.05-24.74-9.96l-36.57,15.58c3.21-19.91,7.24-39.61,12.09-59.04l59.94-15.93c10.07-2.68,16.06-13.01,13.39-23.07-2.68-10.07-13.04-16.04-23.07-13.38l-38.35,10.2c6.05-19.13,12.93-37.96,20.58-56.47l61.98-6.89c10.36-1.15,17.81-10.48,16.66-20.83-1.15-10.35-10.53-17.81-20.83-16.66l-39.9,4.43c8.78-18,18.36-35.62,28.68-52.86l62.5,1.99c.2,0,.41,0,.61,0,10.14,0,18.51-8.05,18.84-18.26.33-10.41-7.84-19.12-18.25-19.45l-39.99-1.27c11.3-16.49,23.31-32.57,36.06-48.19l60.86,11.27Z";
+  var WHEEL_BALL_BORDER_D = "M761.47,0C341.59,0,0,341.59,0,761.47s341.59,761.47,761.47,761.47,761.47-341.59,761.47-761.47S1181.35,0,761.47,0ZM1258.74,1253.87c-1.47,1.49-2.95,2.97-4.44,4.45-.04.04-.09.09-.14.13-6.7,6.64-13.52,13.15-20.48,19.51-.45.41-.89.84-1.34,1.25-.75.68-1.51,1.35-2.27,2.03-124.18,112.07-288.56,180.4-468.61,180.4s-347.62-69.66-472.21-183.67c-6.96-6.37-13.78-12.88-20.48-19.51-5.73-5.68-11.35-11.46-16.88-17.33-8.48-9.01-16.72-18.24-24.72-27.69-103.41-122.06-165.88-279.84-165.88-451.97,0-191.8,77.54-365.82,202.9-492.4,1.48-1.49,2.96-2.98,4.44-4.45.04-.04.09-.09.13-.13,6.7-6.64,13.52-13.15,20.48-19.52.45-.42.9-.85,1.35-1.26.74-.68,1.5-1.34,2.25-2.01,124.18-112.07,288.56-180.4,468.61-180.4s347.62,69.66,472.21,183.67c6.96,6.37,13.78,12.88,20.48,19.52,5.73,5.68,11.35,11.46,16.88,17.34,8.47,9,16.7,18.22,24.69,27.65,103.42,122.06,165.9,279.86,165.9,452,0,191.8-77.55,365.82-202.91,492.4Z";
+const WHEEL_DOT_R = 4;
+  var WHEEL_BAT_TIP_X = 4100.81, WHEEL_BAT_TIP_Y = 139.46;
+  var WHEEL_BAT_RAW_LEN = 5697.08;
+  var WHEEL_BAT_ROT_DEG = 134.985;
+  var WHEEL_BAT_TIP_OUT = WHEEL_DOT_R;
+  var WHEEL_BAT_HANDLE_IN = 9.5;
+  var WHEEL_BAT_SCALE = (WHEEL_BAT_TIP_OUT + WHEEL_BAT_HANDLE_IN) / WHEEL_BAT_RAW_LEN;
+  var WHEEL_BAT_PATHS = [
+    ["#d2a76b", "M4100.81,139.46c160.77,160.77,177.73,291.34,99.93,369.12-292.29,292.18-596.1,575.91-1298.32,1202.6-506.99,452.47-1077.75,898.12-1490.1,1261.35-321,282.76-542.94,454.05-563.27,433.71l-15.02-15.02c-20.34-20.33,150.95-242.27,433.71-563.27,363.22-412.35,808.88-983.1,1261.34-1490.1C3155.78,635.63,3408.02,375.97,3731.69,39.53c54.6-56.75,194.88-74.32,369.12,99.93Z"],
+    ["#c69760", "M4100.81,139.46c-18.09-18.08-35.8-34.07-53.09-48.19,111.28,134.56,116.1,243.68,47.73,312.03-292.28,292.18-596.1,575.91-1298.32,1202.6-507,452.47-1042.56,989.33-1454.91,1352.55-101.5,89.41-199.57,159.53-278.02,224.12-175.16,135.59-244.07,194.75-230.17,208.66l15.02,15.02c20.33,20.33,242.27-150.95,563.27-433.71,412.35-363.22,983.1-808.88,1490.1-1261.35,702.22-626.69,1006.04-910.42,1298.32-1202.6,77.8-77.77,60.84-208.35-99.93-369.12Z"],
+    ["#3d3a37", "M1419.01,2963.59c-1.23,10.48-5.7,15.76-5.7,15.76,0,0-5.85,5.94-16.41,16.61-2.87,2.93-6.11,6.21-9.67,9.81-16.73,16.93-40.64,41.15-69.27,70.12-6.99,7.08-14.27,14.45-21.79,22.06l-.38.38c-3.13,3.17-6.3,6.39-9.52,9.64-.44.44-.87.89-1.32,1.34-46.41,46.97-100.93,102.16-155.76,157.61-.94.95-1.88,1.89-2.81,2.84-2.37,2.39-4.74,4.8-7.11,7.19-.99,1.01-1.99,2.01-2.98,3.02-57.65,58.3-114.97,116.19-162.81,164.47-1,1.02-2.01,2.02-3,3.03-2.34,2.36-4.66,4.7-6.95,7.01-1.05,1.05-2.08,2.1-3.11,3.12-28.39,28.65-52.89,53.29-71.3,71.77-24.76,24.84-56.17,56.8-91.53,93.05-.35.35-.69.71-1.05,1.07-2.95,3.03-5.93,6.07-8.93,9.17-.29.28-.57.58-.86.87-52.57,53.93-112.92,116.28-172.63,178.17-3.26,3.38-6.52,6.75-9.76,10.13-62.98,65.3-124.74,129.57-175.4,182.35-3.28,3.42-6.52,6.79-9.71,10.1-65.83,68.63-110.62,115.45-110.62,115.45l-.85-.85-60.26-60.26-117.97-117.97s14.76-13.89,39.86-37.53c4.54-4.26,9.4-8.86,14.59-13.73,44.13-41.61,110.86-104.59,184.04-173.96,4.64-4.41,9.32-8.84,14.01-13.3,59.47-56.42,122.48-116.36,180.58-172.05.61-.59,1.24-1.19,1.85-1.78,3.98-3.79,7.92-7.56,11.82-11.33.32-.3.64-.62.96-.92,62.49-59.94,118.28-114,156.49-152.06,1.83-1.83,3.73-3.71,5.68-5.66l1.49-1.49c3.65-3.63,7.48-7.44,11.48-11.45l1.67-1.67c38.95-38.82,93.94-93.77,153.82-153.65l23.2-23.2c47.94-47.95,98.02-98.05,144.81-144.87l14.75-14.75c3.57-3.58,7.13-7.13,10.64-10.67,48.4-48.4,91.92-91.95,123.98-124.05l5.05-5.06c2.55-2.54,5-5,7.36-7.37l5.72-5.72c23.54-23.56,37.45-37.49,37.45-37.49,0,0,32.38-29.04,97.71,36.3l17.53,17.53c9.7,9.7,17.33,18.67,23.3,26.96.1.14.2.27.3.41.51.71,1.01,1.42,1.49,2.12.39.56.77,1.11,1.14,1.66,8.11,12.04,12.66,22.47,14.96,31.31,2.15,8.19,2.36,14.98,1.73,20.41Z"],
+    ["#333130", "M1419.01,2963.59c-1.23,10.48-5.7,15.76-5.7,15.76,0,0-5.85,5.94-16.41,16.61-2.87,2.93-6.11,6.21-9.67,9.81-16.73,16.93-40.64,41.15-69.27,70.12-7.18,6.83-14.57,14.05-22.09,21.66-3.25,3.29-6.55,6.63-9.89,10.01-46.7,47.27-101.74,102.98-157.09,158.95-.76.76-1.51,1.53-2.26,2.29-2.55,2.58-5.11,5.16-7.65,7.75-.99,1.01-1.99,2.01-2.99,3.02-57.65,58.29-114.96,116.19-162.81,164.46-3.36,3.4-6.68,6.74-9.94,10.04-29.73,29.98-55.34,55.75-74.41,74.9-25.01,25.08-56.8,57.44-92.58,94.11-3.24,3.32-6.5,6.66-9.79,10.05-52.58,53.93-112.92,116.28-172.64,178.16-3.26,3.38-6.51,6.75-9.76,10.13-62.97,65.31-124.73,129.58-175.4,182.36-3.28,3.41-6.52,6.78-9.71,10.1-65.83,68.63-110.62,115.45-110.62,115.45l-.55-.45-35.81-29.25c-.82-.82-17.36-18.59-24.45-31.01-2.83-4.95-4.15-9.05-2.37-10.88,53.93-55.42,559.05-554.81,826.59-817.44,3.9-3.84,7.77-7.63,11.57-11.36,70.39-69.06,122.69-120.1,143.31-139.71,46.47-44.16,164.22-155.83,192.77-181.55.61.85,1.21,1.69,1.79,2.53.39.56.77,1.11,1.14,1.66,8.11,12.04,12.66,22.47,14.96,31.31,2.15,8.19,2.36,14.98,1.73,20.41Z"],
+    ["#d2a76b", "M289.4,4214.02c-24.5,24.5-62.52,30.66-103.63,20.72-1.87-.45-3.75-.94-5.63-1.46-36.44-10.05-74.91-32.52-108.27-65.87-33.36-33.36-55.83-71.84-65.87-108.27-.7-2.53-1.34-5.05-1.91-7.56-9.3-40.38-2.95-77.58,21.17-101.7,47.19-47.2,128.08-9.82,201.02,63.12,72.94,72.94,110.31,153.82,63.12,201.02Z"],
+    ["#c69c6a", "M218.23,4221.71c-11.3,11.3-25.12,13.02-32.46,13.03-1.87-.45-3.75-.94-5.63-1.46-36.44-10.05-74.91-32.52-108.27-65.87-33.36-33.36-55.83-71.84-65.87-108.27-.7-2.53-1.34-5.05-1.91-7.56.42-7.35,3.1-18.93,14.1-29.92,25.33-25.34,75.19-18.23,146.73,53.31,70.25,70.24,78.65,121.4,53.31,146.74Z"],
+    ["#231f20", "M584.36,3821.82c-29.7-22.97-64.85-44.18-111.6-62.13-32.36-12.41-90.83-29.53-124.72-34.27,4.64-4.41,9.32-8.84,14.01-13.3,30.55,5.42,84.74,20.32,119.33,34.57,53.53,22.05,87.52,43.09,112.74,65-3.26,3.38-6.52,6.75-9.76,10.13Z"],
+    ["#231f20", "M767.61,3632.65c-28.99-21.98-63.23-42.29-108.24-59.57-29.94-11.49-82.24-26.99-116.74-33.01.61-.59,1.24-1.18,1.85-1.78,3.97-3.8,7.91-7.56,11.82-11.33,31.33,6.31,79.82,20,111.69,33.12,51.35,21.15,84.71,41.38,109.6,62.33-.35.35-.69.71-1.05,1.07-2.95,3.03-5.93,6.07-8.93,9.17Z"],
+    ["#231f20", "M940.42,3457.6c-28.3-20.78-64.7-42.29-107.03-58.54-28.74-11.02-78.05-25.74-112.46-32.23,3.64-3.62,7.48-7.44,11.48-11.44l1.67-1.67c31.34,6.6,77.31,19.73,107.94,32.35,50.58,20.83,83.71,40.77,108.47,61.39-2.34,2.36-9.03,9.11-10.06,10.14Z"],
+    ["#231f20", "M1116.29,3279.97c-18.28-13.34-39.89-26.96-64.26-39.26-13.15-6.64-27.08-12.9-41.76-18.53-27.91-10.7-78-25.33-112.4-32.1l13.21-13.21c31.34,6.59,77.22,19.71,107.81,32.32,16.64,6.85,31.45,13.54,44.71,20.16,26.52,13.27,46.88,26.3,63.32,39.85-2.54,2.58-5.11,5.17-7.65,7.75-.99,1.01-1.99,2.01-2.98,3.02Z"],
+    ["#231f20", "M1284.95,3109.31c-17.69-12.72-40.12-27.46-62.67-38.85-13.15-6.64-27.08-12.91-41.76-18.53-25.87-9.92-77.54-24.71-112.35-32.21l2.48-2.48c3.57-3.57,7.13-7.13,10.64-10.66,31.85,7.22,79.67,20.74,107.85,32.36,16.63,6.85,31.44,13.54,44.71,20.16,24.45,12.24,45.86,26.46,61.94,39.23-3.13,3.17-6.3,6.38-9.52,9.63-.45.45-.87.89-1.32,1.34Z"],
+    ["#231f20", "M1419.01,2963.59c-17.12-12.13-38.13-25.74-59.27-36.42-13.15-6.64-27.08-12.91-41.76-18.53-24.73-9.49-73.04-23.41-107.66-31.17,2.54-2.54,5-5,7.36-7.38l5.72-5.72c31.71,7.43,76.37,20.22,103.2,31.28,16.63,6.85,31.44,13.54,44.71,20.16,17.06,8.53,32.65,18.04,45.97,27.36,2.15,8.19,2.36,14.98,1.73,20.41Z"],
+    ["#231f20", "M399.25,4014.28c-29.5-18.08-72.8-42.78-122.57-64.21-28.29-12.19-99.57-34.19-126.29-37.92,4.54-4.26,8.43-7.88,13.62-12.76,32.52,4.42,90.36,23.19,120.61,36.37,54.13,23.6,100.08,49.52,126.29,66.48-3.28,3.42-8.46,8.73-11.65,12.04Z"]
+  ];
+const ballSvg = r => { const k = r / WHEEL_BALL_R0; return `<g transform="scale(${k.toFixed(5)}) translate(-${WHEEL_BALL_R0},-${WHEEL_BALL_R0})"><path fill="#fff" d="${WHEEL_BALL_WHITE_D}"/><path fill="#c8102e" d="${WHEEL_BALL_SEAM_D}"/><path fill="currentColor" d="${WHEEL_BALL_BORDER_D}"/></g>`; };
+const batSvg = () => `<g>${WHEEL_BAT_PATHS.map(p => `<path fill="${p[0]}" d="${p[1]}"/>`).join("")}</g>`;
+const SESS_AW = {player: "Player of the Session", hitter: "Hitter of the Session", pitcher: "Pitcher of the Session"}, GAME_AW = {potg: "Player of the Game", hm: "Honorable Mention"};
+function awIcon(k) {
+  if (k === "player") return `<span class="aic aic-t" title="${SESS_AW[k]}">&#127942;</span>`;
+  if (k === "hitter") return `<span class="aic" title="${SESS_AW[k]}"><svg viewBox="-150 -150 4600 4600" aria-hidden="true">${batSvg()}</svg></span>`;
+  if (k === "pitcher") return `<span class="aic" title="${SESS_AW[k]}"><svg viewBox="-7 -7 14 14" aria-hidden="true">${ballSvg(6.5)}</svg></span>`;
+  return "";
+}
+/* one cell per game bar: session award icon over the Player of the Game / Honorable Mention pill, session number under it */
+function awRow(grows) {
+  const any = grows.some(g => g.aw || g.ga);
+  /* one equal cell per bar (the plot's bars are equal slices of the same width), so each session number sits under its bar */
+  const cells = grows.map(g => `<div class="awc" title="Session ${g.n}">${any ? (g.aw ? awIcon(g.aw) : '<span class="aic"></span>') + (g.ga ? `<span class="gpill gp-${g.ga}" title="${GAME_AW[g.ga]}">${g.ga === "potg" ? "POTG" : "HM"}</span>` : '<span class="gpill gp-none">&nbsp;</span>') : ""}<span class="sn">${g.n}</span>${logoUrl(g.o) ? `<img class="ol" src="${esc(logoUrl(g.o))}" alt="${esc(g.o)}" title="${g.hm ? "vs" : "@"} ${esc(g.o)}">` : `<span class="ob" title="${g.hm ? "vs" : "@"} ${esc(g.o)}">${esc(g.o)}</span>`}</div>`).join("");
+  return `<div class="awrow" style="--n:${grows.length}">${cells}</div>`;
+}
+/* the key to those icons, kept for the very bottom of the promo */
+function awLegend(grows) {
+  if (!grows.some(g => g.aw || g.ga)) return "";
+  const have = k => grows.some(g => g.aw === k), hg = k => grows.some(g => g.ga === k);
+  const leg = [["player", SESS_AW.player], ["hitter", SESS_AW.hitter], ["pitcher", SESS_AW.pitcher]].filter(x => have(x[0])).map(x => `<span>${awIcon(x[0])}${x[1]}</span>`).join("");   // POTG / HM are self-explanatory, so only the session icons get a key
+  if (!leg) return "";
+  return `<div class="awleg">${leg}</div>`;
+}
+/* game score by game, drawn as distance from the league average (the dashed line): bars above it are better than an average game,
+   below it worse. The scale fits the player's own spread, so a steady pitcher's games still separate. With no league average the baseline is 0. */
+function gscPlot(grows, W, H, pos, neg, ink, rx, lga, negOp) {
+  const have = grows.map(g => g.gsc).filter(v => v != null);
+  if (!have.length) return null;
+  const base = lga == null ? 0 : lga, up = Math.max(0, ...have.map(v => v - base)), dn = Math.max(0, ...have.map(v => base - v));
+  const pad = 11, span = Math.max((up + dn) * 1.1, 14), k = (H - pad * 2) / span, mid = pad + (up + (span - up - dn) / 2) * k, bw = W / grows.length;   // the baseline sits where the data needs it, so the whole height is used
+  const bars = grows.map((g, i) => {
+    const v = g.gsc; if (v == null) return "";
+    const up = v >= base, h = Math.max(1.5, Math.abs(v - base) * k);
+    return `<rect x="${(i * bw + bw * .14).toFixed(1)}" y="${(up ? mid - h : mid).toFixed(1)}" width="${(bw * .72).toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${up ? pos : neg}"${up || !negOp ? "" : ` opacity="${negOp}"`}><title>Session ${g.n} ${g.hm ? "vs" : "@"} ${esc(g.o)}: Game Score ${v.toFixed(1)}${lga == null ? "" : " (" + (v - base >= 0 ? "+" : "-") + Math.abs(v - base).toFixed(1) + " vs league avg)"}</title></rect>`;
+  }).join("");
+  /* the scores as HTML labels over the plot (SVG text would stretch with the card's non-uniform scaling) */
+  const lab = grows.map((g, i) => {
+    const v = g.gsc; if (v == null) return "";
+    const up = v >= base, edge = up ? mid - Math.max(1.5, (v - base) * k) : mid + Math.max(1.5, (base - v) * k);
+    return `<i class="gv ${up ? "u" : "d"}" style="left:${((i + .5) / grows.length * 100).toFixed(2)}%;top:${(edge / H * 100).toFixed(2)}%">${Math.round(v)}</i>`;
+  }).join("");
+  const best = grows.filter(g => g.gsc != null).reduce((a, b) => b.gsc > a.gsc ? b : a);
+  return {best, avg: lga, lab, midPct: (mid / H * 100).toFixed(2), svg: bars + `<line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="${ink}" stroke-width="1" stroke-dasharray="5 4" opacity=".85"/>`};
+}
+/* the card's highlight block. Hitters: their three biggest win-probability swings (key moments). Pitchers: their best performances,
+   whichever form they took: a feat (perfect game, no-hitter...), a whole-game outing (best Game Scores), or a single play (biggest swing).
+   First cut: feats first, then the best game, then the biggest play, then more good games, one entry per game for the game-level kinds. */
+const FEAT_SHORT = {perfect_game: "PERFECT GAME", no_hitter: "NO-HITTER", immaculate_inning: "IMMACULATE INNING", cg_shutout: "CG SHUTOUT", k_10plus: "10+ K GAME",
+  cycle: "CYCLE", hits_4plus: "4+ HIT GAME", multi_hr_2plus: "MULTI-HR GAME", rbi_5plus: "5+ RBI GAME", reached_5plus: "ON BASE 5+ TIMES", sb_3plus: "3+ SB GAME", grand_slam: "GRAND SLAM", walk_off: "WALK-OFF"};
+const SHORT_FEAT = new Set(["immaculate_inning", "grand_slam", "walk_off"]);      // feats inside one inning or play; the rest span a whole game
+const FEAT_RANK = {perfect_game: 100, no_hitter: 95, immaculate_inning: 90, cg_shutout: 85, k_10plus: 70, cycle: 100, hits_4plus: 80, multi_hr_2plus: 75, rbi_5plus: 70, reached_5plus: 60, sb_3plus: 55, grand_slam: 90, walk_off: 85};
+const ipOf = o => Math.floor(o / 3) + "." + (o % 3);
+const playFiles = {};
+async function playAt(season, session, num) {                 /* the full play record (score, bases, outs) for one play, from that session's play file */
+  const nn = String(session).padStart(2, "0"), path = season === CUR ? `../../data/plays_${nn}.json` : `../../data/s${String(season).padStart(2, "0")}/plays_${nn}.json`;
+  const f = await (playFiles[path] || (playFiles[path] = J(path).then(a => { const m = new Map(); a.forEach(p => m.set(p.play_num, p)); return m; }).catch(() => new Map())));
+  return f.get(num) || null;
+}
+/* the right-hand state block, laid out like the home page's plays but showing the situation BEFORE the play (inning half and number,
+   the score with the batting side bold, bases and outs). A play's stored score is the score after it, so the runs it scored come back off. */
+function stateHtml(m) {
+  if (!m) return "";
+  const r = m.runs || 0, awayB = m.batting_is_home ? m.away_score : m.away_score - r, homeB = m.batting_is_home ? m.home_score - r : m.home_score;
+  const dots = [0, 1].map(i => `<span class="dot${i < (m.outs_before || 0) ? " on" : ""}"></span>`).join("");
+  return `<div class="st-inn"><i class="tri ${m.half === "top" ? "up" : "down"}"></i><b>${m.inning}</b></div>` +
+    `<div class="st-sc"><div${m.batting_is_home ? "" : ' class="bat"'}><span>${esc(m.away_team_abbr)}</span><b>${awayB}</b></div><div${m.batting_is_home ? ' class="bat"' : ""}><span>${esc(m.home_team_abbr)}</span><b>${homeB}</b></div></div>` +
+    `<div class="st-bs">${(META.bases_svg || {})[m.obc_before] || ""}<div class="outs">${dots}</div></div>`;
+}
+async function momentsHtml(side, list, info, grows, feats, season, myTeam) {
+  const opp = g => g ? (g.hm ? "vs " : "at ") + g.o : "", sn = g => g && g.n ? " &middot; SN" + g.n : "";
+  const oppLogo = g => g && logoUrl(g.o) ? `<img class="g-ol" src="${esc(logoUrl(g.o))}" alt="">` : "";
+  const playItem = x => { const g = info[x.gc]; return {big: "+" + x.w.toFixed(1) + "%", play: x, g, game: x.gc,
+    txt: `<b>${esc(resName(x.res))}</b>${side === "p" && x.vs ? " vs " + esc(x.vs) : ""}`,
+    sub: `${g ? opp(g).replace(/ \S+$/, "") + " " + oppLogo(g) + esc(g.o) : ""}${sn(g)}`}; };
+  let items = [], head = "Key moments";
+  {
+    const used = new Set(), claimed = new Set(), push = it => { if (items.length < 3 && !(it.game && it.kind === "game" && used.has(it.game))) { items.push(it); if (it.kind === "game") used.add(it.game); } };
+    const featItem = a => { const g = info[a[3]], px = SHORT_FEAT.has(a[0]) && list.find(x => (a[6] || []).includes(x.play)); if (px) return Object.assign(playItem(px), {kind: "inning", big: FEAT_SHORT[a[0]], small: true});      // a play-level feat shows as its play, with the game state
+      return {kind: SHORT_FEAT.has(a[0]) ? "inning" : "game", game: a[3], big: FEAT_SHORT[a[0]], small: true, txt: `<b>${esc(a[4] || "")}</b>`, sub: `${g ? opp(g).replace(/ \S+$/, "") + " " + oppLogo(g) + esc(g.o) : ""}${sn(g)}`}; };
+    const fl = feats.filter(a => FEAT_RANK[a[0]] && (side === "p" ? ["perfect_game", "no_hitter", "immaculate_inning", "cg_shutout", "k_10plus"] : ["cycle", "hits_4plus", "multi_hr_2plus", "rbi_5plus", "reached_5plus", "sb_3plus", "grand_slam", "walk_off"]).includes(a[0])).sort((a, b) => FEAT_RANK[b[0]] - FEAT_RANK[a[0]]);
+    const wholeGame = fl.filter(a => !SHORT_FEAT.has(a[0])), inInning = fl.filter(a => SHORT_FEAT.has(a[0]));      // a feat spanning the whole game goes above the game scores, one inside a single inning or play below them
+    inInning.forEach(a => (a[6] || []).forEach(n => claimed.add(n)));
+    wholeGame.forEach(a => push(featItem(a)));
+    const gm = grows.filter(g => g.gsc != null).sort((a, b) => b.gsc - a.gsc);
+    const cnt = (n, l) => n > 0 ? (n === 1 ? l : n + " " + l) : "";
+    const line = g => (side === "p"
+      ? [ipOf(g.outs || 0) + " IP", cnt(g.h, "H"), cnt(g.er, "ER"), cnt(g.k, "K"), cnt(g.bb, "BB"), cnt(g.dp, "DP")]
+      : [(g.h || 0) + "-" + (g.ab || 0), cnt(g.hr, "HR"), cnt(g["3b"], "3B"), cnt(g["2b"], "2B"), cnt(g.bb, "BB"), cnt(g.rbi, "RBI"), cnt(g.sb, "SB"), cnt(g.cs, "CS"), cnt(g.k, "K"), cnt(g.gidp, "DP")]).filter(Boolean).join(", ");
+    const gameItem = g => ({kind: "game", game: g.g, bigHtml: `<i class="gl">Game<br>Score</i>${Math.round(g.gsc)}`, txt: `<b>${line(g)}</b>`, sub: `${opp(g).replace(/ \S+$/, "")} ${oppLogo(g)}${esc(g.o)}${sn(g)}`});
+    gm.slice(0, 2).forEach(g => push(gameItem(g)));
+    inInning.forEach(a => push(featItem(a)));
+    const plays = list.filter(x => x.w > 0 && !claimed.has(x.play));      // a play already shown as a feat (grand slam, walk-off) is not listed again
+    plays.slice(0, side === "b" ? 3 : 1).forEach(x => { if (items.length < 3) items.push(Object.assign(playItem(x), {kind: "play"})); });
+    gm.slice(2).forEach(g => push(gameItem(g)));
+  }
+  if (!items.length) return "";
+  await Promise.all(items.map(async it => { if (it.play && it.g && it.g.n != null) it.m = await playAt(season, it.g.n, it.play.play); }));
+  return `<div class="g-moms"><small>${head}</small>` + items.map(it => {
+    let wp = "";
+    if (it.m && it.m.win_prob_after != null) { const homeP = it.m.batting_is_home ? it.m.win_prob_after : 1 - it.m.win_prob_after, mine = it.m.home_team_abbr === myTeam ? homeP : 1 - homeP; wp = ` &middot; ${esc(myTeam)} win prob ${Math.round(mine * 100)}%`; }
+    return `<div class="g-mom${it.m ? " has-st" : ""}"><b${it.small ? ' class="sm"' : ""}>${it.bigHtml || esc(it.big)}</b><span>${it.txt}${it.sub ? `<em>${it.sub}${wp}</em>` : ""}</span>${it.m ? `<div class="g-st">${stateHtml(it.m)}</div>` : ""}</div>`;
+  }).join("") + "</div>";
+}
+function dynamic(pdata, pa, row, feats, lga) {
+  const {side, season} = row;
+  const grows = ((pdata || {})[side === "b" ? "bat" : "pit"] || []).filter(g => g.s === season && !g.po).sort((a, b) => a.n - b.n);
+  const info = {}; grows.forEach(g => info[g.g] = g);
+  // highlights: this player's biggest swings in the win probability, with a link to open each play in the replay
+  const src = (pa || {})[side === "b" ? "b" : "p"] || {}, list = [];
+  for (const [gc, arr] of Object.entries(src)) arr.forEach(e => {
+    const w = side === "b" ? e[1] : e[2], res = e[0], play = e[3], inn = e[5];
+    if (!res || w == null) return;
+    list.push({gc, w, res, play, inn, vs: side === "p" ? e[4] : ""});
+  });
+  list.sort((a, b) => b.w - a.w);
+  const top = list.filter(x => x.w > 0).slice(0, 5);
+  const left = `<div class="sec"><h2>Highlights <small>biggest win-probability swings</small></h2>` +
+    (top.length ? `<div class="plays">${top.map(x => {
+      const g = info[x.gc] || {}, lg = logoUrl(g.o);
+      return `<div class="play"><span class="w">${sgn(x.w)}%</span><div><div class="t">${esc(resName(x.res))}${side === "p" && x.vs ? " vs " + esc(x.vs) : ""}</div>` +
+        `<div class="m">${x.inn ? "Inn " + x.inn + " &middot; " : ""}${g.o ? (g.hm ? "vs " : "@ ") : ""}${lg ? `<img src="${esc(lg)}" alt="">` : ""}${esc(g.o || "")}${g.d ? " &middot; " + esc(g.d) : ""}${g.n ? " &middot; SN" + g.n : ""}</div></div>` +
+        `<a href="../../?game=${esc(x.gc)}&amp;play=${x.play % 1000}">&#9654; Watch</a></div>`;
+    }).join("")}</div>` : `<p class="empty">No play-by-play detail for this season.</p>`) + `</div>`;
+  // the game-by-game arc, with the feats under it
+  let right = "";
+  if (grows.length || feats.length) {
+    right = `<div class="sec arc"><h2>Season arc <small>game score by game</small></h2>`;
+    const gp = grows.length ? gscPlot(grows, 600, 130, "var(--tc)", "var(--hot)", "var(--fg)", 2, lga) : null;
+    if (gp) {
+      right += `<p>Best game: SN${gp.best.n} ${gp.best.hm ? "vs" : "@"} ${esc(gp.best.o)} (${gp.best.gsc.toFixed(1)}) ${gp.avg != null ? ` &middot; bars show each game against the league average of ${gp.avg.toFixed(1)} (dashed line)` : ""}</p><div class="gsw"><svg viewBox="0 0 600 130" role="img" aria-label="Game Score by game">${gp.svg}</svg>${gp.lab}</div>` + awRow(grows);
+    }
+    if (feats.length) {
+      right += `<ul class="feats">${feats.map(a => {
+        const t = ACC_TITLES[a[0]] ? ACC_TITLES[a[0]][0] : a[0], pl = (a[6] || [])[0];
+        return `<li><a href="../../?game=${esc(a[3])}${pl ? "&amp;play=" + (pl % 1000) : ""}" title="${esc(a[4] || "")}"><b>${esc(t)}</b>${a[7] ? "vs " + esc(a[7]) : ""}</a></li>`;
+      }).join("")}</ul>`;
+    }
+    right += `</div>`;
+  }
+  return `<div class="two">${left}${right}</div>` + (awLegend(grows) ? `<div class="awleg awleg-end">${awLegend(grows).replace(/^<div class="awleg">|<\/div>$/g, "")}</div>` : "");
+}
+
+function setUrl() {
+  const u = new URL(location.href); u.search = "";
+  u.searchParams.set("player", state.pid); u.searchParams.set("season", state.season);
+  if (state.side === "p") u.searchParams.set("side", "p"); if (state.award) u.searchParams.set("award", state.award); if (state.view === "card") u.searchParams.set("view", "card"); if (CLEAN) u.searchParams.set("clean", "1");
+  history.replaceState(null, "", u);
+}
+function primarySide(pid, season) {
+  const b = rowOf(pid, season, "b"), p = rowOf(pid, season, "p");
+  if (b && p) return (p.s.outs || 0) / 3 > (b.s.pa || 0) ? "p" : "b";
+  return p ? "p" : "b";
+}
+function refreshControls() {
+  const b = rowOf(state.pid, state.season, "b"), p = rowOf(state.pid, state.season, "p");
+  $("sideCtl").hidden = !(b && p);
+  document.querySelectorAll("#side button").forEach(x => x.setAttribute("aria-pressed", x.dataset.s === state.side));
+  $("selP").value = NAME[state.pid] || "";
+  $("selS").value = state.season;
+  $("selA").value = state.award;
+  document.querySelectorAll("#viewSw button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === state.view));
+}
+function candidates() {
+  const season = state.season;
+  const mk = (side, label) => {
+    const rs = ROWS[side].filter(r => r.season === season).sort((a, b) => b.s.wpa - a.s.wpa).slice(0, 8);
+    return `<span class="chiphd">${label}</span>` + rs.map(r => `<button class="chip" type="button" data-pid="${r.pid}" data-side="${side}">${esc(NAME[r.pid])}<small>${sgn(r.s.wpa)}</small></button>`).join("");
+  };
+  $("cands").innerHTML = mk("b", "Top hitters by WPA") + `<span style="flex-basis:100%"></span>` + mk("p", "Top pitchers by WPA");
+  $("plist").innerHTML = [...new Set(ROWS.b.concat(ROWS.p).filter(r => r.season === season).map(r => r.pid))].map(id => `<option value="${esc(NAME[id])}">`).join("");
+}
+function go(pid, side) {
+  state.pid = pid; state.side = side || primarySide(pid, state.season);
+  refreshControls(); setUrl(); render();
+}
+async function boot() {
+  try {
+    [META, TOT, AW, ACC, ROSTER] = await Promise.all([J("../../data/meta.json"), J("../../data/career/totals.json"), J("../../data/season_awards.json"), J("../../data/accomplishments.json"), J("../../data/players.json")]);
+  } catch (e) { $("card").innerHTML = '<div class="sec"><p class="empty">Could not load the site data (' + esc(e.message) + ').</p></div>'; return; }
+  ROSTER.forEach(p => ROSTER_BY[p.id] = p);
+  buildIndex();
+  CUR = META.season; const seasons = TOT.seasons.slice().sort((a, b) => b - a);
+  $("selS").innerHTML = seasons.map(s => `<option value="${s}">Season ${s}${s === CUR ? " (current)" : ""}</option>`).join("");
+  $("selA").innerHTML = BALLOTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+  const q = new URLSearchParams(location.search);
+  state.season = +q.get("season") || CUR; state.award = q.get("award") || "";
+  state.view = q.get("view") === "card" ? "card" : "table"; CLEAN = q.get("clean") === "1"; if (CLEAN) document.body.classList.add("view-clean");
+  let pid = +q.get("player");
+  if (!pid || !NAME[pid]) { const top = ROWS.b.filter(r => r.season === state.season).sort((a, b) => b.s.wpa - a.s.wpa)[0]; pid = top ? top.pid : +Object.keys(NAME)[0]; }
+  state.pid = pid; state.side = q.get("side") === "p" && rowOf(pid, state.season, "p") ? "p" : primarySide(pid, state.season);
+  $("selS").onchange = e => { state.season = +e.target.value; candidates(); const has = rowOf(state.pid, state.season, "b") || rowOf(state.pid, state.season, "p"); if (!has) { const top = ROWS.b.filter(r => r.season === state.season).sort((a, b) => b.s.wpa - a.s.wpa)[0]; state.pid = top.pid; } state.side = primarySide(state.pid, state.season); refreshControls(); setUrl(); render(); };
+  $("selA").onchange = e => { state.award = e.target.value; setUrl(); render(); };
+  $("selP").onchange = e => { const nm = e.target.value.trim().toLowerCase(); const id = Object.keys(NAME).find(k => NAME[k].toLowerCase() === nm && (rowOf(+k, state.season, "b") || rowOf(+k, state.season, "p"))); if (id) go(+id); };
+  $("cands").onclick = e => { const b = e.target.closest(".chip"); if (b) go(+b.dataset.pid, b.dataset.side); };
+  $("viewSw").onclick = e => { const b = e.target.closest("button"); if (b) { state.view = b.dataset.v; refreshControls(); setUrl(); render(); } };
+  $("side").onclick = e => { const b = e.target.closest("button"); if (b) { state.side = b.dataset.s; refreshControls(); setUrl(); render(); } };
+  $("copy").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(location.href).then(() => { $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy link", 1500); }); };
+  candidates(); refreshControls(); render();
+}
+boot();
+</script>
+</body>
+</html>

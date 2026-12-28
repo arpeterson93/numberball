@@ -11,13 +11,14 @@ Writes:
 Game feats come from tools/accomplishment_frequency.py (see its docstring for every definition); season titles are
 the league-wide leader (ties all credited) of each completed season in HR, RBI, H, SB, pitching K, DPA (lowest),
 DBF (highest), batting WPA, pitching WPA, ER6 (earned runs per 6 innings, lowest) and WHIP (lowest). DPA, DBF, ER6 and
-WHIP need the qualifiers in tools/season_milestones.py (hitters 2.5 PA per team game, pitchers 1 IP per team game).
+WHIP need the qualifiers in tools/season_milestones.py (MLN Reference's: hitters 2.067 PA per team game, pitchers 1.25 IP = 3.75 outs per team game, both rounded up).
 The live season has no titles until it finishes (a season is complete once the next one has plays).
 """
 from __future__ import annotations
 
 import glob
 import json
+import math
 import os
 import sys
 
@@ -56,7 +57,7 @@ def season_leaders(done_seasons=None):
                 v = d.get(stat)
                 if v is None:
                     continue
-                if qual and not (d["pa"] >= 2.5 * team_games[s] if side == "b" else d["outs"] >= 3 * team_games[s]):
+                if qual and not (d["pa"] >= math.ceil(2.067 * team_games[s]) if side == "b" else d["outs"] >= math.ceil(3.75 * team_games[s])):
                     continue
                 if not qual and stat != "wpa" and not v:
                     continue

@@ -898,9 +898,13 @@
     $("career-modal").querySelector(".modal-card").style.width = "";
     $("career-body").innerHTML = '<div class="stats-empty">Loading career...</div>';
     pm = { id: id, data: null, side: "bat", season: "all", gt: "all", loading: true, view: "stats", sortSeason: { key: "s", dir: "asc" }, sortLog: { key: "sn", dir: "desc" } };
-    Promise.all([getJ("data/career/p/" + id + ".json"), loadNames()]).then(function (res) {
+    // fielding (data/career/f/<id>.json) and the league lines it is measured against are optional: a player with none just has no Fielding tab
+    Promise.all([getJ("data/career/p/" + id + ".json"), loadNames(), getJ("data/career/f/" + id + ".json").catch(function () { return null; }),
+      getJ("data/career/fielding_lg.json").catch(function () { return null; })]).then(function (res) {
       var d = res[0];
       pm.data = d;
+      pm.fld = res[2] && res[2].s && Object.keys(res[2].s).length ? res[2].s : null;
+      pm.flg = res[3];
       pm.loading = false;
       // Open on whichever side the player worked more in their most recent season (games on each side; a tie goes to batting
       // when they have any plate appearances there).
@@ -913,6 +917,7 @@
       // a shared link can ask for a side / view, honoured when this player has rows for it
       if (opts && opts.side && d[opts.side] && d[opts.side].length) pm.side = opts.side;
       if (opts && opts.side === "awd" && awardsFor(d).any) pm.side = "awd";
+      if (opts && opts.side === "fld" && pm.fld) pm.side = "fld";
       if (opts && (opts.view === "diffs" || opts.view === "gsc" || opts.view === "season")) pm.view = opts.view;
       if (opts.gt === "reg" || (opts.gt === "post" && (d[pm.side] || []).some(function (r) { return r.po; }))) pm.gt = opts.gt;
       if (opts.season && (d[pm.side] || []).some(function (r) { return String(r.s) === String(opts.season); })) pm.season = String(opts.season);
@@ -1016,8 +1021,8 @@
     ["lead_dbf", "DBF Leader", "season", "Highest average diff per batter faced in MLN for the season (qualified)"],
     ["lead_wpa_bat", "Batting WPA Leader", "season", "Most batting WPA in MLN for the season"],
     ["lead_wpa_pit", "Pitching WPA Leader", "season", "Most pitching WPA in MLN for the season"],
-    ["lead_er6", "ER6 Leader", "season", "Lowest earned runs per 6 innings in MLN for the season (qualified: 1 IP per team game)"],
-    ["lead_whip", "WHIP Leader", "season", "Lowest WHIP in MLN for the season (qualified: 1 IP per team game)"],
+    ["lead_er6", "ER6 Leader", "season", "Lowest earned runs per 6 innings in MLN for the season (qualified: 1.25 IP per team game)"],
+    ["lead_whip", "WHIP Leader", "season", "Lowest WHIP in MLN for the season (qualified: 1.25 IP per team game)"],
     ["lead_k", "K Leader", "season", "Most strikeouts by a pitcher in MLN for the season"],
     ["lead_h", "Hits Leader", "season", "Most hits in MLN for the season"],
     ["lead_hr", "HR Leader", "season", "Most home runs in MLN for the season"],
@@ -1228,6 +1233,69 @@
     return '<div class="aw-case">' + html + "</div>";
   }
 
+
+  // ── Fielding tab: games / starts / innings, putouts, assists and double plays at each position, with catchers' stolen bases and
+  // caught stealings. Built by fielding_build.py from the Gameday animation's own fielding chain (see its docstring), so there are no
+  // errors or fielding percentage; range factor (plays per nine innings / per game) is the measure, set beside the league's at the position.
+  var FLD_POS = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];   // DH: games, starts and innings only, no chances
+  function fldAdd(into, row, n) { for (var i = 0; i < n; i++) into[i] = (into[i] || 0) + (row[i] || 0); return into; }
+  function fldPick(src, gt) {   // {"13": {...}, "12p": {...}} -> {13: {pos: row}} for the games shown
+    var out = {};
+    Object.keys(src || {}).forEach(function (k) {
+      var post = /p$/.test(k), sn = parseInt(k, 10);
+      if (!gtOk(gt, post)) return;
+      var o = out[sn] = out[sn] || {};
+      Object.keys(src[k]).forEach(function (pos) { o[pos] = fldAdd(o[pos] || [], src[k][pos], 8); });
+    });
+    return out;
+  }
+  function fldRate(v, dec) { return v == null || !isFinite(v) ? "-" : v.toFixed(dec); }
+  function fieldingCase(d) {
+    var gt = pm.gt, mine = fldPick(pm.fld, gt), lg = fldPick(pm.flg, gt);
+    var hasPost = Object.keys(pm.fld).some(function (k) { return /p$/.test(k); });
+    var seasons = Object.keys(mine).map(Number).sort(function (a, b) { return a - b; });
+    if (!seasons.length) return gtPills(gt, "data-pgt") + '<div class="stats-empty">No fielding games.</div>';
+    var hasC = seasons.some(function (sn) { return mine[sn].C; });
+    var head = ["Season", "Pos", "G", "GS", "Inn", "PO", "A", "DP"].concat(hasC ? ["SB", "CS", "CS%", "lg CS%"] : []);
+    function line(label, pos, r, l, cls) {
+      var cells = pos === "DH" ? [label, pos, r[0], r[1], fmtIP(r[2]), "-", "-", "-"]
+        : [label, pos, r[0], r[1], fmtIP(r[2]), r[3], r[4], r[5]];
+      if (hasC) {
+        var att = r[6] + r[7], lat = l ? l[4] + l[5] : 0;
+        cells = cells.concat(pos === "C" || pos === "Total" ? [r[6], r[7], att ? fldRate(100 * r[7] / att, 1) + "%" : "-", pos === "C" && lat ? fldRate(100 * l[5] / lat, 1) + "%" : "-"] : ["", "", "", ""]);
+      }
+      return "<tr" + (cls ? ' class="' + cls + '"' : "") + ">" + cells.map(function (c, i) { return "<td>" + (i < 2 ? esc(c) : c) + "</td>"; }).join("") + "</tr>";
+    }
+    function block(rowsBySeason, label) {   // one group of lines per season (or one for the career), positions by innings then a Total when more than one
+      var html = "";
+      rowsBySeason.forEach(function (g) {
+        var pos = FLD_POS.filter(function (p) { return g.rows[p]; }).sort(function (a, b) { return g.rows[b][2] - g.rows[a][2] || g.rows[b][0] - g.rows[a][0] || FLD_POS.indexOf(a) - FLD_POS.indexOf(b); });   // most innings first
+        pos.forEach(function (p, i) { html += line(i ? "" : g.label, p, g.rows[p], g.lg && g.lg[p], ""); });
+        if (pos.length > 1 && g.rows.TOT && g.rows.TOT.length) html += line("", "Total", g.rows.TOT, null, "fld-tot");
+      });
+      return html;
+    }
+    var perSeason = seasons.map(function (sn) {
+      var rows = {}, tot = [];
+      Object.keys(mine[sn]).forEach(function (p) {
+        if (p === "TOT") { tot = mine[sn][p]; } else rows[p] = mine[sn][p];
+      });
+      rows.TOT = mine[sn].TOT || tot;
+      return { label: "S" + sn, rows: rows, lg: lg[sn] };
+    });
+    var career = { label: "Career", rows: {}, lg: null };
+    perSeason.forEach(function (g) {
+      Object.keys(g.rows).forEach(function (p) { career.rows[p] = fldAdd(career.rows[p] || [], g.rows[p], 8); });
+    });
+    var thead = "<tr>" + head.map(function (h) { return "<th>" + h + "</th>"; }).join("") + "</tr>";
+    function table(body) { return '<div class="stats-table-wrap xt-table xt-fld"><table class="stats-table xt-plain"><thead>' + thead + "</thead><tbody>" + body + "</tbody></table></div>"; }
+    return (hasPost ? gtPills(gt, "data-pgt") : "") +
+      '<div class="xt-sub">By season <span class="xt-hint">putouts and assists come from the Gameday animation\'s fielding chain; there are no errors</span></div>' +
+      table(block(perSeason)) +
+      '<div class="xt-sub">Career <span class="xt-hint">lg = league average at the position \u00B7 DH: games and innings only \u00B7 Total includes the DH games and innings</span></div>' +
+      table(block([career]));
+  }
+
   function renderPlayer() {
     renderPlayerBody();
     syncPlayerUrl();
@@ -1239,14 +1307,16 @@
     var side = pm.side;
     var aw = awardsFor(d);
     // Batting / Pitching / Awards are the top-level tabs (only what this player has); Stats / Diffs sit under the first two.
-    var sideTabs = ["bat", "pit"].filter(function (s) { return d[s].length; }).concat(aw.any ? ["awd"] : []);
+    var sideTabs = ["bat", "pit"].filter(function (s) { return d[s].length; }).concat(pm.fld ? ["fld"] : []).concat(aw.any ? ["awd"] : []);
     var topTabs = sideTabs.length ? '<div class="view-tabs xt-ptop">' + sideTabs.map(function (s) {
       return '<button type="button" class="view-tab' + (side === s ? " active" : "") + '" data-pside="' + s + '">' +
-        (s === "bat" ? "Batting" : s === "pit" ? "Pitching" : "Awards") + "</button>";
+        (s === "bat" ? "Batting" : s === "pit" ? "Pitching" : s === "fld" ? "Fielding" : "Awards") + "</button>";
     }).join("") + LINK_BTN + "</div>" : "";
     $("career-body").classList.toggle("aw-on", side === "awd");
+    $("career-body").classList.toggle("fld-on", side === "fld");   // the Fielding tables are as tall as their rows: the body scrolls
     $("career-body").classList.remove("pm-stats");   // set again below, only for the Stats view
     if (side === "awd") { $("career-body").innerHTML = topTabs + awardsCase(aw); return; }
+    if (side === "fld") { $("career-body").innerHTML = topTabs + fieldingCase(d); return; }
     var everything = d[side];
     // pitchers: All / Starts / Relief narrows every view (a start = the pitcher took the mound to begin the game, r.gs)
     var role = side === "pit" && (pm.role === "gs" || pm.role === "rp") ? pm.role : "all";
@@ -1699,7 +1769,7 @@
   function playerLinkUrl() {
     var u = baseUrl();
     u.searchParams.set("player", String(pm.id));
-    if (pm.side === "pit" || pm.side === "awd") u.searchParams.set("side", pm.side);
+    if (pm.side === "pit" || pm.side === "awd" || pm.side === "fld") u.searchParams.set("side", pm.side);
     if (pm.view !== "stats") u.searchParams.set("pview", pm.view);
     if (pm.season !== "all") u.searchParams.set("season", pm.season);
     if (pm.gt !== "all") u.searchParams.set("gt", pm.gt);

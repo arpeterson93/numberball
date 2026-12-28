@@ -330,7 +330,7 @@ button{font-family:inherit;cursor:pointer;}
    rules, further down) - same border tone the table's own borders use. The
    trophy (Player of the Session) is a plain emoji, so it skips the fixed
    icon box below. */
-.award-badge{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-left:4px;vertical-align:-2px;color:var(--border);}
+.award-badge{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:4px;vertical-align:-2px;color:var(--border);}
 .award-badge svg{width:100%;height:100%;display:block;}
 .award-badge-trophy{width:auto;height:auto;font-size:12px;line-height:1;}
 /* Player of the Game / Honorable Mention (statsGameAwardBadgeHtml) -
@@ -3297,6 +3297,9 @@ html.clip-mode #replay-modal .scene-diamond-wrap{width:min(96%,calc((100vh - 250
 .modal-card.wide{height:100%;max-height:none;}
 .modal-card.wide .modal-body{overflow:hidden;min-height:0;flex:1 1 auto;}
 #career-body .xt-season{max-height:30vh;overflow:auto;}
+#career-body .xt-fld{overflow-x:auto;max-height:none;}
+#career-body.fld-on{overflow-y:auto;}
+.stats-table tr.fld-tot td{font-weight:700;border-top:1px solid var(--line,var(--border,#8884));}
 #career-body .xt-scroll{flex:1 1 0;min-height:150px;max-height:none;overflow:auto;}
 /* Stats view: the By season table shows every row, the Game log is capped at 10 rows, and when the two do not fit the
    panel scrolls as a whole */

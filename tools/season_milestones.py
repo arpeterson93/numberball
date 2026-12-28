@@ -16,8 +16,8 @@ Writes under tools/season_milestones_out/:
 Completed seasons (S1-S12) feed the thresholds and leader tables; the live season is shown separately.
 
 Qualifiers for rate stats (set from each season's own team-game count, the most games any hitter played):
-    hitters   PA >= 2.5 per team game (about 37 of the 48-ish PA a full-time regular gets)
-    pitchers  outs >= 3 per team game (1 IP per team game, as MLB)
+    hitters   PA >= 2.067 per team game, rounded up (MLN Reference's; 29 of the 48-ish PA a full-time regular gets)
+    pitchers  outs >= 3.75 per team game, rounded up (1.25 IP per team game; MLN Reference's)
 DPA / DBF are the average diff per PA / per batter faced (diff = distance between pitch and swing, 0-500).
 Low diff is good for the hitter, so the hitter leader has the LOWEST DPA and the pitcher leader the HIGHEST DBF.
 """
@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 from collections import Counter, defaultdict
 
@@ -110,7 +111,7 @@ def main():
 
     def qualified(s, side, d):
         tg = team_games[s]
-        return d["pa"] >= 2.5 * tg if side == "b" else d["outs"] >= 3 * tg
+        return d["pa"] >= math.ceil(2.067 * tg) if side == "b" else d["outs"] >= math.ceil(3.75 * tg)
 
     os.makedirs(OUT, exist_ok=True)
     md = [f"Team games per season (most games any hitter played): "
