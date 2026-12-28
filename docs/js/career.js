@@ -1256,13 +1256,13 @@
     var seasons = Object.keys(mine).map(Number).sort(function (a, b) { return a - b; });
     if (!seasons.length) return gtPills(gt, "data-pgt") + '<div class="stats-empty">No fielding games.</div>';
     var hasC = seasons.some(function (sn) { return mine[sn].C; });
-    var head = ["Season", "Pos", "G", "GS", "Inn", "PO", "A", "DP"].concat(hasC ? ["SB", "CS", "CS%", "lg CS%"] : []);
+    var head = ["Season", "Pos", "G", "GS", "Inn", "PO", "A", "DP"].concat(hasC ? ["SB", "CS", "CS%"] : []);
     function line(label, pos, r, l, cls) {
       var cells = pos === "DH" ? [label, pos, r[0], r[1], fmtIP(r[2]), "-", "-", "-"]
         : [label, pos, r[0], r[1], fmtIP(r[2]), r[3], r[4], r[5]];
       if (hasC) {
-        var att = r[6] + r[7], lat = l ? l[4] + l[5] : 0;
-        cells = cells.concat(pos === "C" || pos === "Total" ? [r[6], r[7], att ? fldRate(100 * r[7] / att, 1) + "%" : "-", pos === "C" && lat ? fldRate(100 * l[5] / lat, 1) + "%" : "-"] : ["", "", "", ""]);
+        var att = r[6] + r[7];
+        cells = cells.concat(pos === "C" || pos === "Total" ? [r[6], r[7], att ? fldRate(100 * r[7] / att, 1) + "%" : "-"] : ["", "", ""]);
       }
       return "<tr" + (cls ? ' class="' + cls + '"' : "") + ">" + cells.map(function (c, i) { return "<td>" + (i < 2 ? esc(c) : c) + "</td>"; }).join("") + "</tr>";
     }
