@@ -44,7 +44,7 @@ sys.path.insert(0, ROOT)
 DATA = os.path.join(ROOT, "docs", "data")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "accomplishment_frequency_out")
 
-PLAYER_ID_ALIASES = {6006: 3072}  # utils.PLAYER_ID_ALIASES
+PLAYER_ID_ALIASES = {6006: 3072, 1018: 6013, 12050: 12040}  # utils.PLAYER_ID_ALIASES
 
 SINGLES = {"1B", "IF1B", "1BWH", "1BWH2", "B1B", "B1BWH"}
 DOUBLES = {"2B", "2BWH"}
