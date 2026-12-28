@@ -24,6 +24,7 @@ on:
       - 'accomplishments_build.py'
       - 'records_watch_build.py'
       - 'war_build.py'
+      - 'fielding_build.py'
       - 'tools/war_key.py'
       - 'tools/accomplishment_frequency.py'
       - 'tools/season_milestones.py'
@@ -39,6 +40,10 @@ on:
     inputs:
       refresh_war:
         description: 'Pull WAR from mln-reference.com again now (otherwise it is pulled once per finished session)'
+        type: boolean
+        default: false
+      refresh_fielding:
+        description: 'Work out every game fielding credits again (after a change to the animation fielder logic)'
         type: boolean
         default: false
 
@@ -77,7 +82,7 @@ jobs:
     if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # only to commit lineups/ (see "Commit lineup snapshots")
+      contents: write   # only to commit lineups/ and fielding/ (see "Commit lineup snapshots", "Commit fielding store")
 
     steps:
       - name: Checkout repo
@@ -125,6 +130,39 @@ jobs:
 
       # Single-game feats and season league-leader titles for the player Awards tab: reads the built JSON above and
       # patches "acc" into each player's career file, so it must run after career_build.py.
+      # Fielding (player modal): each final game's putouts/assists/etc. are worked out once, in headless Chromium (the fielder chain
+      # comes from the Gameday animation code), and kept in fielding/sNN.json. A run only starts the browser when a game went final
+      # since the last one (or on refresh_fielding); otherwise it just adds the stored games up. The store is committed back like lineups/.
+      - name: Fielding - is a final game missing?
+        id: fcheck
+        continue-on-error: true
+        run: python -u fielding_build.py --check
+
+      - name: Fielding - install Chromium
+        if: steps.fcheck.outputs.work == 'true' || inputs.refresh_fielding
+        continue-on-error: true
+        run: pip install playwright && python -m playwright install --with-deps chromium
+
+      - name: Build fielding
+        continue-on-error: true
+        env:
+          REFRESH_FIELDING: ${{ inputs.refresh_fielding }}
+        run: |
+          if [ "$REFRESH_FIELDING" = "true" ]; then python -u fielding_build.py --refresh; else python -u fielding_build.py; fi
+
+      - name: Commit fielding store
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          if [ -n "$(git status --porcelain fielding)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add fielding
+            git commit -m "Fielding credits"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+
       - name: Build player accomplishments
         run: python -u accomplishments_build.py
 

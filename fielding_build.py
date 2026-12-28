@@ -21,6 +21,7 @@ Run from the repo root:  python -u fielding_build.py [--season 12]
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import pathlib
 import re
@@ -112,131 +113,260 @@ def credits(play: dict, chain, air: bool):
     return out, n_po
 
 
+# ---------------------------------------------------------------- per-game store
+# A game's fielding credits never change once it is final, so each final game is worked out once (this is the only part that needs the
+# browser: the chain of fielders comes from the Gameday animation code) and kept in fielding/sNN.json, committed like the lineup snapshots.
+# Later builds only add the stored games up. Games still in progress are left out until they finish. If the animation's fielding logic
+# changes, run with --refresh (the workflow has a "refresh_fielding" input) or bump STORE_VERSION to work every game out again.
+STORE_DIR = "fielding"
+STORE_VERSION = 1
+
+
+def store_path(season: int) -> str:
+    return os.path.join(STORE_DIR, f"s{season:02d}.json")
+
+
+def load_store(season: int) -> dict:
+    p = store_path(season)
+    if not os.path.exists(p):
+        return {}
+    d = cb._load(p)
+    return d.get("games", {}) if d.get("v") == STORE_VERSION else {}
+
+
+def save_store(season: int, games: dict) -> None:
+    os.makedirs(STORE_DIR, exist_ok=True)
+    with open(store_path(season), "w", encoding="utf-8") as fh:
+        json.dump({"v": STORE_VERSION, "games": dict(sorted(games.items()))}, fh, separators=(",", ":"))
+
+
+class Acc:
+    """The running totals (one game's, or everything's)."""
+
+    def __init__(self):
+        self.games: dict[tuple, set] = defaultdict(set)      # (pid, key, pos or None) -> games played
+        self.starts: dict[tuple, set] = defaultdict(set)
+        self.stat: dict[tuple, list] = defaultdict(lambda: [0] * 8)   # (pid, key, pos) -> counting columns (g/gs filled at the end)
+        self.lg: dict[tuple, list] = defaultdict(lambda: [0] * 6)     # (key, pos) -> g, outs, po, a, sb, cs
+        self.lg_games: dict[tuple, set] = defaultdict(set)
+        self.audit: Counter = Counter()
+        self.unresolved: Counter = Counter()
+
+
+def pack(acc: Acc, key: str) -> dict:
+    """One game's totals as JSON (every set holds just that game)."""
+    return {"k": key,
+            "st": [[pid, pos, row] for (pid, _k, pos), row in acc.stat.items()],
+            "g": [[pid, pos or ""] for (pid, _k, pos) in acc.games],
+            "gs": [[pid, pos or ""] for (pid, _k, pos) in acc.starts],
+            "lg": [[pos, row] for (_k, pos), row in acc.lg.items()],
+            "lgg": [[pos, team] for (_k, pos), sset in acc.lg_games.items() for (_c, team) in sset],
+            "au": dict(acc.audit)}
+
+
+def merge(total: Acc, code: str, c: dict) -> None:
+    key = c["k"]
+    for pid, pos, row in c["st"]:
+        t = total.stat[(pid, key, pos)]
+        for i, v in enumerate(row):
+            t[i] += v
+    for pid, pos in c["g"]:
+        total.games[(pid, key, pos or None)].add(code)
+    for pid, pos in c["gs"]:
+        total.starts[(pid, key, pos or None)].add(code)
+    for pos, row in c["lg"]:
+        t = total.lg[(key, pos)]
+        for i, v in enumerate(row):
+            t[i] += v
+    for pos, team in c["lgg"]:
+        total.lg_games[(key, pos)].add((code, team))
+    for k, v in c["au"].items():
+        total.audit[k] += v
+
+
+def play_game(plays: list[dict], chain_at: dict, by_name: dict, key: str, acc: Acc) -> None:
+    """Credit one game's plays (sorted) into acc; chain_at maps a play's index in `plays` to its fielder chain."""
+    seen_game_side: set = set()
+    for i, m in enumerate(plays):
+        defense = m.get("defense") or {}
+        ids: dict[str, int] = {}
+        for pos in POSITIONS:
+            d = defense.get(pos)
+            if not d:
+                continue
+            pid = pid_of(d[0], by_name)
+            if pid is None:
+                acc.unresolved[d[0]] += 1
+                continue
+            ids[pos] = pid
+        code = m["game_code"]
+        side = (code, m.get("def_team_abbr"))
+        starter = side not in seen_game_side
+        seen_game_side.add(side)
+        outs = max((m.get("outs_after") or 0) - (m.get("outs_before") or 0), 0)
+        # the DH sits while his team is in the field: a game, a start and the innings it plays, but no chances, and no
+        # part in the league rates, and only games, starts and innings in the Total line (the play's `dh` entry comes from key_moments_build)
+        dh = m.get("dh")
+        dh_pid = pid_of(dh[0], by_name) if dh else None
+        if dh_pid is not None:
+            acc.games[(dh_pid, key, "DH")].add(code)
+            acc.games[(dh_pid, key, None)].add(code)
+            if starter:
+                acc.starts[(dh_pid, key, "DH")].add(code)
+                acc.starts[(dh_pid, key, None)].add(code)
+            acc.stat[(dh_pid, key, "DH")][OUTS] += outs
+        for pos, pid in ids.items():
+            acc.games[(pid, key, pos)].add(code)
+            acc.games[(pid, key, None)].add(code)
+            acc.lg_games[(key, pos)].add((code, m.get("def_team_abbr")))
+            if starter:
+                acc.starts[(pid, key, pos)].add(code)
+                acc.starts[(pid, key, None)].add(code)
+            acc.stat[(pid, key, pos)][OUTS] += outs
+            acc.lg[(key, pos)][1] += outs
+        res_code = m["result"]
+        ch = chain_at.get(i)
+        cr, n_po = credits(m, ch["c"] if ch else None, bool(ch and ch["air"]))
+        if outs:
+            acc.audit["out_plays"] += 1
+            if cr is None:
+                acc.audit["no_credit"] += 1
+                acc.audit[f"no_credit:{res_code}"] += 1
+                continue
+            if n_po != outs:
+                acc.audit["po_mismatch"] += 1
+                acc.audit[f"po_mismatch:{res_code}"] += 1
+            involved = set()
+            for pos, kind, n in cr:
+                pid = ids.get(pos)
+                if pid is None:
+                    acc.audit["credit_no_player"] += 1
+                    continue
+                acc.stat[(pid, key, pos)][PO if kind == "po" else A] += n
+                acc.lg[(key, pos)][2 if kind == "po" else 3] += n
+                involved.add((pid, pos))
+            if outs >= 2:
+                for pid, pos in involved:
+                    acc.stat[(pid, key, pos)][DP] += 1
+        if res_code in STEAL_OK or res_code in STEAL_CS:
+            cpid = ids.get("C")
+            if cpid is not None:
+                col = SB if res_code in STEAL_OK else CS
+                acc.stat[(cpid, key, "C")][col] += 1
+                acc.lg[(key, "C")][4 if col == SB else 5] += 1
+
+
+class Chains:
+    """The headless browser that runs the animation's fielder logic; started only when a game has to be worked out."""
+
+    def __init__(self):
+        self.pw = self.browser = self.page = None
+
+    def run(self, plays: list[dict], tables) -> dict:
+        if self.page is None:
+            from playwright.sync_api import sync_playwright
+            self.pw = sync_playwright().start()
+            self.browser = self.pw.chromium.launch()
+            self.page = self.browser.new_page()
+            self.page.goto(pathlib.Path("docs/index.html").resolve().as_uri())
+            self.page.wait_for_function("window.KMFlight != null")
+        return self.page.evaluate(CHAIN_JS, {"plays": plays, "tables": tables})
+
+    def close(self):
+        if self.browser:
+            self.browser.close()
+            self.pw.stop()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--season", type=int, help="only this season (debugging)")
     ap.add_argument("--out", default=os.path.join(cb.DATA, "career"))
+    ap.add_argument("--refresh", action="store_true", help="work every final game out again, ignoring the store")
+    ap.add_argument("--check", action="store_true", help="only report whether a final game is missing from the store (no browser, writes nothing)")
     args = ap.parse_args()
-    from playwright.sync_api import sync_playwright
 
     t0 = time.time()
-    games: dict[tuple, set] = defaultdict(set)        # (pid, key, pos or None) -> games played
-    starts: dict[tuple, set] = defaultdict(set)
-    stat: dict[tuple, list] = defaultdict(lambda: [0] * 8)   # (pid, key, pos) -> counting columns (g/gs filled at the end)
-    lg: dict[tuple, list] = defaultdict(lambda: [0] * 6)     # (key, pos) -> g, outs, po, a, sb, cs
-    lg_games: dict[tuple, set] = defaultdict(set)
-    audit = Counter()
-    unresolved: Counter = Counter()
+    total = Acc()
+    chains = Chains()
+    todo = skipped_live = reused = 0
 
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        page = browser.new_page()
-        page.goto(pathlib.Path("docs/index.html").resolve().as_uri())
-        page.wait_for_function("window.KMFlight != null")
-
-        for season, sdir in cb.season_dirs():
-            if args.season and season != args.season:
+    for season, sdir in cb.season_dirs():
+        if args.season and season != args.season:
+            continue
+        meta = cb._load(os.path.join(sdir, "meta.json"))
+        roster = cb._load(os.path.join(sdir, "players.json"))
+        live_season = os.path.abspath(sdir) == os.path.abspath(cb.DATA)
+        # lineups with every fielder are only on the plays from S11 on; before that a play names just the pitcher (and sometimes the
+        # catcher), so no fielder could be credited without guessing - those seasons are left out
+        probe = [m for sn in meta.get("sessions", []) if os.path.exists(os.path.join(sdir, f"plays_{sn:02d}.json"))
+                 for m in cb._load(os.path.join(sdir, f"plays_{sn:02d}.json"))[:60]]
+        if not probe or sum(len(m.get("defense") or {}) >= 8 for m in probe) < len(probe) / 2:
+            print(f"  S{season}: no defensive lineups on the plays, skipped")
+            continue
+        by_name, dup_names = resolve_ids(roster)
+        post = cb.post_sessions(meta)
+        tables = meta["flight"]
+        store = {} if args.refresh else load_store(season)
+        new_games: dict[str, dict] = {}
+        for session in meta.get("sessions", []):
+            path = os.path.join(sdir, f"plays_{session:02d}.json")
+            if not os.path.exists(path):
                 continue
-            meta = cb._load(os.path.join(sdir, "meta.json"))
-            roster = cb._load(os.path.join(sdir, "players.json"))
-            # lineups with every fielder are only on the plays from S11 on; before that a play names just the pitcher (and sometimes the
-            # catcher), so no fielder could be credited without guessing - those seasons are left out
-            probe = [m for sn in meta.get("sessions", []) if os.path.exists(os.path.join(sdir, f"plays_{sn:02d}.json"))
-                     for m in cb._load(os.path.join(sdir, f"plays_{sn:02d}.json"))[:60]]
-            if not probe or sum(len(m.get("defense") or {}) >= 8 for m in probe) < len(probe) / 2:
-                print(f"  S{season}: no defensive lineups on the plays, skipped")
-                continue
-            by_name, dup_names = resolve_ids(roster)
-            post = cb.post_sessions(meta)
-            tables = meta["flight"]
-            for session in meta.get("sessions", []):
-                path = os.path.join(sdir, f"plays_{session:02d}.json")
-                if not os.path.exists(path):
+            key = f"{season}p" if session in post else str(season)
+            plays = [m for m in cb._load(path) if m.get("result") is not None]
+            plays.sort(key=lambda m: (m["game_code"], m["play_num"]))
+            by_game: dict[str, list] = defaultdict(list)
+            for m in plays:
+                by_game[m["game_code"]].append(m)
+            work: list[tuple[str, list]] = []
+            for code, gp in by_game.items():
+                final = (not live_season) or any(m.get("is_game_final") for m in gp)
+                if not final:
+                    skipped_live += 1
                     continue
-                key = f"{season}p" if session in post else str(season)
-                plays = [m for m in cb._load(path) if m.get("result") is not None]
-                plays.sort(key=lambda m: (m["game_code"], m["play_num"]))
-                need = [i for i, m in enumerate(plays) if (m.get("outs_after") or 0) > (m.get("outs_before") or 0)
-                        and m["result"] not in STRIKEOUT_OUTS and m["result"] not in STEAL_CS]
-                res = page.evaluate(CHAIN_JS, {"plays": [plays[i] for i in need], "tables": tables})
-                for e in res["errs"][:3]:
-                    print(f"  S{season} session {session}: {e}")
-                audit["js_errors"] += len(res["errs"])
-                chain_at = dict(zip(need, res["chains"]))
-                seen_game_side: set = set()
-                for i, m in enumerate(plays):
-                    defense = m.get("defense") or {}
-                    ids: dict[str, int] = {}
-                    for pos in POSITIONS:
-                        d = defense.get(pos)
-                        if not d:
-                            continue
-                        pid = pid_of(d[0], by_name)
-                        if pid is None:
-                            unresolved[d[0]] += 1
-                            continue
-                        ids[pos] = pid
-                    code = m["game_code"]
-                    side = (code, m.get("def_team_abbr"))
-                    starter = side not in seen_game_side
-                    seen_game_side.add(side)
-                    outs = (m.get("outs_after") or 0) - (m.get("outs_before") or 0)
-                    outs = max(outs, 0)
-                    # the DH sits while his team is in the field: a game, a start and the innings it plays, but no chances, and no
-                    # part in the league rates, and only games, starts and innings in the Total line (the play's `dh` entry comes from key_moments_build)
-                    dh = m.get("dh")
-                    dh_pid = pid_of(dh[0], by_name) if dh else None
-                    if dh_pid is not None:
-                        games[(dh_pid, key, "DH")].add(code)
-                        games[(dh_pid, key, None)].add(code)
-                        if starter:
-                            starts[(dh_pid, key, "DH")].add(code)
-                            starts[(dh_pid, key, None)].add(code)
-                        stat[(dh_pid, key, "DH")][OUTS] += outs
-                    for pos, pid in ids.items():
-                        games[(pid, key, pos)].add(code)
-                        games[(pid, key, None)].add(code)
-                        lg_games[(key, pos)].add((code, m.get("def_team_abbr")))
-                        if starter:
-                            starts[(pid, key, pos)].add(code)
-                            starts[(pid, key, None)].add(code)
-                        stat[(pid, key, pos)][OUTS] += outs
-                        lg[(key, pos)][1] += outs
-                    res_code = m["result"]
-                    ch = chain_at.get(i)
-                    cr, n_po = credits(m, ch["c"] if ch else None, bool(ch and ch["air"]))
-                    if outs:
-                        audit["out_plays"] += 1
-                        if cr is None:
-                            audit["no_credit"] += 1
-                            audit[f"no_credit:{res_code}"] += 1
-                            continue
-                        if n_po != outs:
-                            audit["po_mismatch"] += 1
-                            audit[f"po_mismatch:{res_code}"] += 1
-                        dp_play = outs >= 2
-                        involved = set()
-                        for pos, kind, n in cr:
-                            pid = ids.get(pos)
-                            if pid is None:
-                                audit["credit_no_player"] += 1
-                                continue
-                            stat[(pid, key, pos)][PO if kind == "po" else A] += n
-                            lg[(key, pos)][2 if kind == "po" else 3] += n
-                            involved.add((pid, pos))
-                        if dp_play:
-                            for pid, pos in involved:
-                                stat[(pid, key, pos)][DP] += 1
-                    if res_code in STEAL_OK or res_code in STEAL_CS:
-                        cpid = ids.get("C")
-                        if cpid is not None:
-                            col = SB if res_code in STEAL_OK else CS
-                            stat[(cpid, key, "C")][col] += 1
-                            lg[(key, "C")][4 if col == SB else 5] += 1
-                print(f"  S{season} session {session}: {len(plays)} plays, {len(need)} outs run  ({time.time() - t0:.0f}s)")
-            if dup_names:
-                print(f"  S{season}: {len(dup_names)} duplicated roster names left unresolved")
-        browser.close()
+                if code in store:
+                    merge(total, code, store[code])
+                    reused += 1
+                else:
+                    work.append((code, gp))
+            todo += len(work)
+            if args.check or not work:
+                continue
+            flat: list[dict] = []                     # the out plays of every game to work out, run through the browser in one go
+            slots: list[tuple[str, int, int]] = []
+            for code, gp in work:
+                for i, m in enumerate(gp):
+                    if (m.get("outs_after") or 0) > (m.get("outs_before") or 0) and m["result"] not in STRIKEOUT_OUTS and m["result"] not in STEAL_CS:
+                        slots.append((code, i, len(flat)))
+                        flat.append(m)
+            res = chains.run(flat, tables)
+            for e in res["errs"][:3]:
+                print(f"  S{season} session {session}: {e}")
+            chain_of = {(code, i): res["chains"][j] for code, i, j in slots}
+            for code, gp in work:
+                acc = Acc()
+                acc.audit["js_errors"] = 0
+                play_game(gp, {i: chain_of[(code, i)] for i in range(len(gp)) if (code, i) in chain_of}, by_name, key, acc)
+                packed = pack(acc, key)
+                store[code] = new_games[code] = packed
+                merge(total, code, packed)
+                total.unresolved.update(acc.unresolved)
+            total.audit["js_errors"] += len(res["errs"])
+            print(f"  S{season} session {session}: {len(work)} games worked out, {len(flat)} outs run  ({time.time() - t0:.0f}s)")
+        if new_games:
+            save_store(season, store)
+        if dup_names:
+            print(f"  S{season}: {len(dup_names)} duplicated roster names left unresolved")
+    chains.close()
+    if args.check:
+        print(f"fielding: {todo} final games not in the store yet ({reused} stored, {skipped_live} still live)")
+        gh = os.environ.get("GITHUB_OUTPUT")
+        if gh:
+            with open(gh, "a", encoding="utf-8") as fh:
+                fh.write(f"work={'true' if todo else 'false'}\n")
+        return
+    games, starts, stat, lg, lg_games, audit, unresolved = total.games, total.starts, total.stat, total.lg, total.lg_games, total.audit, total.unresolved
 
     # per-player files; the TOT row's G/GS count each game once and its outs are the sum over positions
     per: dict[int, dict] = defaultdict(lambda: defaultdict(dict))
