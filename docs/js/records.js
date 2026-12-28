@@ -287,7 +287,7 @@
         var head = sc.id === "franchise" ? (D.franchises.filter(function (f) { return f.abbr === state.fr; })[0] || {}).name : sc.label;
         var indiv = (sc.id === "all" || sc.id === "rookie" || sc.id === "team" || sc.id === "rookieteam" || sc.id === "franchise") && state.scope !== "*";      // Individual / Rookie on their own: Batting / Pitching are the section headers themselves (under "All" the scope names stay, or the sections would be indistinguishable)
         var h2 = indiv ? sd.label : head, h3 = indiv ? "" : sd.label;
-        var show = ms.filter(function (m) { return state.show === "all" || kind === "fteam" || heat(m) > 0; }).sort(function (a, b) {
+        var show = ms.filter(function (m) { return state.show === "all" || heat(m) > 0; }).sort(function (a, b) {
           if (kind === "fteam") { var fa = fteamRank(a), fb = fteamRank(b), ra = fa.rank != null ? (fa.rank - 1) / fa.total : 9, rb = fb.rank != null ? (fb.rank - 1) / fb.total : 9; return heat(b) - heat(a) || ra - rb; }      // franchise team marks: where this season ranks among the franchise's own, best first
           return heat(b) - heat(a) || b.score - a.score;
         });
