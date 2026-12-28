@@ -91,7 +91,7 @@
 .rw .tr .rk{font:500 12px var(--mono);color:var(--muted)}
 .rw .tr .v{font:700 15px var(--mono);letter-spacing:-.02em}
 .rw .tr .nt{font:500 11.5px var(--mono);color:var(--muted);text-align:right}
-.rw .tr.cur{background:var(--soft);margin:0 -8px;padding:6px 8px;border-radius:6px;border-top-color:transparent}
+.rw .tr.cur{background:var(--soft);margin:2px -8px;padding:6px 8px;border-radius:6px;border-top-color:transparent}
 .rw .tr.cur .nt{color:var(--fg)}
 
 #records-view{padding:0 0 24px}
