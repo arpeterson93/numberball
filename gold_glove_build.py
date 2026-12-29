@@ -38,6 +38,8 @@ REC_WEIGHT = 0.25
 Q_FRAC = 0.40
 INN_PER_GAME = 6
 P_OUTS_PER_GAME = 3.75
+UTIL_POS = ["1B", "2B", "3B", "SS", "LF", "CF", "RF"]   # pitchers and catchers are graded on something else, so they are not part of UTIL
+UTIL_FLOOR = 10   # innings at each of at least two positions (more than a full game at the second one)
 GRADE_MEAN, GRADE_SD = 50, 10   # the scouting 20-80 scale: 50 = the average qualified player at the position, 10 = one standard deviation
 OUT_PATH = os.path.join(cb.DATA, "gold_glove.json")
 
@@ -147,6 +149,43 @@ def scan():
     return seasons
 
 
+def add_util(out):
+    """The utility award: a player who played 2+ positions (UTIL_FLOOR innings at each) and has a qualifying total of fielding innings.
+    Score = the sum over the positions he played of (points above the position average) / (that position's standard deviation among
+    qualified players), so every position is on one scale; then graded 50 +/- 10 among the eligible players of both leagues."""
+    for s, sv in out["seasons"].items():
+        sd = {pos: v["sd"] for pos, v in out["norm"].get(s, {}).items() if pos in UTIL_POS}
+        min_o = 3 * out["qual"][s]["inn"]
+        pool = []
+        for lg in ("GL", "LL"):
+            by = {}
+            for pos in UTIL_POS:
+                for r in sv["lg"][lg].get(pos, {}).get("rows", []):
+                    if pos not in sd:
+                        continue
+                    d = by.setdefault(r["pid"], {"pid": r["pid"], "n": r["n"], "l": r["l"], "tm": r["tm"], "lg": lg, "pos": {}})
+                    d["pos"][pos] = (r["o"], r["adj"] / sd[pos])
+            for d in by.values():
+                tot = sum(o for o, _ in d["pos"].values())
+                if tot >= min_o and sum(1 for o, _ in d["pos"].values() if o >= 3 * UTIL_FLOOR) >= 2:
+                    d["o"], d["z"] = tot, sum(z for _, z in d["pos"].values())
+                    pool.append(d)
+        if len(pool) < 2:
+            continue
+        mu, sdv = statistics.mean(d["z"] for d in pool), statistics.pstdev(d["z"] for d in pool) or 1.0
+        res = {}
+        for lg in ("GL", "LL"):
+            rows = sorted([d for d in pool if d["lg"] == lg], key=lambda d: (-round(d["z"], 6), -d["o"]))
+            lst = []
+            for i, d in enumerate(rows):
+                tied = (i > 0 and abs(rows[i - 1]["z"] - d["z"]) < 1e-9) or (i + 1 < len(rows) and abs(rows[i + 1]["z"] - d["z"]) < 1e-9)
+                lst.append({"pid": d["pid"], "n": d["n"], "l": d["l"], "tm": d["tm"], "q": 1,
+                            "g": round(GRADE_MEAN + GRADE_SD * (d["z"] - mu) / sdv, 1), "z": round(d["z"], 2), "o": d["o"], "tie": tied,
+                            "pos": [[pos, o, round(z, 2)] for pos, (o, z) in sorted(d["pos"].items(), key=lambda x: -x[1][0])]})
+            res[lg] = {"rows": lst}
+        sv["util"] = {"min_o": min_o, "floor_o": 3 * UTIL_FLOOR, "lg": res, "norm": {"mean": round(mu, 3), "sd": round(sdv, 3), "n": len(pool)}}
+
+
 def store_totals(season):
     """(pid, pos) -> [g, gs, outs, po, a, dp, sb, cs] summed over the season's stored regular-season games."""
     d = cb._load(fb.store_path(season))
@@ -163,6 +202,14 @@ def store_totals(season):
 
 
 def main():
+    if "--util-only" in sys.argv:   # recompute just the UTIL award from the data file already built (no browser, a second)
+        with open(OUT_PATH, encoding="utf-8") as fh:
+            out = json.load(fh)
+        add_util(out)
+        with open(OUT_PATH, "w", encoding="utf-8") as fh:
+            json.dump(out, fh, separators=(",", ":"))
+        print("util updated in", OUT_PATH)
+        return
     scanned = scan()
     rows = []
     for season in SEASONS:
@@ -246,6 +293,7 @@ def main():
                 bypos[pos] = {"rows": lst, "min_o": min_outs(season, pos)}
             lgs[lg] = bypos
         out["seasons"][str(season)] = {"live": sc["live"], "teams": teams, "lg": lgs}
+    add_util(out)
     with open(OUT_PATH, "w", encoding="utf-8") as fh:
         json.dump(out, fh, separators=(",", ":"))
     print(f"wrote {OUT_PATH} ({os.path.getsize(OUT_PATH) // 1024} KB)")
