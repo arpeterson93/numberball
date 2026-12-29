@@ -105,13 +105,13 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
 .xbtn,.nav{all:unset;cursor:pointer;width:34px;height:34px;border-radius:8px;border:1px solid var(--border);display:grid;place-items:center;font-size:18px;color:var(--text)}
 .xbtn:hover,.nav:hover{background:var(--tint)}.xbtn:focus-visible,.nav:focus-visible{outline:2px solid var(--accent)}
 .body{overflow:auto;padding:0 6px 12px}
-table{border-collapse:collapse;width:100%;min-width:640px;font-variant-numeric:tabular-nums}
+table{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;font-variant-numeric:tabular-nums}
 th,td{padding:7px 8px;text-align:right;white-space:nowrap}
-th{position:sticky;top:0;background:var(--card);font:600 11px "IBM Plex Mono",ui-monospace,Consolas,monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--border);cursor:help}
+th{position:sticky;top:0;z-index:2;background:var(--card);font:600 11px "IBM Plex Mono",ui-monospace,Consolas,monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;box-shadow:0 1px 0 var(--border);cursor:help}
 td{border-bottom:1px solid var(--border)}
 th:nth-child(2),td:nth-child(2){text-align:left}
-th:first-child,td:first-child{text-align:center;width:36px;color:var(--muted)}
-tr.win td{background:color-mix(in srgb,var(--gold) 14%,transparent)}
+th:first-child,td:first-child{text-align:center;width:36px;min-width:36px;max-width:36px;color:var(--muted)}
+tr.win td{background:linear-gradient(color-mix(in srgb,var(--gold) 14%,transparent),color-mix(in srgb,var(--gold) 14%,transparent)),var(--card)}
 tr.win td:first-child{color:var(--gold);font-weight:700}
 .glv{width:24px;height:24px;display:block;margin:0 auto}
 td.sc{font-weight:700;font-size:15px}
@@ -124,7 +124,20 @@ tr.nq td b{font-weight:600}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) td.neg{color:#ff8a80}}
 .pl{display:flex;align-items:center;gap:8px}
 .pl img{width:24px;height:24px;border-radius:50%;background:#fff;padding:2px;object-fit:contain;flex:none}
-.pl b{font-weight:600}.pl span{color:var(--muted);font-size:12px}
+.pl b{font-weight:600}.pl span.tm{color:var(--muted);font-size:12px}
+/* phones: the rank and player columns stay put while the stats scroll under them; team abbreviations go (the logo says it), and once scrolled the player shrinks to a last name */
+@media (max-width:760px){
+  .pl span.tm{display:none}
+  td:first-child,td:nth-child(2),th:first-child,th:nth-child(2){position:sticky;background:var(--card);z-index:1}
+  th:first-child,th:nth-child(2){z-index:3}
+  td:first-child,th:first-child{left:0}
+  td:nth-child(2),th:nth-child(2){left:36px}
+  tr.win td:first-child,tr.win td:nth-child(2){background:linear-gradient(color-mix(in srgb,var(--gold) 14%,transparent),color-mix(in srgb,var(--gold) 14%,transparent)),var(--card)}
+  tr.sep td{position:static;background:var(--head,rgba(127,127,127,.12))}
+  tr.sep td>span{position:sticky;left:12px;display:inline-block}
+  table.sc td:nth-child(2) .fn{display:none}
+  table.sc td:nth-child(2){box-shadow:6px 0 6px -6px rgba(0,0,0,.35)}
+}
 .note{padding:10px 16px 2px;color:var(--muted);font-size:12.5px}
 </style>
 </head>
@@ -285,6 +298,14 @@ tr.nq td b{font-weight:600}
 
   // ---- leaderboard modal ----
   var lastFocus = null;
+  function nm(r) {   // full name with the first names in their own span so the phone layout can drop them
+    var f = r.n.length > r.l.length && r.n.slice(-r.l.length) === r.l ? r.n.slice(0, r.n.length - r.l.length) : "";
+    return "<b>" + (f ? '<span class="fn">' + esc(f) + "</span>" : "") + esc(f ? r.l : r.n) + "</b>";
+  }
+  function scrollHook() {
+    var b = $("m-body"); b.scrollLeft = 0;
+    b.onscroll = function () { var tb = b.querySelector("table"); if (tb) tb.classList.toggle("sc", b.scrollLeft > 8); };
+  }
   function sg(v) { var s = Math.abs(v).toFixed(1); return s === "0.0" ? "0.0" : (v < 0 ? "\u2212" : "+") + s; }
   function openUtil() {
     var season = data.seasons[state.s], u = season.util && season.util.lg[state.lg];
@@ -296,10 +317,11 @@ tr.nq td b{font-weight:600}
     var rows = (u ? u.rows : []).map(function (r, i) {
       var t = season.teams[r.tm] || {};
       return "<tr" + (i === 0 ? ' class="win"' : "") + "><td>" + (i === 0 ? '<svg class="glv" viewBox="0 0 272.83 266.38" role="img" aria-label="Gold Glove"><use href="#gg-glove" width="272.83" height="266.38"></use></svg>' : i + 1) +
-        "</td><td><div class=\"pl\">" + (t.logo ? '<img src="../../' + esc(t.logo) + '" alt="" loading="lazy">' : "") + "<b>" + esc(r.n) + "</b><span>" + esc(r.tm || "") + "</span></div></td>" +
+        "</td><td><div class=\"pl\">" + (t.logo ? '<img src="../../' + esc(t.logo) + '" alt="" loading="lazy">' : "") + nm(r) + '<span class="tm">' + esc(r.tm || "") + "</span></div></td>" +
         '<td class="sc">' + r.g.toFixed(1) + (r.tie ? "*" : "") + '</td><td class="' + (r.z < -0.05 ? "neg" : "") + '">' + sg(r.z) + '</td><td style="text-align:left">' +
         r.pos.map(function (x) { return "<b>" + x[0] + "</b> " + inn(x[1]) + " (" + sg(x[2]) + ")"; }).join(" · ") + "</td><td>" + ip(r.o) + "</td></tr>";
     }).join("");
+    scrollHook();
     $("m-body").innerHTML = "<table><thead><tr>" + head.map(function (h) { return '<th title="' + esc(h[1]) + '">' + h[0] + "</th>"; }).join("") + "</tr></thead><tbody>" + rows + "</tbody></table>";
     $("modal").hidden = false; document.body.style.overflow = "hidden";
     $("m-x").focus();
@@ -339,14 +361,15 @@ tr.nq td b{font-weight:600}
     function signed(v) { return v ? '<td class="' + (v < 0 ? "neg" : "") + '">' + (v > 0 ? "+" : "\u2212") + num(Math.abs(v)) + "</td>" : '<td class="z">&ndash;</td>'; }
     var shown = 0, rows = lb.rows.map(function (r, i) {
       var t = season.teams[r.tm] || {}, h = "";
-      if (!r.q && !shown++) h += '<tr class="sep"><td colspan="' + head.length + '">Not qualified (under ' + min + ")</td></tr>";
+      if (!r.q && !shown++) h += '<tr class="sep"><td colspan="' + head.length + '"><span>Not qualified (under ' + min + ")</span></td></tr>";
       h += "<tr" + (i === 0 && r.q ? ' class="win"' : r.q ? "" : ' class="nq"') + "><td>" + (r.q ? (i === 0 ? '<svg class="glv" viewBox="0 0 272.83 266.38" role="img" aria-label="Gold Glove"><use href="#gg-glove" width="272.83" height="266.38"></use></svg>' : i + 1) : "") +
         "</td><td><div class=\"pl\">" + (t.logo ? '<img src="../../' + esc(t.logo) + '" alt="" loading="lazy">' : "") +
-        "<b>" + esc(r.n) + "</b><span>" + esc(r.tm || "") + "</span></div></td><td class=\"sc\">" + (r.q ? r.g.toFixed(1) + (r.tie ? "*" : "") : "&ndash;") + "</td>";
+        nm(r) + '<span class="tm">' + esc(r.tm || "") + "</span></div></td><td class=\"sc\">" + (r.q ? r.g.toFixed(1) + (r.tie ? "*" : "") : "&ndash;") + "</td>";
       own.forEach(function (c) { h += c.signed ? signed(r[c.k]) : cell(c.v ? c.v(r) : r[c.k]); });
       DEF.forEach(function (c) { h += c.rec && r.rec ? '<td title="counts as ' + num(r.rec / 4) + '">' + r.rec + "</td>" : cell(r[c.k]); });
       return h + (hasIfh ? (r.ifh ? '<td class="neg">\u2212' + r.ifh + "</td>" : '<td class="z">&ndash;</td>') : "") + "<td>" + ip(r.o) + "</td></tr>";
     }).join("");
+    scrollHook();
     $("m-body").innerHTML = "<table><thead><tr>" + head.map(function (h) { return '<th title="' + esc(h[1]) + '">' + h[0] + "</th>"; }).join("") + "</tr></thead><tbody>" + rows + "</tbody></table>";
     $("modal").hidden = false; document.body.style.overflow = "hidden";
     $("m-x").focus();
