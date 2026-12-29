@@ -9263,7 +9263,10 @@
   var secondCoverOn = true, secondCoverLog = null;
   var SECOND_COVER_SELF_PACE = 0.75;
   function secondBaseCover(sidePick, fielderPos, m, flight) {
-    if (!m || !flight || flight.fielder !== fielderPos) return sidePick;
+    // only when the ball is in a middle infielder's hands. A 3B/1B/P/C play keeps the spray-side pick: a ball to third pulls the
+    // shortstop toward the hole, away from the bag, so the second baseman covers (5-4-3); a ball to first pulls the second baseman
+    // away, so the shortstop covers (3-6-3). Racing from where each man started (as if both broke for the bag at contact) gets that backwards.
+    if (!m || !flight || flight.fielder !== fielderPos || (fielderPos !== "2B" && fielderPos !== "SS")) return sidePick;
     var origin = fieldedPoint(flight);
     if (origin.x == null || origin.y == null || !isFinite(origin.x) || !isFinite(origin.y)) return sidePick;
     var bag = BASE_POS_FT["2B"];
