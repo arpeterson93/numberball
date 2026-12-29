@@ -188,8 +188,8 @@
       (!c.q ? '<div class="none">not yet qualified</div>' : "") + (need ? '<div class="calc">' + need + "</div>" : "") + "</div></div>";
   }
   /* A franchise's own team-season mark: the franchise is known, so the row is the record, the season(s) it was set, and where this season stands among the franchise's own */
-  /* A mark is only locked in when it can't be undone: a counting stat where more is better only goes up. Fewest-type marks and rates can still move on the last game. */
-  function pending(st) { return D.remaining > 0 && !(st.dir === "hi" && !st.rate); }
+  /* A mark is only locked in when it can't be undone: a counting stat where more is better only goes up (run differential is the exception: a loss lowers it). Fewest-type marks and rates can still move on the last game. */
+  function pending(st) { return D.remaining > 0 && !(st.dir === "hi" && !st.rate && st.key !== "diff"); }
   function fteamRank(m) {
     var st = m.st, c = st.cands[0] || null, now = c && c.now != null ? c.now : null;
     var rows = st.top.filter(function (r) { return r[1] >= state.lo && r[1] <= state.hi; });
