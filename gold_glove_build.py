@@ -8,7 +8,8 @@ caught-stealing counts come from the per-game store fielding_build.py already ke
 Score at each position (then graded: 50 = the average qualified player at that position, +/-10 per standard deviation, the 20-80 scale):
     pitchers   strikeouts per 6 innings (K/6); their fielding stats are shown but do not count
     catchers   caught stealings above the league rate (CS - rate x attempts); their fielding stats are shown but do not count
-    others     air + solo + cover putouts + REC x 1/4 + assists + 1/2 double plays - 1 per infield single fielded, minus what an average
+    others     air + solo + cover putouts + REC x 1/4 + assists + 1/2 double plays - 1 per infield single fielded (outfielders also
+               + 1/4 per HLD and - 1 per ADV: see ADV_WEIGHT), minus what an average
                player at the position scores in the same innings (so it is points above average)
 REC (a putout for receiving a throw) counts a quarter (REC_WEIGHT): the receiver mostly finishes a play a teammate made, and a first baseman
 gets one on most grounders; the advanced fielding metrics (UZR) do not credit first basemen for receiving at all.
@@ -33,6 +34,14 @@ SEASONS = (11, 12, 13)
 POS = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]
 IFH_WEIGHT = 1.0
 REC_WEIGHT = 0.25
+# Outfielders and runners who could advance. The sheet calculator (docs/js/sheet_calculator.js, rows 41-44) only has a DSacF / DFO / SacF range, and
+# takes the plain FO range away, when fewer than 2 are out and a runner is on 3rd (SacF / DSacF) or on 2nd with 3rd empty (DFO). So a fly out
+# the outfielder caught is ADV (a runner advanced or scored: SacF, DSacF, DFO) in any state, and HLD only when a plain FO could have been one of
+# them: fewer than 2 outs, a runner on 2nd, 3rd empty. (Any runner on 3rd with fewer than 2 out is always a sac fly, no plain FO in that state.)
+ADV_WEIGHT = 1.0
+HLD_WEIGHT = 0.25
+ADV_RESULTS = ("SacF", "DSacF", "DFO")
+OUTFIELD = ("LF", "CF", "RF")
 # Qualifying (MLN Reference's PA qualifier, 2.067 per team game, is about 60% of a full-time regular's PA). Fielders: a regular spends about
 # two thirds of that at one position, so 60% x 2/3 = 40% of the season's team games x 6 innings. Pitchers: MLN Reference's 1.25 IP per team game.
 Q_FRAC = 0.40
@@ -81,6 +90,13 @@ def kinds(m, chain, air):
     if n < outs:
         out += [(pos[0], "solo")] * (outs - n)
     return out
+
+
+def could_advance(m) -> bool:
+    """A plain fly out in a state where the sheet calculator could have given DFO: fewer than 2 out, a runner on 2nd, 3rd empty
+    (obc_before reads 3B-2B-1B left to right)."""
+    b = str(m.get("obc_before") or "000")
+    return (m.get("outs_before") or 0) < 2 and b[1] == "1" and b[0] == "0"
 
 
 def scan():
@@ -140,6 +156,11 @@ def scan():
                         pid = ids.get(pos)
                         if pid:
                             cnt[(pid, pos)][k] += 1
+                            if k == "air" and pos in OUTFIELD:
+                                if res in ADV_RESULTS:
+                                    cnt[(pid, pos)]["adv"] += 1
+                                elif res == "FO" and could_advance(m):
+                                    cnt[(pid, pos)]["hld"] += 1
                     p = ifh_at.get(id(m))
                     if p and ids.get(p):
                         cnt[(ids[p], p)]["ifh"] += 1
@@ -165,7 +186,7 @@ def add_util(out):
                         continue
                     d = by.setdefault(r["pid"], {"pid": r["pid"], "n": r["n"], "l": r["l"], "tm": r["tm"], "lg": lg, "pos": {}, "st": {}})
                     d["pos"][pos] = (r["o"], r["adj"] / sd[pos])
-                    for k in ("air", "solo", "rec", "a", "dp", "ifh"):
+                    for k in ("air", "solo", "rec", "a", "dp", "ifh", "adv", "hld"):
                         d["st"][k] = d["st"].get(k, 0) + r[k]
             for d in by.values():
                 tot = sum(o for o, _ in d["pos"].values())
@@ -228,7 +249,7 @@ def main():
                 full = cb._load(career).get("name") or full
             rows.append(dict(s=season, pid=pid, pos=pos, tm=tm, lg=lg_of.get(tm), n=full or str(pid),
                              last=last or (full or str(pid)).split()[-1], outs=v[2], a=v[4], dp=v[5], sb=v[6], cs=v[7],
-                             air=c["air"], solo=c["solo"], rec=c["rec"], csp=c["csp"], ifh=c["ifh"], psb=c["psb"], pcs=c["pcs"], k=c["k"]))
+                             air=c["air"], solo=c["solo"], rec=c["rec"], csp=c["csp"], ifh=c["ifh"], psb=c["psb"], pcs=c["pcs"], k=c["k"], adv=c["adv"], hld=c["hld"]))
     cs_rate = {}
     for s in SEASONS:
         cr = [r for r in rows if r["s"] == s and r["pos"] == "C"]
@@ -240,7 +261,7 @@ def main():
             return 6 * r["k"] / (r["outs"] / 3) if r["outs"] else 0.0
         if r["pos"] == "C":
             return r["cs"] - cs_rate[r["s"]] * (r["cs"] + r["sb"])
-        return r["air"] + r["solo"] + r["csp"] + REC_WEIGHT * r["rec"] + r["a"] + 0.5 * r["dp"] - IFH_WEIGHT * r["ifh"]
+        return r["air"] + r["solo"] + r["csp"] + REC_WEIGHT * r["rec"] + r["a"] + 0.5 * r["dp"] - IFH_WEIGHT * r["ifh"] + HLD_WEIGHT * r["hld"] - ADV_WEIGHT * r["adv"]
 
     def min_outs(season, pos):
         tg = scanned[season]["tg"]
@@ -265,7 +286,7 @@ def main():
                     grade[id(r)] = GRADE_MEAN + GRADE_SD * (adj[id(r)] - mu) / sd
                 norm.setdefault(str(season), {})[pos] = {"mean": round(mu, 3), "sd": round(sd, 3), "n": len(q)}
 
-    out = {"built": datetime.date.today().isoformat(), "rec_weight": REC_WEIGHT, "ifh_weight": IFH_WEIGHT,
+    out = {"built": datetime.date.today().isoformat(), "rec_weight": REC_WEIGHT, "ifh_weight": IFH_WEIGHT, "adv_weight": ADV_WEIGHT, "hld_weight": HLD_WEIGHT,
            "cs_rate": {str(s): round(cs_rate[s], 4) for s in SEASONS}, "grade": [GRADE_MEAN, GRADE_SD], "norm": norm,
            "qual": {str(s): {"tg": scanned[s]["tg"], "inn": math.ceil(Q_FRAC * INN_PER_GAME * scanned[s]["tg"]),
                              "p_outs": math.ceil(P_OUTS_PER_GAME * scanned[s]["tg"])} for s in SEASONS}, "seasons": {}}
@@ -290,7 +311,7 @@ def main():
                     lst.append({"pid": r["pid"], "n": r["n"], "l": r["last"], "tm": r["tm"], "q": 1 if is_q else 0,
                                 "g": round(grade[id(r)], 1) if is_q else None, "sc": round(raw(r), 2), "adj": round(adj[id(r)], 2),
                                 "o": r["outs"], "air": r["air"], "solo": r["solo"], "rec": r["rec"], "csp": r["csp"],
-                                "a": r["a"], "dp": r["dp"], "cs": r["cs"], "sb": r["sb"], "ifh": r["ifh"],
+                                "a": r["a"], "dp": r["dp"], "cs": r["cs"], "sb": r["sb"], "ifh": r["ifh"], "adv": r["adv"], "hld": r["hld"],
                                 "psb": r["psb"], "pcs": r["pcs"], "k": r["k"], "tie": tied})
                 bypos[pos] = {"rows": lst, "min_o": min_outs(season, pos)}
             lgs[lg] = bypos
