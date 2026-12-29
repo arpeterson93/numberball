@@ -9,7 +9,7 @@ Score at each position (then graded: 50 = the average qualified player at that p
     pitchers   strikeouts per 6 innings (K/6); their fielding stats are shown but do not count
     catchers   caught stealings above the league rate (CS - rate x attempts); their fielding stats are shown but do not count
     others     air + solo + cover putouts + REC x 1/4 + assists + 1/2 double plays - 1 per infield single fielded (outfielders also
-               + 1/4 per HLD and - 1 per ADV: see ADV_WEIGHT), minus what an average
+               + 1 per HLD and - 1 per ADV: see ADV_WEIGHT), minus what an average
                player at the position scores in the same innings (so it is points above average)
 REC (a putout for receiving a throw) counts a quarter (REC_WEIGHT): the receiver mostly finishes a play a teammate made, and a first baseman
 gets one on most grounders; the advanced fielding metrics (UZR) do not credit first basemen for receiving at all.
@@ -39,7 +39,7 @@ REC_WEIGHT = 0.25
 # the outfielder caught is ADV (a runner advanced or scored: SacF, DSacF, DFO) in any state, and HLD only when a plain FO could have been one of
 # them: fewer than 2 outs, a runner on 2nd, 3rd empty. (Any runner on 3rd with fewer than 2 out is always a sac fly, no plain FO in that state.)
 ADV_WEIGHT = 1.0
-HLD_WEIGHT = 0.25
+HLD_WEIGHT = 1.0
 ADV_RESULTS = ("SacF", "DSacF", "DFO")
 OUTFIELD = ("LF", "CF", "RF")
 # Qualifying (MLN Reference's PA qualifier, 2.067 per team game, is about 60% of a full-time regular's PA). Fielders: a regular spends about
