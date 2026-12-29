@@ -132,7 +132,8 @@ def credits(play: dict, chain, air: bool):
 # Later builds only add the stored games up. Games still in progress are left out until they finish. If the animation's fielding logic
 # changes, run with --refresh (the workflow has a "refresh_fielding" input) or bump STORE_VERSION to work every game out again.
 STORE_DIR = "fielding"
-STORE_VERSION = 3   # 3: fly-ball catcher chosen with each fielder's own speed, and air-ball spray pulled in before the physics (who catches a fly ball changed)
+STORE_VERSION = 4   # 4: who covers second chosen by a race (not the spray side), so some infield assists/putouts moved between 2B and SS
+# 3: fly-ball catcher chosen with each fielder's own speed, and air-ball spray pulled in before the physics (who catches a fly ball changed)
 # (2: first baseman flips to the covering pitcher only once the ball reaching him is counted (3-1 plays now exist))
 
 

@@ -9245,9 +9245,51 @@
     }
     if (base === "2B") {
       if (OUTFIELD_POSITIONS[fielderPos]) return fielderPos === "LF" ? "2B" : "SS";
-      return angle < 45 ? "2B" : "SS";
+      var side = angle < 45 ? "2B" : "SS";
+      return secondCoverOn ? secondBaseCover(side, fielderPos, m, flight) : side;
     }
     return fielderPos;
+  }
+
+  /* Who takes the play at second when an INFIELDER fielded it (Alex's ask: not a fixed spray-side rule, but who would
+     really get the out first). The candidates are the second baseman and the shortstop, the shortstop or second baseman
+     himself included when he is the one with the ball:
+       - the fielder covering his own bag: the ball is already in his hand once it is fielded, so he needs to run from the
+         fielded point to the bag and touch it (FIRST_BASE_TOUCH_MS, the same glove-to-touch allowance first base uses);
+       - the other one: breaks at contact from his own start spot, and the throw leaves THROW_DELAY_MS after the ball is
+         fielded at the thrower's own arm speed, so the out is made when the later of the two (ball, covering man) gets there.
+     The quicker one covers; a tie (or no geometry to race) keeps the old spray-side pick, so a routine play where both are
+     ready in time reads the way it always did and only the plays the old rule got visibly wrong change. */
+  var secondCoverOn = true, secondCoverLog = null;
+  var SECOND_COVER_SELF_PACE = 0.75;
+  function secondBaseCover(sidePick, fielderPos, m, flight) {
+    if (!m || !flight || flight.fielder !== fielderPos) return sidePick;
+    var origin = fieldedPoint(flight);
+    if (origin.x == null || origin.y == null || !isFinite(origin.x) || !isFinite(origin.y)) return sidePick;
+    var bag = BASE_POS_FT["2B"];
+    var fieldedAtMs = fieldedMs(flight);
+    var throwMs = fieldedAtMs + THROW_DELAY_MS +
+      throwDrawMsForFt(Math.hypot(bag.x - origin.x, bag.y - origin.y), (THROW_SPEED_BY_POS[fielderPos] || {}).mph);
+    var cands = [sidePick, sidePick === "2B" ? "SS" : "2B"], best = null, bestMs = Infinity;
+    secondCoverLog = { throwMs: throwMs, fieldedMs: fieldedAtMs, distFt: Math.hypot(bag.x - origin.x, bag.y - origin.y), times: {} };
+    cands.forEach(function (pos) {
+      var ms;
+      if (pos === fielderPos) {
+        // already moving when he fields it (a standing start would charge a short step a full acceleration), so a steady
+        // fraction of his own top pace over the distance rather than a ramp-up from zero
+        ms = fieldedAtMs + FIRST_BASE_TOUCH_MS +
+          Math.hypot(bag.x - origin.x, bag.y - origin.y) / (fielderProfile(m, pos, "run").topSpeedFtPerS * SECOND_COVER_SELF_PACE) * 1000;
+      } else {
+        var anchor = fielderStartAnchorFt(pos, flight, m);
+        if (!anchor || !isFinite(anchor.x) || !isFinite(anchor.y)) return;
+        var arriveMs = CHARGE_REACTION_S * 1000 +
+          arrivalTimeS(Math.hypot(bag.x - anchor.x, bag.y - anchor.y), fielderProfile(m, pos, "run")) * 1000;
+        ms = Math.max(throwMs, arriveMs);
+      }
+      secondCoverLog.times[pos] = ms;
+      if (ms < bestMs - 1e-6) { bestMs = ms; best = pos; }
+    });
+    return best || sidePick;
   }
 
   // import_BRC.csv's optional Resp_1B/Resp_2B/Resp_3B/Resp_SS columns
@@ -10814,6 +10856,8 @@
     // read by the page itself.
     setProbeFlightTables: function (tables) { data.meta.flight = tables; },
     sprayOffset: sprayOffset,
+    setSecondCover: function (on) { secondCoverOn = !!on; },
+    lastSecondCover: function () { return secondCoverLog; },
     setSprayCompensation: function (on, inner, outer, also) { sprayCompOn = !!on; sprayInner = inner == null ? SPRAY_INNER_SCALE : inner; sprayOuter = outer == null ? SPRAY_OUTER_SCALE : outer; sprayAlso = also || null; },
     applyAirPositionOverride: applyAirPositionOverride,
     resolveHitPickup: resolveHitPickup,
