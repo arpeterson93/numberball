@@ -7978,6 +7978,7 @@
   // real fielded-point geometry to race with (a minimal/synthetic test
   // fixture, not a real resolved play) - every real play reaches this with
   // fieldedDistFt already set by resolveGrounderInterception.
+  var FIRST_BASE_TOUCH_MS = 150;
   function firstBaseCoverage(m, flight) {
     if (!flight || flight.fielder !== "1B" || flight.archetype !== "grounder") return "1B";
     if (!m) return flight.angle === 77 ? "P" : "1B";
@@ -7987,7 +7988,13 @@
     }
     var baseFt = BASE_POS_FT["1B"];
     var distFt = Math.hypot(baseFt.x - originFt.x, baseFt.y - originFt.y);
-    var returnMs = arrivalTimeS(distFt, fielderProfile(m, "1B", "run")) * 1000;
+    // The batter's arrival is measured from contact, so 1B's clock has to
+    // start at contact too: the ball's own travel to him (fieldedMs) plus a
+    // short glove-to-touch allowance, then the run back. Without that the
+    // race only counted the return leg (median ~1s short), and the pitcher
+    // never covered in S11-S13 (0 of 244 first-base grounder outs in S12).
+    var returnMs = fieldedMs(flight) + FIRST_BASE_TOUCH_MS +
+      arrivalTimeS(distFt, fielderProfile(m, "1B", "run")) * 1000;
     var margin = targetMarginMs("forceOut", m.diff);
     return (returnMs <= batterFirstArrivalMs(m) - margin) ? "1B" : "P";
   }
@@ -8360,6 +8367,33 @@
      no new lead constant; a COVER_LEAD_MS beat is the named future lever
      if plays read as photo-finish, not added speculatively.
      Returns { plan: plan, adjustments: [...] } for the debug trail. */
+  // How long after the ball lands the receiver may still be on his way to the bag: only the pitcher covering first, who catches
+  // the flip on the run a few feet short of the bag and carries on through it (PITCHER_COVER_CATCH_LEAD_MS). Every other
+  // receiver has to be there by the time the ball lands.
+  function runningCoverSlackMs(entry, leg) {
+    return entry && entry.pos === "P" && leg && leg.kind === "base" && leg.base === "1B" ? PITCHER_COVER_CATCH_LEAD_MS : 0;
+  }
+  // Where the running pitcher's glove is (SVG) tMs after contact: his own curved cover run (the plan entry's legs, same pacing the
+  // token uses), interpolated linearly between waypoints exactly as the keyframes are, held at the bag once he is there.
+  function pitcherGlovePointSvg(m, entry, tMs) {
+    if (!entry || !entry.legs || !entry.legs.length) return null;
+    var anchor = entry.anchor || FIELDER_ANCHORS_FT[entry.pos];
+    if (!anchor) return null;
+    var pacing = fielderMovePacing(m, entry.pos, entry.legs, entry.startMs, null, entry.profileKind, entry.paceScaleOverride);
+    var prev = ftToSvg(anchor.x, anchor.y);
+    var el = tMs - pacing.delayMs;
+    if (el <= 0) return prev;
+    for (var i = 0; i < entry.legs.length; i++) {
+      var to = entry.legs[i].toSvg, d = pacing.durs[i] || 0;
+      if (el <= d) {
+        var f = d > 0 ? el / d : 1;
+        return { x: prev.x + (to.x - prev.x) * f, y: prev.y + (to.y - prev.y) * f };
+      }
+      el -= d;
+      prev = to;
+    }
+    return prev;
+  }
   function reconcileCoverage(m, flight, plan, schedule) {
     var adjustments = [];
     if (!plan || !schedule || !schedule.length) return { plan: plan, adjustments: adjustments };
@@ -8398,7 +8432,7 @@
         var naturalCoverMsForArrival = fielderLegDurationsMs(m, entry.pos, coverOnlyLeg, "run")[0];
         entry.arrivalMs = schedule[0].startMs + naturalCoverMsForArrival;
       }
-      var deficit = entry.arrivalMs - leg.endMs;
+      var deficit = entry.arrivalMs - (leg.endMs + runningCoverSlackMs(entry, leg));
       if (deficit <= 0) return;
 
       // 1. coverEarlyBreak - reduce the entry's own startMs (the
@@ -8466,7 +8500,7 @@
         entry.arrivalMs = pacing.delayMs + pacing.totalMs;
       }
 
-      var residual = Math.max(0, entry.arrivalMs - leg.endMs);
+      var residual = Math.max(0, entry.arrivalMs - (leg.endMs + runningCoverSlackMs(entry, leg)));
       if (residual > 0.5) {
         adjustments.push({
           knob: "coverCompress", who: entry.pos, ms: Math.round(residual),
@@ -8549,7 +8583,7 @@
         var receiverDeadlineMs = {};
         schedule.forEach(function (leg) {
           var receiver = receiverForLeg(plan, leg);
-          if (receiver) receiverDeadlineMs[receiver.pos] = leg.endMs;
+          if (receiver) receiverDeadlineMs[receiver.pos] = leg.endMs + runningCoverSlackMs(receiver, leg);
         });
         plan.forEach(function (e) {
           if (moving[e.pos]) return;
@@ -9844,7 +9878,11 @@
      the same runners; two separately-computed arrival lookups would
      eventually disagree). null/omitted = uncapped, today's contestedSafe-
      final behavior unchanged. */
-  var COVER_SET_MS = 120;   // receiver's set-and-show-target beat before the throw is released (null = landing floor only)
+  // The flip may land before the pitcher's foot reaches the bag, as long as he is no more than this far from it along his path
+  // (he keeps running through and touches it); the allowed head start is that distance at a sprint.
+  var PITCHER_COVER_CATCH_FT = 4;
+  var PITCHER_COVER_CATCH_LEAD_MS = PITCHER_COVER_CATCH_FT / RUNNER_SPRINT_FT_PER_S * 1000;
+  var COVER_SET_MS = 120;  // receiver's set-and-show-target beat before the throw is released (null = landing floor only)
   function applyReceiverFloors(schedule, plan, capByIdx) {
     if (!plan || !schedule || !schedule.length) return [];
     var adjustments = [];
@@ -9860,7 +9898,15 @@
       // not merely before it lands. Same bounded shift as the landing floor
       // below: the out-margin cap (capByIdx) still wins, so a tight play keeps
       // today's timing and only a play with slack waits for its receiver.
-      if (leg.kind === "base" && COVER_SET_MS != null) need = Math.max(need, receiver.arrivalMs + COVER_SET_MS - leg.startMs);
+      // The pitcher covering first (3-1) is the exception: he is still
+      // running when the first baseman throws, and catches it on the move
+      // right as he reaches (or just before he touches) the bag - bang-bang,
+      // Alex's call. So no wait-for-set release floor; the ball only has to
+      // land no earlier than PITCHER_COVER_CATCH_LEAD_MS before he gets there
+      // (about 4 ft short of the bag on his path, then he runs through it).
+      var runningCover = leg.kind === "base" && leg.base === "1B" && receiver.pos === "P";
+      if (runningCover) need = receiver.arrivalMs - PITCHER_COVER_CATCH_LEAD_MS - leg.endMs;
+      else if (leg.kind === "base" && COVER_SET_MS != null) need = Math.max(need, receiver.arrivalMs + COVER_SET_MS - leg.startMs);
       if (need <= 0) continue;
       var shift = need;
       if (capByIdx) {
@@ -10210,6 +10256,20 @@
     // of its own - landing later than asked is always safe, never wrong.
     var chainPlan = chainMoverPlan(m, flight, moves);
     scheduleAdjustments = scheduleAdjustments.concat(applyReceiverFloors(schedule, chainPlan, chain.capByIdx));
+    // A flip to the pitcher covering first is thrown to his glove, wherever
+    // he is on his run when it arrives (a few feet short of the bag), not to
+    // the bag itself - aimSvg overrides the base in throwHtml.
+    schedule.forEach(function (leg) {
+      var receiver = receiverForLeg(chainPlan, leg);
+      if (!receiver || !runningCoverSlackMs(receiver, leg)) return;
+      var glove = pitcherGlovePointSvg(m, receiver, leg.endMs);
+      if (!glove) return;
+      leg.aimSvg = glove;
+      // He carries the ball the last few feet and touches the bag with it: that touch, not the catch, is the out.
+      var pacing = fielderMovePacing(m, receiver.pos, receiver.legs, receiver.startMs, null, receiver.profileKind, receiver.paceScaleOverride);
+      var touchMs = pacing.delayMs + pacing.totalMs;
+      if (touchMs > leg.endMs) leg.touchMs = touchMs;
+    });
     // Task 4, section 4.2: the slow-charge knob fired inside
     // resolveGrounderInterception, long before this schedule ever existed -
     // surfaced here purely for the debug trail's own completeness (1.1's
@@ -10264,7 +10324,7 @@
   function outThrowEndByBase(m, moves, flight) {
     var schedule = throwSchedule(m, moves, flight);
     var map = {};
-    schedule.forEach(function (t) { if (t.out) map[t.base] = t.endMs; });
+    schedule.forEach(function (t) { if (t.out) map[t.base] = t.touchMs != null ? t.touchMs : t.endMs; });
     return map;
   }
 
@@ -10414,7 +10474,8 @@
       // Task 8.3: a position/cutoff leg's endpoint is its own derived spot
       // (schedule's own toFt, single-sourced from throwSchedule - never
       // recomputed here), not a named base.
-      var to = t.base === "HOME" ? SCENE_BASES.HOME
+      var to = t.aimSvg ? t.aimSvg
+        : t.base === "HOME" ? SCENE_BASES.HOME
         : t.base ? SCENE_BASES[t.base]
         : (t.toFt ? ftToSvg(t.toFt.x, t.toFt.y) : null);
       if (!to) return "";
@@ -10433,7 +10494,15 @@
       // (its own fadeAtMs comment).
       var next = schedule[i + 1];
       var fadeAtMs = next ? next.startMs + delay : null;
+      // Caught on the run by the covering pitcher: the thrown ball is handed off at the catch to one that rides his glove
+      // (straight to the bag, the same pace as the last stretch of his run) until he touches the bag with it.
+      var carry = t.aimSvg && t.touchMs != null && t.base && SCENE_BASES[t.base];
+      if (carry) fadeAtMs = t.endMs + delay;
       var html = throwLineHtml(origin.x, origin.y, to.x, to.y, cls, t.startMs + delay, t.drawMs, fadeAtMs, t.out);
+      if (carry) {
+        var bag = SCENE_BASES[t.base];
+        html += throwLineHtml(to.x, to.y, bag.x, bag.y, cls, t.endMs + delay, t.touchMs - t.endMs, next ? next.startMs + delay : null, false);
+      }
       origin = to;   // next throw relays from here (A5)
       return html;
     }).join("");
@@ -10749,7 +10818,7 @@
     arrivalTimeS: arrivalTimeS, legDurationsMs: legDurationsMs,
     fielderProfile: fielderProfile, throwProfile: throwProfile,
     chargeFielderArriveS: chargeFielderArriveS,
-    pitcherCover1BArrivalMs: pitcherCover1BArrivalMs, pitcherCover1BLegs: pitcherCover1BLegs,
+    PITCHER_COVER_CATCH_LEAD_MS: PITCHER_COVER_CATCH_LEAD_MS, pitcherCover1BArrivalMs: pitcherCover1BArrivalMs, pitcherCover1BLegs: pitcherCover1BLegs,
     firstBaseCoverage: firstBaseCoverage,
     fielderLegDurationsMs: fielderLegDurationsMs, movingFielderTokenHtml: movingFielderTokenHtml,
     fielderMovePacing: fielderMovePacing, reconcileCoverage: reconcileCoverage,

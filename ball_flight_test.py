@@ -1283,14 +1283,15 @@ def main() -> None:
                   coverage: KMFlight.firstBaseCoverage(m, flight),
                   scheduleEndMs: schedule[schedule.length - 1].endMs,
                   pitcherArrivalMs: KMFlight.pitcherCover1BArrivalMs(m),
+                  catchLeadMs: KMFlight.PITCHER_COVER_CATCH_LEAD_MS,
                   adjustments: schedule.adjustments.map(function (a) { return a.knob; }),
                 };
             }"""
         )
         check("3-1 fixture: 1B still fields it", pfp31["fielder"], "1B")
         check("3-1 fixture: pitcher still covers", pfp31["coverage"], "P")
-        check("general floor: throw's final endMs >= pitcher's own arrival at 1B (never beats the covering token)",
-              pfp31["scheduleEndMs"] >= pfp31["pitcherArrivalMs"] - 0.5, True)
+        check("general floor: throw's final endMs >= pitcher's own arrival at 1B minus the ~4ft catch-on-the-run allowance",
+              pfp31["scheduleEndMs"] >= pfp31["pitcherArrivalMs"] - pfp31["catchLeadMs"] - 0.5, True)
         print(f"  scheduleEndMs={pfp31['scheduleEndMs']:.1f} pitcherArrivalMs={pfp31['pitcherArrivalMs']:.1f} "
               f"adjustments={pfp31['adjustments']}")
 
