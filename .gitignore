@@ -10,6 +10,8 @@ roster_maturity/data/
 docs/data/*.json
 # ...except the range calculator's player builds snapshot (tools/export_calculator_data.py; needs Supabase, so refresh it by hand)
 !docs/data/builds.json
+# ...and the Gold Glove leaderboards snapshot (gold_glove_build.py, about 10 minutes in a browser; rebuild by hand, e.g. when S13 finishes)
+!docs/data/gold_glove.json
 docs/data/push_icons/
 
 # Local preview builds (key_moments_build.py --sheet-id/--out-dir) used to
