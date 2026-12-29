@@ -187,7 +187,7 @@ tr.nq td b{font-weight:600}
   var POS_NAME = {UTIL: "Utility", P: "Pitcher", C: "Catcher", "1B": "First base", "2B": "Second base", "3B": "Third base", SS: "Shortstop", LF: "Left field", CF: "Center field", RF: "Right field"};
   var LG_NAME = {GL: "Galactic League", LL: "Liberty League"};
   // card centers on the 1500 x 1290 poster, and the field anchors (460 x 335 field art, scaled by K, shifted down FY)
-  var CARD = {UTIL: [1235, 1090], LF: [410, 410], CF: [750, 350], RF: [1090, 410], SS: [580, 565], "2B": [920, 565], "3B": [400, 740], "1B": [1100, 740], P: [750, 845], C: [750, 1065]};
+  var CARD = {UTIL: [1235, 1030], LF: [410, 410], CF: [750, 350], RF: [1090, 410], SS: [580, 575], "2B": [920, 575], "3B": [400, 740], "1B": [1100, 740], P: [750, 845], C: [750, 1065]};
   var ANCH = {"C": [230, 293.11], "3B": [161.8, 191.03], "SS": [202.27, 160.16], "P": [230, 222.31], "2B": [258.41, 157.15], "1B": [294.99, 195.31], "LF": [130.62, 99.84], "CF": [230, 86.94], "RF": [329.38, 99.84]};
   var K = 1500 / 460, FY = 70;
   var used = {}, data = null, state = {s: "13", lg: "GL", style: "team", pos: null};
@@ -213,10 +213,12 @@ tr.nq td b{font-weight:600}
   }
 
   function k6(r) { return r.o ? 6 * r.k / (r.o / 3) : 0; }
-  function utilTokens(r) {
-    var t = r.pos.slice(0, 4).map(function (x) { return x[0] + " " + inn(x[1]); });
-    t[t.length - 1] += " INN";
-    return t;
+  function utilLines(r) {
+    var st = [["AIR", "air"], ["SOLO", "solo"], ["REC", "rec"], ["A", "a"], ["DP", "dp"]].filter(function (x) { return r.st[x[1]]; }).map(function (x) { return x[0] + " " + r.st[x[1]]; });
+    if (r.st.ifh) st.push("IFH \u2212" + r.st.ifh);
+    while (st.length > 1 && st.join(" \u00b7 ").length > 33) st.pop();   // the card has room for one stat line; the modal has the positions
+    var ps = [inn(r.o) + " INN"].concat(r.pos.slice(0, 3).map(function (x) { return x[0] + " " + inn(x[1]); }));
+    return [st.join(" \u00b7 "), ps.join(" \u00b7 ")];
   }
   function tokens(r, pos) {
     var t = [];
@@ -244,7 +246,7 @@ tr.nq td b{font-weight:600}
   function cardHtml(season, lg, pos) {
     var lb = pos === "UTIL" ? (season.util && season.util.lg[lg]) : season.lg[lg][pos]; if (!lb || !lb.rows.length || !lb.rows[0].q) return "";
     var r = lb.rows[0], t = season.teams[r.tm] || {}, c = CARD[pos];
-    var ls = lines(pos === "UTIL" ? utilTokens(r) : tokens(r, pos));
+    var ls = pos === "UTIL" ? utilLines(r) : lines(tokens(r, pos));
     var fs = Math.min(34, Math.floor(216 / (Math.max(r.l.length, 1) * 0.6)));
     var st = "left:" + ((c[0] - 160) / 15) + "%;top:" + ((c[1] - 75) / 12.9) + "%;" + (state.style === "team" ? teamStyle(t) : "");
     return '<button class="gg-card" data-pos="' + pos + '" style="' + st + '" aria-label="' + esc(POS_NAME[pos] + ": " + r.n + ", grade " + Math.round(r.g) + ". Open leaderboard") + '">' +

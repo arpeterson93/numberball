@@ -163,8 +163,10 @@ def add_util(out):
                 for r in sv["lg"][lg].get(pos, {}).get("rows", []):
                     if pos not in sd:
                         continue
-                    d = by.setdefault(r["pid"], {"pid": r["pid"], "n": r["n"], "l": r["l"], "tm": r["tm"], "lg": lg, "pos": {}})
+                    d = by.setdefault(r["pid"], {"pid": r["pid"], "n": r["n"], "l": r["l"], "tm": r["tm"], "lg": lg, "pos": {}, "st": {}})
                     d["pos"][pos] = (r["o"], r["adj"] / sd[pos])
+                    for k in ("air", "solo", "rec", "a", "dp", "ifh"):
+                        d["st"][k] = d["st"].get(k, 0) + r[k]
             for d in by.values():
                 tot = sum(o for o, _ in d["pos"].values())
                 if tot >= min_o and sum(1 for o, _ in d["pos"].values() if o >= 3 * UTIL_FLOOR) >= 2:
@@ -180,7 +182,7 @@ def add_util(out):
             for i, d in enumerate(rows):
                 tied = (i > 0 and abs(rows[i - 1]["z"] - d["z"]) < 1e-9) or (i + 1 < len(rows) and abs(rows[i + 1]["z"] - d["z"]) < 1e-9)
                 lst.append({"pid": d["pid"], "n": d["n"], "l": d["l"], "tm": d["tm"], "q": 1,
-                            "g": round(GRADE_MEAN + GRADE_SD * (d["z"] - mu) / sdv, 1), "z": round(d["z"], 2), "o": d["o"], "tie": tied,
+                            "g": round(GRADE_MEAN + GRADE_SD * (d["z"] - mu) / sdv, 1), "z": round(d["z"], 2), "o": d["o"], "st": d["st"], "tie": tied,
                             "pos": [[pos, o, round(z, 2)] for pos, (o, z) in sorted(d["pos"].items(), key=lambda x: -x[1][0])]})
             res[lg] = {"rows": lst}
         sv["util"] = {"min_o": min_o, "floor_o": 3 * UTIL_FLOOR, "lg": res, "norm": {"mean": round(mu, 3), "sd": round(sdv, 3), "n": len(pool)}}
