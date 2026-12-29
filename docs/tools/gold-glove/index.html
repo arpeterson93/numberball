@@ -113,6 +113,9 @@ tr.win td:first-child{color:var(--gold);font-weight:700}
 td.sc{font-weight:700;font-size:15px}
 td.z{color:color-mix(in srgb,var(--muted) 55%,transparent)}
 td.neg{color:#c0392b}
+tr.sep td{background:var(--head,rgba(127,127,127,.12));color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding:6px 12px}
+tr.nq td{color:var(--muted)}
+tr.nq td b{font-weight:600}
 :root[data-theme="dark"] td.neg{color:#ff8a80}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) td.neg{color:#ff8a80}}
 .pl{display:flex;align-items:center;gap:8px}
@@ -192,6 +195,7 @@ td.neg{color:#c0392b}
   function $(id) { return document.getElementById(id); }
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
   function ip(o) { return Math.floor(o / 3) + "." + (o % 3); }
+  function inn(o) { return o % 3 ? ip(o) : String(o / 3); }
   function num(v) { return (Math.round(v * 10) / 10).toString(); }
 
   // ---- team colors (card style "team"): lift dark colors so they read on the dark card ----
@@ -207,15 +211,19 @@ td.neg{color:#c0392b}
       ";background:linear-gradient(135deg," + hex(mix) + ",#0d1b2a 70%)";
   }
 
+  function k6(r) { return r.o ? 6 * r.k / (r.o / 3) : 0; }
   function tokens(r, pos) {
     var t = [];
+    if (pos === "P") t.push("K/6 " + k6(r).toFixed(1), "K " + r.k);
     if (pos === "C") {
       t.push("CS " + r.cs);
       if (r.sb) t.push("SB " + r.sb);
       if (r.cs + r.sb) t.push(Math.round(100 * r.cs / (r.cs + r.sb)) + "%");
     }
-    [["AIR", "air"], ["SOLO", "solo"], ["REC", "rec"], ["A", "a"], ["DP", "dp"]].forEach(function (x) { if (r[x[1]]) t.push(x[0] + " " + r[x[1]]); });
-    if (r.ifh) t.push("IFH \u2212" + r.ifh);
+    if (pos !== "C" && pos !== "P") {
+      [["AIR", "air"], ["SOLO", "solo"], ["REC", "rec"], ["A", "a"], ["DP", "dp"]].forEach(function (x) { if (r[x[1]]) t.push(x[0] + " " + r[x[1]]); });
+      if (r.ifh) t.push("IFH \u2212" + r.ifh);
+    }
     t.push(ip(r.o) + " INN");
     return t;
   }
@@ -228,14 +236,14 @@ td.neg{color:#c0392b}
   }
 
   function cardHtml(season, lg, pos) {
-    var lb = season.lg[lg][pos]; if (!lb || !lb.rows.length) return "";
+    var lb = season.lg[lg][pos]; if (!lb || !lb.rows.length || !lb.rows[0].q) return "";
     var r = lb.rows[0], t = season.teams[r.tm] || {}, c = CARD[pos], a = ANCH[pos];
     var ls = lines(tokens(r, pos));
     var fs = Math.min(34, Math.floor(216 / (Math.max(r.l.length, 1) * 0.6)));
     var st = "left:" + ((c[0] - 160) / 15) + "%;top:" + ((c[1] - 75) / 12.9) + "%;" + (state.style === "team" ? teamStyle(t) : "");
-    return '<button class="gg-card" data-pos="' + pos + '" style="' + st + '" aria-label="' + esc(POS_NAME[pos] + ": " + r.n + ", score " + num(r.sc) + ". Open leaderboard") + '">' +
+    return '<button class="gg-card" data-pos="' + pos + '" style="' + st + '" aria-label="' + esc(POS_NAME[pos] + ": " + r.n + ", grade " + Math.round(r.g) + ". Open leaderboard") + '">' +
       (t.logo ? '<div class="lg"><img src="../../' + esc(t.logo) + '" alt="" loading="lazy"></div>' : "") +
-      '<div class="top"><span class="pos">' + pos + '</span><span class="tm">' + esc(r.tm || "") + '</span><span class="sc">' + num(r.sc) + "</span></div>" +
+      '<div class="top"><span class="pos">' + pos + '</span><span class="tm">' + esc(r.tm || "") + '</span><span class="sc">' + Math.round(r.g) + "</span></div>" +
       '<div class="tx"><div class="nm" style="font-size:calc(var(--u)*' + fs + ')">' + esc(r.l) + (r.tie ? "*" : "") + "</div>" +
       ls.map(function (x) { return '<div class="ln">' + esc(x) + "</div>"; }).join("") + "</div></button>";
   }
@@ -243,6 +251,7 @@ td.neg{color:#c0392b}
   function render() {
     if (!data) return;
     var season = data.seasons[state.s]; if (!season) return;
+    how();
     var lines_ = "", dots = "";
     POS.forEach(function (pos) {
       var c = CARD[pos], a = ANCH[pos], ax = a[0] * K, ay = a[1] * K + FY;
@@ -252,8 +261,8 @@ td.neg{color:#c0392b}
     $("stage").innerHTML = '<div class="poster"><div class="hd"><div class="k">MLN GAMEDAY</div><div class="t">Gold Glove Awards</div><div class="s">Season ' + state.s + " · " + LG_NAME[state.lg] + "</div></div>" +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="none" aria-hidden="true">' + lines_ + dots + "</svg>" +
       '<div class="cards">' + POS.map(function (p) { return cardHtml(season, state.lg, p); }).join("") + "</div>" +
-      '<div class="ft"><div>Big number = score. * Tied on score; more innings wins.</div>' +
-      "<div>AIR = caught in the air \u00b7 SOLO = unassisted \u00b7 REC = received a throw \u00b7 A = assists \u00b7 DP = double plays (\u00bd each) \u00b7 IFH = infield singles fielded (each one deducts a point) \u00b7 INN = innings at the position</div></div></div>";
+      '<div class="ft"><div>Big number = grade: 50 is the average qualified player at the position, 10 points = one standard deviation. * Tied on grade; more innings wins.</div>' +
+      "<div>K/6 = strikeouts per 6 innings \u00b7 CS = caught stealing \u00b7 AIR = caught in the air \u00b7 SOLO = unassisted \u00b7 REC = received a throw \u00b7 A = assists \u00b7 DP = double plays \u00b7 IFH = infield singles fielded \u00b7 INN = innings</div></div></div>";
     Array.prototype.forEach.call(document.querySelectorAll(".gg-card"), function (b) { b.addEventListener("click", function () { openModal(b.dataset.pos, b); }); });
   }
 
@@ -261,39 +270,43 @@ td.neg{color:#c0392b}
   var lastFocus = null;
   function openModal(pos, from) {
     state.pos = pos; if (from) lastFocus = from;
-    var season = data.seasons[state.s], lb = season.lg[state.lg][pos], isC = pos === "C";
-    $("m-title").innerHTML = esc(POS_NAME[pos]) + "<small>Season " + state.s + " · " + esc(LG_NAME[state.lg])+ "</small>";
+    var season = data.seasons[state.s], lb = season.lg[state.lg][pos], isC = pos === "C", isP = pos === "P";
+    $("m-title").innerHTML = esc(POS_NAME[pos]) + "<small>Season " + state.s + " · " + esc(LG_NAME[state.lg]) + "</small>";
     // only the stats this position can accumulate: a column shows if any player at the position has a nonzero value in any season loaded
-    var W = data.rec_weight === 0.5 ? "\u00bd" : data.rec_weight;
-    var C_ = [
+    var DEF = [
       {k: "air", h: "AIR", tip: "Putouts on balls caught in the air", f: "AIR"},
       {k: "solo", h: "SOLO", tip: "Unassisted putouts: took it and touched the bag or the runner himself", f: "SOLO"},
-      {k: "rec", h: "REC", tip: "Putouts for receiving a throw (counted at \u00d7" + W + ")", f: "REC \u00d7 " + W, rec: true},
+      {k: "rec", h: "REC", tip: "Putouts for receiving a throw (count \u00bc each)", f: "REC \u00d7 \u00bc", rec: true},
       {k: "a", h: "A", tip: "Assists", f: "A"},
-      {k: "dp", h: "DP", tip: "Double plays turned (\u00bd each in the score)", f: "\u00bd DP"},
-      {k: "csp", h: "COV", tip: "Cover putouts on a caught stealing: the fielder covering the base (SS at 2B, 3B at 3B, 1B at 1B, C at home)", f: "COV"}
+      {k: "dp", h: "DP", tip: "Double plays turned (\u00bd each)", f: "\u00bd DP"},
+      {k: "csp", h: "COV", tip: "Cover putouts on a caught stealing: the fielder covering the base (SS at 2B, 3B at 3B, 1B at 1B, C at home)", f: "COV"},
+      {k: "psb", h: "SB", tip: "Stolen bases allowed"},
+      {k: "pcs", h: "CS", tip: "Runners caught stealing against this pitcher"}
     ].filter(function (c) { return used[pos][c.k]; });
-    var catcher = isC ? [{k: "cs", h: "CS", tip: "Caught stealing"}, {k: "sb", h: "SB", tip: "Stolen bases allowed"},
-      {k: "csb", h: "CS+", tip: "Points for caught stealings above the league rate (negative when below it)", bonus: true}] : [];
-    var pitcher = pos === "P" && (used.P.psb || used.P.pcs) && data.sba_weight != null ? [{k: "psb", h: "SB", tip: "Stolen bases allowed"}, {k: "pcs", h: "CS", tip: "Runners caught stealing against this pitcher"},
-      {k: "sba", h: "SBA", tip: "Stolen bases allowed above the league rate for the attempts faced (each costs " + num(data.sba_weight) + " point; negative when below it)", cost: true}] : [];
+    var own = isP ? [{k: "k6", h: "K/6", tip: "Strikeouts per 6 innings: the pitcher's score", v: function (r) { return k6(r).toFixed(1); }},
+                     {k: "k", h: "K", tip: "Strikeouts"}]
+      : isC ? [{k: "cs", h: "CS", tip: "Caught stealing"}, {k: "sb", h: "SB", tip: "Stolen bases allowed"},
+               {k: "sc", h: "CS+", tip: "Caught stealings above the league rate (negative when below it): the catcher's score", signed: true}]
+      : [{k: "adj", h: "+/\u2212", tip: "Points above (or below) an average player at the position in the same innings", signed: true}];
     var hasIfh = used[pos].ifh;
-    $("m-note").textContent = "Score = " + C_.map(function (c) { return c.f; }).join(" + ") + (isC ? " + CS+" : "") + (pitcher.length ? " \u2212 SBA" : "") +
-      (hasIfh ? " \u2212 " + (data.ifh_weight === 1 ? "" : data.ifh_weight + " \u00d7 ") + "IFH" : "");
-    var head = [["#", ""], ["Player", ""], ["Score", "Total score"]].concat(C_.map(function (c) { return [c.h, c.tip]; }), catcher.concat(pitcher).map(function (c) { return [c.h, c.tip]; }),
-      hasIfh ? [["IFH", "Infield singles this player fielded (each one deducts from the score)"]] : [], [["INN", "Innings at the position"]]);
+    var min = lb.min_o ? inn(lb.min_o) + " INN" : "";
+    var note = isP ? "Grade = K/6, against the other qualified pitchers. The fielding stats are shown but don't count."
+      : isC ? "Grade = CS+ (caught stealings above the league rate), against the other qualified catchers. The fielding stats are shown but don't count."
+      : "Grade = " + DEF.map(function (c) { return c.f; }).join(" + ") + (hasIfh ? " \u2212 IFH" : "") + ", above the position average for the innings played.";
+    $("m-note").textContent = note + " 50 = the average qualified player, 10 points = one standard deviation. Qualify with " + min + ".";
+    var head = [["#", ""], ["Player", ""], ["Grade", "50 = the average qualified player at the position, 10 points = one standard deviation"]]
+      .concat(own.map(function (c) { return [c.h, c.tip]; }), DEF.map(function (c) { return [c.h, c.tip]; }),
+              hasIfh ? [["IFH", "Infield singles this player fielded"]] : [], [["INN", "Innings at the position"]]);
     function cell(v, cls) { return v ? "<td" + (cls ? ' class="' + cls + '"' : "") + ">" + v + "</td>" : '<td class="z">&ndash;</td>'; }
-    var rows = lb.rows.map(function (r, i) {
-      var t = season.teams[r.tm] || {};
-      var h = "<tr" + (i === 0 ? ' class="win"' : "") + "><td>" + (i === 0 ? '<svg class="glv" viewBox="0 0 272.83 266.38" role="img" aria-label="Gold Glove"><use href="#gg-glove" width="272.83" height="266.38"></use></svg>' : i + 1) + '</td><td><div class="pl">' + (t.logo ? '<img src="../../' + esc(t.logo) + '" alt="">' : "") +
-        "<b>" + esc(r.n) + "</b><span>" + esc(r.tm || "") + "</span></div></td><td class=\"sc\">" + r.sc.toFixed(1) + (r.tie ? "*" : "") + "</td>";
-      C_.forEach(function (c) { h += c.rec && r.rec ? '<td title="counts as ' + num(r.recw) + '">' + r.rec + "</td>" : cell(r[c.k]); });
-      catcher.forEach(function (c) {
-        h += c.bonus ? (r.csb ? '<td class="' + (r.csb < 0 ? "neg" : "") + '">' + (r.csb > 0 ? "+" : "") + num(r.csb) + "</td>" : '<td class="z">&ndash;</td>') : cell(r[c.k]);
-      });
-      pitcher.forEach(function (c) {
-        h += c.cost ? (r.sba ? '<td class="' + (r.sba > 0 ? "neg" : "") + '">' + num(r.sba) + "</td>" : '<td class="z">&ndash;</td>') : cell(r[c.k]);
-      });
+    function signed(v) { return v ? '<td class="' + (v < 0 ? "neg" : "") + '">' + (v > 0 ? "+" : "\u2212") + num(Math.abs(v)) + "</td>" : '<td class="z">&ndash;</td>'; }
+    var shown = 0, rows = lb.rows.map(function (r, i) {
+      var t = season.teams[r.tm] || {}, h = "";
+      if (!r.q && !shown++) h += '<tr class="sep"><td colspan="' + head.length + '">Not qualified (under ' + min + ")</td></tr>";
+      h += "<tr" + (i === 0 && r.q ? ' class="win"' : r.q ? "" : ' class="nq"') + "><td>" + (r.q ? (i === 0 ? '<svg class="glv" viewBox="0 0 272.83 266.38" role="img" aria-label="Gold Glove"><use href="#gg-glove" width="272.83" height="266.38"></use></svg>' : i + 1) : "") +
+        "</td><td><div class=\"pl\">" + (t.logo ? '<img src="../../' + esc(t.logo) + '" alt="" loading="lazy">' : "") +
+        "<b>" + esc(r.n) + "</b><span>" + esc(r.tm || "") + "</span></div></td><td class=\"sc\">" + (r.q ? r.g.toFixed(1) + (r.tie ? "*" : "") : "&ndash;") + "</td>";
+      own.forEach(function (c) { h += c.signed ? signed(r[c.k]) : cell(c.v ? c.v(r) : r[c.k]); });
+      DEF.forEach(function (c) { h += c.rec && r.rec ? '<td title="counts as ' + num(r.rec / 4) + '">' + r.rec + "</td>" : cell(r[c.k]); });
       return h + (hasIfh ? (r.ifh ? '<td class="neg">\u2212' + r.ifh + "</td>" : '<td class="z">&ndash;</td>') : "") + "<td>" + ip(r.o) + "</td></tr>";
     }).join("");
     $("m-body").innerHTML = "<table><thead><tr>" + head.map(function (h) { return '<th title="' + esc(h[1]) + '">' + h[0] + "</th>"; }).join("") + "</tr></thead><tbody>" + rows + "</tbody></table>";
@@ -339,12 +352,13 @@ td.neg{color:#c0392b}
     history.replaceState(null, "", "?" + p.toString());
   }
   function how() {
+    var q = data.qual[state.s] || {};
     $("how").innerHTML = "<summary>How the score works</summary>" +
-      "<p>Every out in every final regular-season game is traced through the same fielder logic the Gameday replay uses, so each putout is classed as <b>AIR</b> (caught in the air), <b>SOLO</b> (took it and touched the bag or runner himself) or <b>REC</b> (received a throw). Assists, double plays, innings and caught stealings come from the Fielding stats.</p>" +
-      "<ul><li>Score = AIR + SOLO + COV + REC × ½ + A + ½ DP − IFH (each infield single fielded costs " + data.ifh_weight + " point" + (data.ifh_weight === 1 ? "" : "s") + ").</li>" +
-      "<li>A putout for receiving a throw counts half: the receiver mostly finishes a play a teammate made, and a first baseman gets one on most grounders.</li>" +
-      "<li>Catchers: strikeout putouts never count, and caught stealings above the league rate count double.</li>" +
-      (data.sba_weight != null ? "<li>Pitchers: stolen bases allowed above the league rate for the attempts they faced cost " + num(data.sba_weight) + " point each (SBA); below the rate earns it back.</li>" : "") +
+      "<p>Every out in every final regular-season game is traced through the same fielder logic the Gameday replay uses, so each putout is classed as <b>AIR</b> (caught in the air), <b>SOLO</b> (took it and touched the bag or runner himself) or <b>REC</b> (received a throw), and each infield single is charged to the fielder who got to the ball. The big number on each card is a <b>grade</b>: 50 is the average qualified player at the position and every 10 points is one standard deviation, so a 70 means the same thing at every position.</p>" +
+      "<ul><li>Pitchers and catchers are the only fielders who can change a game defensively in MLN, so their grade is built from that alone: <b>K/6</b> (strikeouts per 6 innings) for pitchers, <b>CS+</b> (caught stealings above the league rate for the attempts faced) for catchers. Their fielding stats are shown but don't count.</li>" +
+      "<li>Everyone else is graded on a counting formula: AIR + SOLO + COV + REC × ¼ + A + ½ DP − IFH, measured against what an average player at the position scores in the same innings (the +/− column). It is a made-up score, since fielding skill doesn't exist in this game: it rewards who stood where the balls went.</li>" +
+      "<li>REC counts a quarter: the receiver mostly finishes a play a teammate made, and a first baseman gets one on most grounders. The advanced fielding metrics (UZR) don't credit first basemen for receiving at all.</li>" +
+      "<li>Qualifying: " + (q.inn || "?") + " innings at the position for fielders (40% of " + (q.tg || "?") + " team games × 6 innings: MLN Reference's hitter qualifier is 60% of a full-time regular's plate appearances, and a regular spends about two thirds of his innings at one position), " + (q.p_outs ? ip(q.p_outs) : "?") + " IP for pitchers (1.25 per team game). Players under the line are listed below the line, ungraded.</li>" +
       "<li>Infield singles fielded: the fielder who got to the ball and did not make the out (the receiver at first is not charged).</li>" +
       "</ul>";
   }

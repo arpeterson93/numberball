@@ -5,21 +5,25 @@ Chromium (fielding_build.Chains): for every out of every final regular-season ga
 alone, or received a throw; and for every infield single, which fielder got to the ball. Assists, double plays, innings and
 caught-stealing counts come from the per-game store fielding_build.py already keeps (fielding/sNN.json).
 
-Score (per player, per position he played):
-    air + solo + cover putouts + REC x 0.5 + assists + 1/2 double plays
-    catchers: + 2 x (caught stealings - league caught-stealing rate x attempts); strikeout putouts never count
-    minus 1 per infield single he fielded (IFH_WEIGHT)
-REC (a putout for receiving a throw) counts half (REC_WEIGHT): the receiver mostly finishes a play a teammate made, and a first baseman gets
-one on most grounders, so at full weight his award would mostly measure how many grounders his infielders handled.
-Every player who recorded an out at a position is ranked there (no innings minimum: the score is all counting stats, so a part-timer cannot
-out-score a regular on volume). Ties on score go to more innings.
+Score at each position (then graded: 50 = the average qualified player at that position, +/-10 per standard deviation, the 20-80 scale):
+    pitchers   strikeouts per 6 innings (K/6); their fielding stats are shown but do not count
+    catchers   caught stealings above the league rate (CS - rate x attempts); their fielding stats are shown but do not count
+    others     air + solo + cover putouts + REC x 1/4 + assists + 1/2 double plays - 1 per infield single fielded, minus what an average
+               player at the position scores in the same innings (so it is points above average)
+REC (a putout for receiving a throw) counts a quarter (REC_WEIGHT): the receiver mostly finishes a play a teammate made, and a first baseman
+gets one on most grounders; the advanced fielding metrics (UZR) do not credit first basemen for receiving at all.
+Only qualified players are graded and ranked (Q_FRAC): fielders need 40% of a season's team games x 6 innings (MLN Reference's hitter qualifier is
+60% of a full-time regular's PA, and a regular spends about two thirds of his innings at one position), pitchers 1.25 IP per team game.
+Ties on the grade go to more innings.
 
 Takes about 10 minutes (every final game of S11-S13 is worked out in the browser). Run from the repo root:  python gold_glove_build.py
 """
 import collections
 import datetime
 import json
+import math
 import os
+import statistics
 import sys
 
 import career_build as cb
@@ -28,8 +32,13 @@ import fielding_build as fb
 SEASONS = (11, 12, 13)
 POS = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]
 IFH_WEIGHT = 1.0
-REC_WEIGHT = 0.5
-SBA_WEIGHT = 1.0   # pitchers: points lost per stolen base allowed above the league rate for the attempts they faced
+REC_WEIGHT = 0.25
+# Qualifying (MLN Reference's PA qualifier, 2.067 per team game, is about 60% of a full-time regular's PA). Fielders: a regular spends about
+# two thirds of that at one position, so 60% x 2/3 = 40% of the season's team games x 6 innings. Pitchers: MLN Reference's 1.25 IP per team game.
+Q_FRAC = 0.40
+INN_PER_GAME = 6
+P_OUTS_PER_GAME = 3.75
+GRADE_MEAN, GRADE_SD = 50, 10   # the scouting 20-80 scale: 50 = the average qualified player at the position, 10 = one standard deviation
 OUT_PATH = os.path.join(cb.DATA, "gold_glove.json")
 
 IFH_JS = """(a) => {
@@ -87,6 +96,7 @@ def scan():
         tables = meta["flight"]
         cnt = collections.defaultdict(collections.Counter)
         team = collections.defaultdict(collections.Counter)
+        played = collections.defaultdict(set)   # team abbr -> final regular-season game codes (the season's team-game count)
         for session in meta["sessions"]:
             if session in post:
                 continue
@@ -108,12 +118,16 @@ def scan():
                 ifh = [m for m in gp if m["result"] == "IF1B"]
                 ifh_pos = chains.page.evaluate(IFH_JS, {"plays": ifh, "tables": tables}) if ifh else []
                 ifh_at = {id(m): p for m, p in zip(ifh, ifh_pos)}
+                played[gp[0].get("away_team_abbr")].add(code)
+                played[gp[0].get("home_team_abbr")].add(code)
                 for m in gp:
                     d = m.get("defense") or {}
                     ids = {pos: fb.pid_of(d[pos], by_name) for pos in fb.POSITIONS if d.get(pos)}
                     res = m.get("result")
                     if ids.get("P") and (res in fb.STEAL_OK or res in fb.STEAL_CS):
                         cnt[(ids["P"], "P")]["psb" if res in fb.STEAL_OK else "pcs"] += 1   # steals against this pitcher, same plays the catcher is charged for
+                    if ids.get("P") and res in fb.STRIKEOUT_OUTS and (m.get("outs_after") or 0) > (m.get("outs_before") or 0):
+                        cnt[(ids["P"], "P")]["k"] += 1
                     for pid in ids.values():
                         if pid and m.get("def_team_abbr"):
                             team[pid][m["def_team_abbr"]] += 1
@@ -128,7 +142,7 @@ def scan():
                     if p and ids.get(p):
                         cnt[(ids[p], p)]["ifh"] += 1
             print(f"  S{season} session {session}: done", flush=True)
-        seasons[season] = dict(meta=meta, roster=roster, live=live, cnt=cnt, team=team)
+        seasons[season] = dict(meta=meta, roster=roster, live=live, cnt=cnt, team=team, tg=max((len(v) for v in played.values()), default=0))
     chains.close()
     return seasons
 
@@ -165,31 +179,47 @@ def main():
                 full = cb._load(career).get("name") or full
             rows.append(dict(s=season, pid=pid, pos=pos, tm=tm, lg=lg_of.get(tm), n=full or str(pid),
                              last=last or (full or str(pid)).split()[-1], outs=v[2], a=v[4], dp=v[5], sb=v[6], cs=v[7],
-                             air=c["air"], solo=c["solo"], rec=c["rec"], csp=c["csp"], ifh=c["ifh"], psb=c["psb"], pcs=c["pcs"]))
+                             air=c["air"], solo=c["solo"], rec=c["rec"], csp=c["csp"], ifh=c["ifh"], psb=c["psb"], pcs=c["pcs"], k=c["k"]))
     cs_rate = {}
     for s in SEASONS:
         cr = [r for r in rows if r["s"] == s and r["pos"] == "C"]
         cs_rate[s] = sum(r["cs"] for r in cr) / max(1, sum(r["cs"] + r["sb"] for r in cr))
 
-    safe_rate = {}   # share of steal attempts against pitchers that succeeded, per season
-    for s in SEASONS:
-        pr = [r for r in rows if r["s"] == s and r["pos"] == "P"]
-        safe_rate[s] = sum(r["psb"] for r in pr) / max(1, sum(r["psb"] + r["pcs"] for r in pr))
+    def raw(r):
+        """The position's own score. P: strikeouts per 6 innings. C: caught stealings above the league rate. Everyone else: the counting formula."""
+        if r["pos"] == "P":
+            return 6 * r["k"] / (r["outs"] / 3) if r["outs"] else 0.0
+        if r["pos"] == "C":
+            return r["cs"] - cs_rate[r["s"]] * (r["cs"] + r["sb"])
+        return r["air"] + r["solo"] + r["csp"] + REC_WEIGHT * r["rec"] + r["a"] + 0.5 * r["dp"] - IFH_WEIGHT * r["ifh"]
 
-    def parts(r):
-        rec_w = REC_WEIGHT * r["rec"]
-        cs_b = 2 * (r["cs"] - cs_rate[r["s"]] * (r["cs"] + r["sb"])) if r["pos"] == "C" else 0.0
-        # pitchers are charged for stolen bases above what the league rate predicts for the attempts they faced
-        sba = SBA_WEIGHT * (r["psb"] - safe_rate[r["s"]] * (r["psb"] + r["pcs"])) if r["pos"] == "P" else 0.0
-        return rec_w, cs_b, sba
+    def min_outs(season, pos):
+        tg = scanned[season]["tg"]
+        return math.ceil(P_OUTS_PER_GAME * tg) if pos == "P" else 3 * math.ceil(Q_FRAC * INN_PER_GAME * tg)
 
-    def score(r):
-        rec_w, cs_b, sba = parts(r)
-        return r["air"] + r["solo"] + r["csp"] + rec_w + r["a"] + 0.5 * r["dp"] + cs_b - IFH_WEIGHT * r["ifh"] - sba
+    # fielders are scored on what they did above what an average player at the position does in the same innings; P and C are already
+    # rates / above-expected, so they are used as they are
+    adj, grade, norm = {}, {}, {}
+    for season in SEASONS:
+        for pos in POS:
+            pool = [r for r in rows if r["s"] == season and r["pos"] == pos and r["outs"] > 0]
+            if not pool:
+                continue
+            rate = sum(raw(r) for r in pool) / sum(r["outs"] for r in pool)
+            for r in pool:
+                adj[id(r)] = raw(r) if pos in ("P", "C") else raw(r) - rate * r["outs"]
+            q = [r for r in pool if r["outs"] >= min_outs(season, pos)]
+            if len(q) >= 2:
+                vals = [adj[id(r)] for r in q]
+                mu, sd = statistics.mean(vals), statistics.pstdev(vals) or 1.0
+                for r in q:
+                    grade[id(r)] = GRADE_MEAN + GRADE_SD * (adj[id(r)] - mu) / sd
+                norm.setdefault(str(season), {})[pos] = {"mean": round(mu, 3), "sd": round(sd, 3), "n": len(q)}
 
-    out = {"built": datetime.date.today().isoformat(), "rec_weight": REC_WEIGHT,
-           "ifh_weight": IFH_WEIGHT, "cs_rate": {str(s): round(cs_rate[s], 4) for s in SEASONS},
-           "sba_weight": SBA_WEIGHT, "sb_safe_rate": {str(s): round(safe_rate[s], 4) for s in SEASONS}, "seasons": {}}
+    out = {"built": datetime.date.today().isoformat(), "rec_weight": REC_WEIGHT, "ifh_weight": IFH_WEIGHT,
+           "cs_rate": {str(s): round(cs_rate[s], 4) for s in SEASONS}, "grade": [GRADE_MEAN, GRADE_SD], "norm": norm,
+           "qual": {str(s): {"tg": scanned[s]["tg"], "inn": math.ceil(Q_FRAC * INN_PER_GAME * scanned[s]["tg"]),
+                             "p_outs": math.ceil(P_OUTS_PER_GAME * scanned[s]["tg"])} for s in SEASONS}, "seasons": {}}
     for season in SEASONS:
         sc = scanned[season]
         teams = {a: {"name": t.get("name"), "logo": t.get("logo_url"), "p": t.get("primary_hex"), "s": t.get("secondary_hex"),
@@ -198,21 +228,22 @@ def main():
         for lg in ("GL", "LL"):
             bypos = {}
             for pos in POS:
-                allp = [r for r in rows if r["s"] == season and r["pos"] == pos]
-                if not allp:
+                pool = [r for r in rows if r["s"] == season and r["pos"] == pos and r["lg"] == lg and r["outs"] > 0]
+                if not pool:
                     continue
-                pool = [r for r in allp if r["lg"] == lg and r["outs"] > 0]
-                pool.sort(key=lambda r: (-round(score(r), 6), -r["outs"]))
+                qd = [r for r in pool if id(r) in grade]
+                qd.sort(key=lambda r: (-round(adj[id(r)], 6), -r["outs"]))
+                rest = sorted([r for r in pool if id(r) not in grade], key=lambda r: -r["outs"])
                 lst = []
-                for i, r in enumerate(pool):
-                    rec_w, cs_b, sba = parts(r)
-                    sc_ = score(r)
-                    tied = (i > 0 and abs(score(pool[i - 1]) - sc_) < 1e-9) or (i + 1 < len(pool) and abs(score(pool[i + 1]) - sc_) < 1e-9)
-                    lst.append({"pid": r["pid"], "n": r["n"], "l": r["last"], "tm": r["tm"], "sc": round(sc_, 2), "o": r["outs"],
-                                "air": r["air"], "solo": r["solo"], "rec": r["rec"], "recw": round(rec_w, 2), "csp": r["csp"],
-                                "a": r["a"], "dp": r["dp"], "cs": r["cs"], "sb": r["sb"], "csb": round(cs_b, 2), "ifh": r["ifh"], "psb": r["psb"], "pcs": r["pcs"], "sba": round(sba, 2),
-                                "tie": tied})
-                bypos[pos] = {"rows": lst}
+                for i, r in enumerate(qd + rest):
+                    is_q = id(r) in grade
+                    tied = is_q and ((i > 0 and abs(adj[id(qd[i - 1])] - adj[id(r)]) < 1e-9) or (i + 1 < len(qd) and abs(adj[id(qd[i + 1])] - adj[id(r)]) < 1e-9))
+                    lst.append({"pid": r["pid"], "n": r["n"], "l": r["last"], "tm": r["tm"], "q": 1 if is_q else 0,
+                                "g": round(grade[id(r)], 1) if is_q else None, "sc": round(raw(r), 2), "adj": round(adj[id(r)], 2),
+                                "o": r["outs"], "air": r["air"], "solo": r["solo"], "rec": r["rec"], "csp": r["csp"],
+                                "a": r["a"], "dp": r["dp"], "cs": r["cs"], "sb": r["sb"], "ifh": r["ifh"],
+                                "psb": r["psb"], "pcs": r["pcs"], "k": r["k"], "tie": tied})
+                bypos[pos] = {"rows": lst, "min_o": min_outs(season, pos)}
             lgs[lg] = bypos
         out["seasons"][str(season)] = {"live": sc["live"], "teams": teams, "lg": lgs}
     with open(OUT_PATH, "w", encoding="utf-8") as fh:
