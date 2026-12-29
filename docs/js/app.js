@@ -3744,7 +3744,10 @@
   var RETREAT_TURN_S = 0.8;
   var RETREAT_REF_FT_PER_S = 24;     // equal-speed pace the comparison runs at (only its size relative to the turn beat matters)
   // `retreat`: { speed, turnS }, or just a speed factor (no turn beat).
-  function nearestFielder(x, y, retreat, obcBefore, onlyPositions) {
+  // `speedPlay` (optional): the play whose defense lineup supplies each fielder's own SPD rating - a ball caught in the air
+  // is then won by whoever gets there first at their own pace (spdPaceScale), the same pace their token runs at, instead of
+  // every fielder racing at the one reference speed. Omitted, every caller keeps the flat equal-speed comparison.
+  function nearestFielder(x, y, retreat, obcBefore, onlyPositions, speedPlay) {
     var r = retreat == null ? { speed: CATCH_RETREAT_SPEED, turnS: RETREAT_TURN_S }
       : (typeof retreat === "number" ? { speed: retreat, turnS: 0 } : retreat);
     var ballDist = Math.hypot(x, y);
@@ -3755,7 +3758,8 @@
       var d = Math.hypot(a.x - x, a.y - y);
       var anchorDist = Math.hypot(a.x, a.y);
       var outward = d > 0 ? clamp((ballDist - anchorDist) / d, 0, 1) : 0;
-      var score = d / (RETREAT_REF_FT_PER_S * (1 - (1 - r.speed) * outward)) + r.turnS * outward;
+      var pace = RETREAT_REF_FT_PER_S * (speedPlay ? spdPaceScale(fielderSpd(speedPlay, key)) : 1);
+      var score = d / (pace * (1 - (1 - r.speed) * outward)) + r.turnS * outward;
       if (score < bestScore) { bestScore = score; best = key; }
     }
     return best;
@@ -3870,6 +3874,30 @@
   // most-drifted point on the path, so clamping just that point guarantees
   // every earlier sample is already inside the lines too.
   var FAIR_OFFSET_MAX_DEG = 45;   // landingPoint's own convention: angle = 45 +- this
+  // The spray angle (45 +- up to 40 deg, from the pitch/swing last digits) is where the ball is MEANT to go. The
+  // sidespin physics then bends every ball hit in the air away from its launch bearing - about 1.2-1.45x further out,
+  // plus a small push by batter hand - while grounders barely move. Fed straight in as the launch angle, that left
+  // CF with ~21% of fly outs (the corners took ~36% each), sent ~15% of fly balls foul, and gave the corner
+  // outfielders some very long runs. So for balls in the air the spray offset is pulled in before it reaches the
+  // physics, and the physics itself is left untouched (exit velocity, launch angle and hang time still scatter the
+  // landing, so it stays a distribution and not a fixed bearing). The two outermost digits (|offset| > 28 deg) get a
+  // milder pull than the inner ones: the inner scale centres the middle digits inside CF's slice, the outer one still
+  // lets the extreme pulled digit land just foul, which is where real foul outs come from (a hit or home run is
+  // rotated onto the line by clampFairTerritory; only a ball caught in the air may stay foul).
+  var SPRAY_COMPENSATED = { fly_ball: 1, line_drive: 1, single: 1, double: 1, triple: 1, home_run: 1 };   // pop-ups keep the raw spray
+  var SPRAY_INNER_SCALE = 0.75;
+  var SPRAY_OUTER_SCALE = 0.85;
+  var SPRAY_OUTER_FROM_DEG = 28;
+  var sprayCompOn = true, sprayInner = SPRAY_INNER_SCALE, sprayOuter = SPRAY_OUTER_SCALE, sprayAlso = null;
+  // The spray offset (deg from dead centre) the physics is actually launched at.
+  function sprayOffset(offsetDeg, archetype) {
+    if (!sprayCompOn || !(SPRAY_COMPENSATED[archetype] || (sprayAlso && sprayAlso[archetype]))) return offsetDeg;
+    return offsetDeg * (Math.abs(offsetDeg) > SPRAY_OUTER_FROM_DEG ? sprayOuter : sprayInner);
+  }
+  function simulateAtBearing(ev, la, offsetDeg, hand, archetype) {
+    return KMTraj.simulateFlight(ev, la, sprayOffset(offsetDeg, archetype), hand);
+  }
+
   function clampFairTerritory(sim, archetype) {
     if (CAUGHT_IN_AIR[archetype]) return sim;
     var offsetDeg = Math.atan2(sim.landing.x, sim.landing.y) * 180 / Math.PI;
@@ -3916,7 +3944,7 @@
   // hangS/hangMs/clamped) reflects the new direction; la/ev/archetype never
   // change - only where the ball goes.
   function applyAngleOverride(flight, newAngleDeg, hand, isHomeRun) {
-    var sim = clampFairTerritory(KMTraj.simulateFlight(flight.ev, flight.la, newAngleDeg - 45, hand), flight.archetype);
+    var sim = clampFairTerritory(simulateAtBearing(flight.ev, flight.la, newAngleDeg - 45, hand, flight.archetype), flight.archetype);
     // Re-targets the same real distance flightParams originally picked
     // (flight.targetDist), not just whatever this new angle's raw sim
     // happens to produce - a direction override should still land the ball
@@ -4028,7 +4056,7 @@
     // phi = HZ - 45 (physics-redesign plan Part 1, verified); the resolved
     // hand goes into the spin formulas unchanged, not folded into phi a
     // second time - the HZ angle above already carries the hand mirror.
-    var sim = clampFairTerritory(KMTraj.simulateFlight(EV, LA, angle - 45, hand), band.archetype);
+    var sim = clampFairTerritory(simulateAtBearing(EV, LA, angle - 45, hand, band.archetype), band.archetype);
 
     // Radial scale to the real Statcast distance for this station (see the
     // geometric-radial-scale explanation from the ideas-and-opinions
@@ -4057,7 +4085,8 @@
       hangMs: 1000 * sim.hangS, hangS: sim.hangS, apexFt: sim.apexFt,
       contactVel: sim.contactVel, samples: scaleSamples(sim.samples, scale),
       clamped: D !== sim.distance,
-      fielder: nearestFielder(sim.landing.x * scale, sim.landing.y * scale, null, String(play.obc_before || "000")), archetype: band.archetype,
+      fielder: nearestFielder(sim.landing.x * scale, sim.landing.y * scale, null, String(play.obc_before || "000"), null,
+        CAUGHT_IN_AIR[band.archetype] ? play : null), archetype: band.archetype,
       // Over-the-fence vs. inside-the-park - both legal outcomes for a home
       // run (ball-flight-plan.md ground-truth invariant note). Never true for
       // anything else: clampToFence already prevented that.
@@ -10784,6 +10813,8 @@
     // season's tables without driving the full season-switch UI flow. Not
     // read by the page itself.
     setProbeFlightTables: function (tables) { data.meta.flight = tables; },
+    sprayOffset: sprayOffset,
+    setSprayCompensation: function (on, inner, outer, also) { sprayCompOn = !!on; sprayInner = inner == null ? SPRAY_INNER_SCALE : inner; sprayOuter = outer == null ? SPRAY_OUTER_SCALE : outer; sprayAlso = also || null; },
     applyAirPositionOverride: applyAirPositionOverride,
     resolveHitPickup: resolveHitPickup,
     applyAngleOverride: applyAngleOverride, clampFairTerritory: clampFairTerritory,
