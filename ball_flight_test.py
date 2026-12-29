@@ -334,6 +334,13 @@ def main() -> None:
             },
         ]
 
+        print("\nSpray pull-in (air balls only; the physics adds its own sidespin stretch on top):")
+        for arch, off, want in (("fly_ball", 8, 6.0), ("fly_ball", 24, 18.0), ("fly_ball", 32, 27.2), ("fly_ball", -40, -34.0),
+                                ("single", 16, 12.0), ("home_run", 40, 34.0),
+                                ("pop_up", 40, 40.0), ("grounder", 40, 40.0), ("infield_single", -32, -32.0), ("bunt", 24, 24.0)):
+            got = page.evaluate("(a) => KMFlight.sprayOffset(a.off, a.arch)", {"off": off, "arch": arch})
+            check(f"sprayOffset({off}, {arch}) = {want}", got, want, tol=0.005)
+
         print("\nWorked examples:")
         for c in cases:
             print(f" {c['label']}:")
@@ -347,7 +354,7 @@ def main() -> None:
 
             oracle = page.evaluate(
                 """(a) => {
-                    var raw = KMTraj.simulateFlight(a.ev, a.la, a.angle - 45, a.hand);
+                    var raw = KMTraj.simulateFlight(a.ev, a.la, KMFlight.sprayOffset(a.angle - 45, a.archetype), a.hand);
                     var sim = KMFlight.clampFairTerritory(raw, a.archetype);
                     var isHomeRun = a.result === 'HR';
                     var D = KMFlight.distanceCap({distance: a.target, landing: sim.landing}, a.angle, isHomeRun);
