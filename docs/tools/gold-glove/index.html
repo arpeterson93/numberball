@@ -214,11 +214,10 @@ tr.nq td b{font-weight:600}
 
   function k6(r) { return r.o ? 6 * r.k / (r.o / 3) : 0; }
   function utilLines(r) {
-    var st = [["AIR", "air"], ["SOLO", "solo"], ["REC", "rec"], ["A", "a"], ["DP", "dp"]].filter(function (x) { return r.st[x[1]]; }).map(function (x) { return x[0] + " " + r.st[x[1]]; });
-    if (r.st.ifh) st.push("IFH \u2212" + r.st.ifh);
-    while (st.length > 1 && st.join(" \u00b7 ").length > 33) st.pop();   // the card has room for one stat line; the modal has the positions
-    var ps = [inn(r.o) + " INN"].concat(r.pos.slice(0, 3).map(function (x) { return x[0] + " " + inn(x[1]); }));
-    return [st.join(" \u00b7 "), ps.join(" \u00b7 ")];
+    var t = [["AIR", "air"], ["SOLO", "solo"], ["REC", "rec"], ["A", "a"], ["DP", "dp"]].filter(function (x) { return r.st[x[1]]; }).map(function (x) { return x[0] + " " + r.st[x[1]]; });
+    if (r.st.ifh) t.push("IFH \u2212" + r.st.ifh);
+    t.push(ip(r.o) + " INN", r.pos.slice(0, 2).map(function (x) { return x[0]; }).join("/"));   // primary / secondary position
+    return lines(t);
   }
   function tokens(r, pos) {
     var t = [];
