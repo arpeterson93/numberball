@@ -1,4 +1,4 @@
-"""Gold Glove leaderboards for /tools/gold-glove/ -> docs/data/gold_glove.json.
+"""Gold Glove leaderboards for /goldglove/ -> docs/data/gold_glove.json.
 
 The game does not record who fielded a ball, so the credits come from the Gameday animation's own fielder logic, run in headless
 Chromium (fielding_build.Chains): for every out of every final regular-season game, which fielder caught it in the air, took it
