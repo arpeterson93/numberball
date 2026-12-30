@@ -180,7 +180,7 @@
     if (!c || !c.ch || D.remaining <= 0) return "";
     var set = c.status === "set";
     if (!set && !pending(st)) {                              // a tied counting mark cannot be lost; the question is whether it gets beaten
-      var pb0 = c.pu != null ? c.pu * c.ch.brk : c.ch.brk;
+      var pb0 = c.ch.brk;                                     // like every other chance on the page: if he plays, until the lineups are set
       return '<span class="chance hold" title="' + esc("Simulated chance of finishing past the record, from the rest of the season played out " + (D.odds ? D.odds.n.toLocaleString() : "many") + " times.") + '">' + esc(pct(pb0)) + " beat</span>";
     }
     if (!pending(st)) return "";
@@ -189,7 +189,7 @@
     var tip = "Simulated chance this is " + (set ? "still a record (better than the previous mark of " + fmt(st.key, c.prev) + ")" : "still at least tied with the record") + " when the season ends, from the rest of the season played out " + (D.odds ? D.odds.n.toLocaleString() : "many") + " times: " + pct(p) + ".";
     var txt = pct(p) + " hold";
     if (!set) {                                              // tied right now: also the chance of going past the record by the end
-      var pb = c.pu != null ? c.pu * c.ch.brk : c.ch.brk;
+      var pb = c.ch.brk;                                      // the beat figure is "if he plays" like the other chips; the hold figure above already allows for him not playing
       if (st.dir === "lo" && !st.rate) pb = 0;                // a fewest-of count already level with the record can only go up from here, never below it
       txt += " \u00b7 " + pct(pb) + " beat";
       tip += " The second figure is the chance of finishing past the record.";
