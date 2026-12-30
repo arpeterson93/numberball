@@ -114,22 +114,24 @@
     kbb: { kbb: 1 }
   };
   function ipText(o) { return Math.floor(o / 3) + "." + (o % 3) + " IP"; }
-  function needFor(st, c, rec) {
-    var d = NEED[st.key], k = c.comp;
+  /* mode "beat": what it takes to go past rec. mode "hold": the least a player who holds the mark can do and still keep it (strictly past rec for a new
+     record, level with it for a tie). Rows run over extra opportunities; one row is the expected volume for the rest of the season at his pace. */
+  function needFor(st, c, rec, mode) {
+    var d = NEED[st.key], k = c.comp, hold = mode === "hold";
     if (!d || !k || rec == null || D.remaining <= 0) return null;
+    if (hold && !d.num) return null;                                   // OPS, DPA, DBF and K/BB tables are for chasing only
     var lo = st.dir === "lo", scale = d.scale || 1, team = c.id == null, num = 0, den = 0, have = d.p ? k.outs : (k.pa || k.g || 0);
     if (d.num) { num = d.num(k); den = d.p ? k.outs : d.den(k); }
-    var qmin = Math.max(0, (c.nq || 0) - have);
-    if (d.pit) qmin = Math.ceil(Math.max(0, (c.nq || 0) - (k.outs || 0)) * 1.35);       // a pitcher's batters faced run about a third above his outs
+    var qmin = hold ? 0 : Math.max(0, (c.nq || 0) - have);
+    if (d.pit && !hold) qmin = Math.ceil(Math.max(0, (c.nq || 0) - (k.outs || 0)) * 1.35);       // a pitcher's batters faced run about a third above his outs
     var cap = d.g ? 60 : team ? (d.p ? 700 : 320) : d.p ? 90 : d.avgd ? 30 : 30 * Math.max(1, D.remaining), n0 = Math.max(1, qmin);
-    var f = { h1: "", h2: "" };
     if (d.kbb) {                                                   // K/BB: no fixed volume, so by how many walks he may still allow
       var rows0 = [], qo = Math.max(0, (c.nq || 0) - (k.outs || 0));
       for (var y = 0; y <= 4; y++) {
-        var x = Math.max(0, Math.floor(rec * (k.bb + y) - k.k + 1e-9) + 1);
-        rows0.push({ x: x, u: y + " BB", t: x + " K (needs " + ipText(Math.max(x, qo)) + " or more)" });
+        var x0 = Math.max(0, Math.floor(rec * (k.bb + y) - k.k + 1e-9) + 1);
+        rows0.push({ x: x0, u: y + " BB", t: x0 + " K (needs " + ipText(Math.max(x0, qo)) + " or more)", rate: "" });
       }
-      return { rows: rows0, h1: "BB allowed", h2: "Needs", line: "To beat: " + rows0[0].t.replace(/ \(.*/, "") + ", no walks" };
+      return { mode: mode, rows: rows0, h1: "BB allowed", h2: "Needs", h3: "", line: "To beat: " + rows0[0].t.replace(/ \(.*/, "") + ", no walks" };
     }
     function at(n) {                                   // the successes needed (hi) / allowed (lo) over n more opportunities, or null when it cannot be done
       var x;
@@ -141,29 +143,58 @@
         return null;
       }
       if (d.avgd) {                                    // average pitch-swing difference over the next n
-        var y = (rec * (k.dn + n) - k.ds) / n;
-        if (lo) return y > 0 ? Math.ceil(y - 1e-9) - 1 : null;
-        return y < 500 ? Math.floor(y + 1e-9) + 1 : null;
+        var yy = (rec * (k.dn + n) - k.ds) / n;
+        if (lo) return yy > 0 ? Math.ceil(yy - 1e-9) - 1 : null;
+        return yy < 500 ? Math.floor(yy + 1e-9) + 1 : null;
       }
-      x = lo ? Math.ceil(rec * (den + n) / scale - num - 1e-9) - 1 : Math.floor(rec * (den + n) / scale - num + 1e-9) + 1;
+      var t = rec * (den + n) / scale - num, strict = !hold || c.status === "set";
+      if (hold) {                                      // fewest he can get (hi) / most he can allow (lo) and still hold it
+        if (lo) { x = strict ? Math.ceil(t - 1e-9) - 1 : Math.floor(t + 1e-9); return x >= 0 ? x : null; }
+        x = strict ? Math.floor(t + 1e-9) + 1 : Math.ceil(t - 1e-9);
+        return Math.max(0, x);
+      }
+      x = lo ? Math.ceil(t - 1e-9) - 1 : Math.floor(t + 1e-9) + 1;
       if (!lo) x = Math.max(0, x);
       return (lo ? x >= 0 : x <= n * (d.max || 99)) ? x : null;
     }
-    var first = null;
-    for (var n = n0; n <= cap; n++) { if (at(n) != null) { first = n; break; } }
-    if (first == null) return null;
-    var ns = [first], step = team ? (d.p ? 9 : d.g ? 1 : 10) : 1;
-    if (d.p) { for (var m = Math.ceil((first + 1) / 3) * 3; ns.length < 5 && m <= cap + 24; m += (team ? 9 : 3)) ns.push(m); }
-    else { for (var j = first + step; ns.length < 5 && j <= cap; j += step) ns.push(j); }
+    var vol = d.g ? 1 : d.p ? k.outs : d.avgd ? k.dn : d.u === "AB" ? k.ab : k.pa, tg = Math.max(1, D.regular_games - D.remaining);
+    var nExp = Math.max(1, Math.round((d.g ? 1 : (vol || 0) / tg) * D.remaining));      // his pace per team game over the games still to play
+    var first = null, n;
+    if (hold) {
+      for (n = 1; n <= cap; n++) { var hx = at(n); if (hx != null && (lo ? hx >= 1 : hx >= 1)) { first = n; break; } }
+      if (lo) { first = null; for (n = 1; n <= cap; n++) { var la = at(n); if (la == null) break; if (la === 0) first = n; } }      // the longest stretch in which one is enough to lose it
+    } else {
+      for (n = n0; n <= cap; n++) { if (at(n) != null) { first = n; break; } }
+      if (first == null) return null;
+    }
+    var ns = [], step = team ? (d.p ? 9 : d.g ? 1 : 10) : 1, from = first == null ? 1 : first;
+    if (hold && lo && first != null) from = first + 1;
+    if (d.p) { for (var m = Math.ceil(from / 3) * 3; ns.length < 5 && m <= cap + 24; m += (team ? 9 : 3)) ns.push(m); }
+    else { for (var jx = from; ns.length < 5 && jx <= cap; jx += step) ns.push(jx); }
+    if (ns.indexOf(nExp) < 0) ns.push(nExp);
+    ns.sort(function (a, b) { return a - b; });
     function txt(n, x) {
       if (d.avgd) return (lo ? "avg diff under " : "avg diff over ") + x;
       if (d.p) return (lo ? (x === 0 ? "no " : "at most " + x + " ") : x + " ") + (x === 1 && d.w === "baserunners" ? "baserunner" : d.w) + " in " + ipText(n);
       return (lo ? "at most " + x + " " : x + " ") + d.w + " in " + n + " " + d.u;
     }
-    var rows = ns.map(function (n) { var x = at(n); return { n: n, x: x, t: txt(n, x), u: d.p ? ipText(n) : n + " " + d.u }; }).filter(function (r) { return r.x != null; });
-    var f0 = rows[0], short = qmin > 0 && first === n0;
-    return { rows: rows, h1: "More " + (d.p ? "IP" : d.u), h2: d.avgd ? "Average diff" : lo ? "Can allow" : "Needs", best: !!d.ops,
-      line: "To beat: " + f0.t + "" + (d.ops ? " (all home runs)" : "") + (short ? " (to qualify)" : "") };
+    function rate(n, x) {
+      if (!d.num) return "";
+      return fmt(st.key, d.p ? x * scale / n : x / n);
+    }
+    var rows = ns.map(function (n) { var x = at(n); return { n: n, x: x, t: txt(n, x), u: d.p ? ipText(n) : n + " " + d.u, e: n === nExp, rate: x == null ? "" : rate(n, x) }; }).filter(function (r) { return r.x != null; });
+    if (!rows.length) return null;
+    var f0 = rows[0], short = qmin > 0 && first === n0, h2 = d.avgd ? "Average diff" : hold ? (lo ? "Can allow" : "Needs at least") : lo ? "Can allow" : "Needs";
+    var o = { mode: mode, rows: rows, h1: "More " + (d.p ? "IP" : d.u), h2: h2, h3: d.num ? "Rate" : "", best: !!d.ops };
+    if (hold) {
+      if (first == null) return null;                                   // nothing in the rest of the season can take it from him
+      var tw = d.p ? ipText(first) : first + " " + d.u;
+      o.note = lo ? "Any one " + d.w.replace(/s$/, "") + " in the first " + tw + " loses it" : "Safe through " + (first - 1) + " " + d.u + "; after that every opportunity counts";
+      o.line = lo ? "Loses it with 1 " + d.w.replace(/s$/, "") + " in the next " + tw : "Loses it with 0 " + d.w + " in the next " + tw;
+    } else {
+      o.line = "To beat: " + f0.t + (d.ops ? " (all home runs)" : "") + (short ? " (to qualify)" : "");
+    }
+    return o;
   }
   function derive(st) {
     var hist = st.hist.filter(function (h) { return h[0] >= state.lo && h[0] <= state.hi; });
@@ -179,7 +210,11 @@
     var eff = best, set = [];
     if (lead && beats(lead.now, best, st.dir)) {                     // this season already holds the mark
       eff = lead.now;
-      set = st.cands.filter(function (c) { return c.now != null && same(c.now, eff); }).map(function (c) { return Object.assign({}, c, { status: "set", ch: chance(st, c, best), prev: best }); });
+      set = st.cands.filter(function (c) { return c.now != null && same(c.now, eff); }).map(function (c) {
+        var o = Object.assign({}, c, { status: "set", ch: chance(st, c, best), prev: best });
+        o.need = st.rate && pending(st) ? needFor(st, o, best, "hold") : null;
+        return o;
+      });
     }
     var ch = [], leadO = null, all = [];
     st.cands.forEach(function (c) {
@@ -187,7 +222,7 @@
       var status = c.now != null && same(c.now, eff) ? "tied" : null;
       var rb = c.rv != null && beats(c.rv, eff, st.dir), rt = c.rv != null && (rb || same(c.rv, eff));
       var gap = c.now == null ? null : (st.dir === "hi" ? eff - c.now : c.now - eff);
-      var need = st.rate && status !== "tied" && !(c.now != null && beats(c.now, eff, st.dir)) ? needFor(st, c, eff) : null;      // a table by volume, not one guess at how many AB/PA are left
+      var need = !st.rate ? null : status === "tied" ? (pending(st) ? needFor(st, Object.assign({ status: "tied" }, c), eff, "hold") : null) : !(c.now != null && beats(c.now, eff, st.dir)) ? needFor(st, c, eff, "beat") : null;      // a table by volume, not one guess at how many AB/PA are left
       var chn = chance(st, c, eff);
       var calc = st.rate ? (c.block || (need && (!chn || chn.brk >= 0.01) && need.line) || null) : null;      // the row's line only when it is a real chance; the pop-up always has the full table
       var o = Object.assign({}, c, { status: status, rb: rb, rt: rt, gap: gap, calc: calc, need: need });
@@ -289,7 +324,8 @@
     else { ab = x.team; nm = '<a href="' + BASE + '?player=' + x.id + '" data-open-player="' + x.id + '" data-open-player-name="' + esc(x.name) + '">' + esc(x.name) + "</a>"; }
     var tail = o.tail != null ? o.tail : season != null && !o.notail ? seasonTag(season) : "";
     var ast = season == null && x.qf === false ? '<span class="ast" title="Qualifies on the games played so far, but would fall short of the ' + D.regular_games + '-game minimum if ' + (tm ? "the team's rookies" : "they") + ' stopped playing">&dagger;</span>' : "";
-    return '<div class="who">' + logo(ab) + '<span class="nmx">' + nm + esc(extra) + ast + "</span>" + tail + "</div>";
+    var nqm = season == null && !tm && x.q === false && x.raw != null ? '<sup class="nq" title="Not qualified yet: the value is shown as it stands, not ranked">NQ</sup>' : "";
+    return '<div class="who">' + logo(ab) + '<span class="nmx">' + nm + esc(extra) + ast + nqm + "</span>" + tail + "</div>";
   }
   /* "S7", or "S2*" when that season was not the usual length */
   function oddSeason(season) {          // why a season is starred: a different number of games, or (League marks only) of teams
@@ -303,6 +339,13 @@
     return '<span class="s' + (cls ? " " + cls : "") + '"' + (odd ? ' title="' + odd + '"' : "") + ">S" + season + (odd ? "*" : "") + "</span>";
   }
   /* record holders: every season that shares the mark, plus anyone who has tied or set it this season */
+  /* "Loses it with 0 H in the next 12 AB": under the holder of a pending rate mark, unless it is all but safe anyway */
+  function holdLine(st, c) {
+    if (!c.need || !c.need.line || !c.ch) return "";
+    var p = Math.min(1, c.status === "set" ? c.ch.brk : c.ch.brk + c.ch.tie);
+    if (c.pu != null) p = 1 - c.pu + c.pu * p;
+    return p >= 0.99 ? "" : '<div class="calc">' + esc(c.need.line) + "</div>";
+  }
   function holdersHtml(m, scope) {
     var st = m.st, sc2 = scope === "fteam" ? "team" : scope, cur = seasonTag(D.season, "cur"), h = "";
     if (m.set.length) {
@@ -310,10 +353,10 @@
       h = m.set.map(function (c) { return whoLine(sc2, c, null, { tail: holdHtml(st, c, "record") + cur }); }).join("") +
         '<div class="prevh">Previous record &middot; ' + esc(fmt(st.key, m.record)) + "</div>" +
         '<div class="prevrows">' + m.holders.map(function (x) { return whoLine(scope, x.x, x.s); }).join("") + "</div>";
-      return h;
+      return h + m.set.map(function (c) { return holdLine(st, c); }).join("");
     }
     h = m.holders.map(function (x) { return whoLine(scope, x.x, x.s); }).join("");
-    m.chasers.filter(function (c) { return c.status === "tied"; }).forEach(function (c) { h += whoLine(sc2, c, null, { tail: holdHtml(st, c, "tie") + cur }); });
+    m.chasers.filter(function (c) { return c.status === "tied"; }).forEach(function (c) { h += whoLine(sc2, c, null, { tail: holdHtml(st, c, "tie") + cur }) + holdLine(st, c); });
     return h;
   }
   function needText(st, c) { return st.rate && c.calc ? esc(c.calc) : ""; }
@@ -330,7 +373,7 @@
   }
   function groupHtml(m, g, scope) {
     var st = m.st, c = g.c, need = needText(st, c);
-    return '<div class="cg"><div class="cv">' + (c.now != null ? esc(fmt(st.key, c.now)) : c.raw != null ? '<span class="rawv">' + esc(fmt(st.key, c.raw)) + "</span>" : "-") + (!c.q ? '<sup class="nq" title="Not qualified yet: shown as it stands, not ranked">NQ</sup>' : "") + '</div><div class="cn">' +
+    return '<div class="cg"><div class="cv">' + (c.now != null ? esc(fmt(st.key, c.now)) : c.raw != null ? '<span class="rawv">' + esc(fmt(st.key, c.raw)) + "</span>" : "-") + "</div><div class=\"cn\">" +
       g.all.slice(0, 6).map(function (x) { return whoLine(scope, x, null, x.ch ? { tail: chanceHtml(x) } : null); }).join("") +
       (g.all.length > 6 ? '<div class="none">+' + (g.all.length - 6) + " more</div>" : "") +
       (need ? '<div class="calc">' + need + "</div>" : "") + "</div></div>";
@@ -354,8 +397,10 @@
       return '<div class="who"><span class="sin"' + (odd ? ' title="' + odd + '"' : "") + ">S" + x.s + (odd ? "*" : "") + "</span>" + (nm && nm !== cur.name ? '<span class="was">' + esc(nm) + "</span>" : "") + "</div>";
     }
     var tied = m.chasers.some(function (c) { return c.status === "tied"; }), curSin = '<div class="who"><span class="sin cur">S' + D.season + "</span></div>", held;
-    if (m.set.length) held = curSin + '<div class="prevh">Previous record &middot; ' + esc(fmt(st.key, m.record)) + '</div><div class="prevrows">' + m.holders.map(sin).join("") + "</div>";
+    var hl0 = m.set.length ? holdLine(st, m.set[0]) : "";
+    if (m.set.length) held = curSin + hl0 + '<div class="prevh">Previous record &middot; ' + esc(fmt(st.key, m.record)) + '</div><div class="prevrows">' + m.holders.map(sin).join("") + "</div>";
     else held = m.holders.map(sin).join("") + (tied ? curSin : "");
+    if (tied && !m.set.length) held += holdLine(st, m.chasers.filter(function (c) { return c.status === "tied"; })[0]);
     var hc = m.set.length ? holdHtml(st, m.set[0], "record") : tied ? holdHtml(st, m.chasers.filter(function (c) { return c.status === "tied"; })[0], "tie") : "";
     var fc = st.cands[0] && !m.set.length && !tied ? chance(st, st.cands[0], m.eff) : null;
     if (fc) hc = chanceHtml({ ch: fc });
@@ -460,15 +505,26 @@
 
   /* the pop-up's "what it takes": one small table per chaser, volumes from the fewest that could do it */
   function nbGap(st, eff, c) { var v = c.now != null ? c.now : c.raw; return v == null ? 1e9 : Math.abs(v - eff); }
+  function needTable(st, c) {
+    var nd = c.need, nq = c.now == null && c.raw != null ? '<sup class="nq" title="Not qualified yet: the value is shown as it stands, not ranked">NQ</sup>' : "";
+    var val = c.now != null ? esc(fmt(st.key, c.now)) : c.raw != null ? '<span class="rawv">' + esc(fmt(st.key, c.raw)) + "</span>" : "";
+    var trim = nd.mode === "hold" ? function (t) { return t; } : function (t) { return t; };
+    return '<div class="nb"><div class="nbh">' + esc(c.name || c.team) + nq + (val ? " &middot; " + val : "") + '</div><div class="nbr nbhd' + (nd.h3 ? "" : " n2") + '"><span>' + nd.h1 + "</span><span>" + nd.h2 + "</span>" + (nd.h3 ? "<span>" + nd.h3 + "</span>" : "") + "</div>" +
+      (nd.best ? '<div class="nbr nbn' + (nd.h3 ? "" : " n2") + '"><span></span><span>best case: every hit a home run</span></div>' : "") +
+      (nd.note ? '<div class="nbr nbn n2"><span></span><span>' + esc(nd.note) + "</span></div>" : "") +
+      nd.rows.map(function (r) {
+        return '<div class="nbr' + (r.e ? " nbe" : "") + (nd.h3 ? "" : " n2") + '"><span>' + esc(r.u) + (r.e ? " <i title=\"Expected volume over the rest of the season, at his pace\">exp</i>" : "") + "</span><span>" + esc(trim(r.t).replace(/ in [0-9.]+ [A-Za-z]+$/, "")) + "</span>" + (nd.h3 ? "<span>" + esc(r.rate) + "</span>" : "") + "</div>";
+      }).join("") + "</div>";
+  }
+  /* the pop-up's "what it takes": small tables, one per chaser (to beat) and one per holder of a pending mark (to hold) */
   function needBlock(m) {
-    var st = m.st, list = (m.all || []).filter(function (c) { return c.need && c.status !== "tied"; }).sort(function (a, b) { return (b.ch ? b.ch.brk : -1) - (a.ch ? a.ch.brk : -1) || nbGap(st, m.eff, a) - nbGap(st, m.eff, b); }).slice(0, 4);      // every chaser with a table: best simulated chance first, then nearest to the mark
-    if (!st.rate || !list.length) return "";
-    return '<div class="need"><h4>What it takes to beat ' + esc(fmt(st.key, m.eff)) + "</h4><div class=\"nbg\">" + list.map(function (c) {
-      var lbl = c.need.h1;
-      return '<div class="nb"><div class="nbh">' + esc(c.name || c.team) + (c.now != null ? " &middot; " + esc(fmt(st.key, c.now)) : c.raw != null ? ' &middot; <span class="rawv">' + esc(fmt(st.key, c.raw)) + '</span><sup class="nq" title="Not qualified yet: shown as it stands, not ranked">NQ</sup>' : "") + '</div><div class="nbr nbhd"><span>' + lbl + "</span><span>" + c.need.h2 + "</span></div>" +
-        (c.need.best ? '<div class="nbr nbn"><span></span><span>best case: every hit a home run</span></div>' : "") +
-        c.need.rows.map(function (r) { return '<div class="nbr"><span>' + esc(r.u) + "</span><span>" + esc(r.t.replace(/ in [0-9.]+ [A-Za-z]+$/, "")) + "</span></div>"; }).join("") + "</div>";
-    }).join("") + "</div></div>";
+    var st = m.st, out = "";
+    if (!st.rate) return "";
+    var hold = m.set.concat((m.all || []).filter(function (c) { return c.status === "tied"; })).filter(function (c) { return c.need; }).slice(0, 4);
+    var list = (m.all || []).filter(function (c) { return c.need && c.status !== "tied"; }).sort(function (a, b) { return (b.ch ? b.ch.brk : -1) - (a.ch ? a.ch.brk : -1) || nbGap(st, m.eff, a) - nbGap(st, m.eff, b); }).slice(0, 4);      // every chaser with a table: best simulated chance first, then nearest to the mark
+    if (hold.length) out += '<div class="need"><h4>What it takes to hold ' + esc(fmt(st.key, m.set.length ? m.set[0].now : m.eff)) + '</h4><div class="nbg">' + hold.map(function (c) { return needTable(st, c); }).join("") + "</div></div>";
+    if (list.length) out += '<div class="need"><h4>What it takes to beat ' + esc(fmt(st.key, m.eff)) + '</h4><div class="nbg">' + list.map(function (c) { return needTable(st, c); }).join("") + "</div></div>";
+    return out;
   }
   /* click a record: the top 10 single seasons ever (every season for a franchise's team marks), this season's runners slotted in */
   function openMod(m) {
