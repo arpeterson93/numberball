@@ -97,18 +97,18 @@
      fewest successes (or most allowed) that still beats it. Built from the season components shipped with each rate mark; a player short of the
      qualifying minimum can only reach it at a volume that also qualifies him. */
   var NEED = {
-    avg: { u: "AB", num: function (k) { return k.h; }, den: function (k) { return k.ab; }, max: 1, w: "H" },
-    obp: { u: "PA", num: function (k) { return k.h + k.bb; }, den: function (k) { return k.ab + k.bb + k.sf; }, max: 1, w: "on base" },
-    slg: { u: "AB", num: function (k) { return k.tb; }, den: function (k) { return k.ab; }, max: 4, w: "TB" },
-    kpct: { u: "PA", num: function (k) { return k.k; }, den: function (k) { return k.pa; }, max: 1, w: "K" },
-    bbpct: { u: "PA", num: function (k) { return k.bb; }, den: function (k) { return k.pa; }, max: 1, w: "BB" },
-    wpct: { u: "G", num: function (k) { return k.w; }, den: function (k) { return k.w + k.l; }, max: 1, w: "W", g: 1 },
-    er6: { p: 1, scale: 18, num: function (k) { return k.er; }, w: "ER" },
-    k6: { p: 1, scale: 18, num: function (k) { return k.k; }, max: 1, w: "K" },
-    bb6: { p: 1, scale: 18, num: function (k) { return k.bb; }, w: "BB" },
-    hr6: { p: 1, scale: 18, num: function (k) { return k.hr; }, w: "HR" },
-    whip: { p: 1, scale: 3, num: function (k) { return k.h + k.bb; }, w: "baserunners" },
-    ops: { ops: 1, u: "PA", w: "TB+OB" },
+    avg: { sn: "AVG", u: "AB", num: function (k) { return k.h; }, den: function (k) { return k.ab; }, max: 1, w: "H" },
+    obp: { sn: "OBP", u: "PA", num: function (k) { return k.h + k.bb; }, den: function (k) { return k.ab + k.bb + k.sf; }, max: 1, w: "on base" },
+    slg: { sn: "SLG", u: "AB", num: function (k) { return k.tb; }, den: function (k) { return k.ab; }, max: 4, w: "TB" },
+    kpct: { sn: "K%", u: "PA", num: function (k) { return k.k; }, den: function (k) { return k.pa; }, max: 1, w: "K" },
+    bbpct: { sn: "BB%", u: "PA", num: function (k) { return k.bb; }, den: function (k) { return k.pa; }, max: 1, w: "BB" },
+    wpct: { sn: "W%", u: "G", num: function (k) { return k.w; }, den: function (k) { return k.w + k.l; }, max: 1, w: "W", g: 1 },
+    er6: { sn: "ER6", p: 1, scale: 18, num: function (k) { return k.er; }, w: "ER" },
+    k6: { sn: "K/6", p: 1, scale: 18, num: function (k) { return k.k; }, max: 1, w: "K" },
+    bb6: { sn: "BB/6", p: 1, scale: 18, num: function (k) { return k.bb; }, w: "BB" },
+    hr6: { sn: "HR/6", p: 1, scale: 18, num: function (k) { return k.hr; }, w: "HR" },
+    whip: { sn: "WHIP", p: 1, scale: 3, num: function (k) { return k.h + k.bb; }, w: "baserunners" },
+    ops: { sn: "OPS", ops: 1, u: "PA", w: "TB+OB" },
     dpa: { avgd: 1, u: "PA", nm: "DPA" },
     dbf: { avgd: 1, u: "BF", pit: 1, nm: "DBF" },
     kbb: { kbb: 1 }
@@ -197,7 +197,7 @@
     var rows = ns.map(function (n) { var x = at(n); return { n: n, x: x, t: txt(n, x), u: d.p ? ipText(n) : n + " " + d.u, e: n === nExp, rate: x == null ? "" : rate(n, x) }; }).filter(function (r) { return r.x != null; });
     if (!rows.length) return null;
     var f0 = rows[0], short = qmin > 0 && first === n0, uw = d.p ? ipText(f0.n) : f0.n + " " + d.u;
-    var o = { mode: mode, rows: rows, h1: "More " + (d.p ? "IP" : d.u), h2: d.avgd ? (hold ? "Must stay" : "Needs") : hold ? (lo ? "Can allow" : "Needs at least") : lo ? "Can allow" : "Needs", h3: d.num || d.ops ? "Rate" : "" };
+    var o = { mode: mode, rows: rows, h1: "More " + (d.p ? "IP" : d.u), h2: d.avgd ? (hold ? "Must stay" : "Needs") : hold ? (lo ? "Can allow" : "Needs at least") : lo ? "Can allow" : "Needs", h3: d.num || d.ops ? d.sn : "" };
     if (d.ops) o.note = "total bases plus times on base, at his usual mix";
     if (hold) {
       var tw = d.p ? ipText(first) : first + " " + d.u, who = d.avgd ? null : d.w.replace(/s$/, "");
