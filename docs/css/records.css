@@ -183,3 +183,9 @@
   .rw .rw-copy{position:absolute;top:4px;right:6px;margin:0}
 }
 .rw .rec .rv.pend{color:var(--gold)}
+.rw .who .chance{margin-left:auto;font:600 11px var(--mono);color:var(--accent,#1f5fd6);white-space:nowrap;padding-left:6px;cursor:help}
+.rw .who .chance+.s{margin-left:6px}
+.rw .sl.pm{max-width:260px;min-width:200px;flex:0 1 240px}
+.rw .sl.pm .val{min-width:44px}
+.rw .sl.pm input[type=range]{flex:1;min-width:0;accent-color:var(--accent,#1f5fd6)}
+@media (max-width:600px){.rw .who .chance{font-size:10.5px}}

@@ -5,7 +5,7 @@
    (scope, side, show, from, to, fr); syncUrl = keep those in the address bar (only the stand-alone page does). */
 (function () {
   "use strict";
-  var TEMPLATE = "<p class=\"sub\" id=\"rw-sub\">Loading&hellip;</p>\n  <details class=\"howd\"><summary>How this works</summary><p class=\"how\">Regular-season single-season marks only. A rookie is a player in their first season with a game line (season 1 counts for individual rookie marks, but is left out of the rookie team marks, since every founding player was a rookie and the team totals are sky-high). Rookie team marks add up every rookie on one team for the season. Rate stats need the MLN Reference qualifiers at the end of the season (2.067 PA or 1.25 IP per team game, rounded up); for rookie teams the rookies together need twice that, from at least 3 hitters or 2 pitchers who played. A mark is <b>in range</b> when one more game like one the player (or team) has had recently, or like a typical league game, would reach it; those come first. The rest show the closest player this season. The season slider limits which past seasons count toward a record (for example, S3 and later for the 14-game era), and everything is re-worked against what is left. For rate marks the page works out what the final game would have to be: a game as big as their biggest recent one (most PA, or longest outing) for a player, an average game for a team.</p></details>\n\n  <div class=\"bar\" id=\"rw-bar\">\n    <span class=\"lbl\">Records</span>\n    <span class=\"seg\" id=\"rw-segScope\"><button data-v=\"*\">All</button><button data-v=\"all\">Individual</button><button data-v=\"rookie\">Rookie</button><button data-v=\"team\">Team</button><button data-v=\"rookieteam\">Rookie Team</button><button data-v=\"franchise\">Franchise</button></span>\n    <span class=\"seg\" id=\"rw-frWrap\" hidden><select id=\"rw-selFr\" aria-label=\"Franchise\"></select></span>\n    <span class=\"seg\" id=\"rw-segShow\"><button data-v=\"all\">All Records</button><button data-v=\"live\">In Range</button></span>\n    <span class=\"sl\"><span class=\"lbl\">Records set</span><span class=\"val\" id=\"rw-drv\"></span><div class=\"dr\" id=\"rw-dr\"><div class=\"dr-track\"><div class=\"dr-fill\"></div></div><input type=\"range\" class=\"dr-a\" min=\"1\" max=\"12\" step=\"1\" value=\"1\" aria-label=\"Records set from season\"><input type=\"range\" class=\"dr-b\" min=\"1\" max=\"12\" step=\"1\" value=\"12\" aria-label=\"Records set to season\"></div></span>\n    <span class=\"built\" id=\"rw-built\"></span><button type=\"button\" class=\"rw-copy\" id=\"rw-copy\" title=\"Copy a link to this view\" aria-label=\"Copy a link to this view\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"9\" width=\"12\" height=\"12\" rx=\"2\"></rect><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"></path></svg></button>\n  </div>\n\n  <p class=\"qnote\" id=\"rw-qnote\"></p><p class=\"rtnote\" id=\"rw-rtnote\" hidden>Number in parentheses is how many rookies played that season.</p><div class=\"hero\" id=\"rw-hero\"></div>\n  <div id=\"rw-out\"></div>\n  <div class=\"mod\" id=\"rw-mod\"><div class=\"mdl\" id=\"rw-mdl\" role=\"dialog\" aria-modal=\"true\"></div></div>\n  <p class=\"foot\">Source: MLN Gameday game data (regular season only). Records through the last finished season are compared with this season's lines as they stand; marks already tied or broken this year are tagged. <b class=\"ast\">*</b> on a rate mark: qualified on the games played so far, but would fall short of the full-season minimum (2.067 PA or 1.25 IP per team game, over 14 games: 29 PA or 17.2 IP) if their playing time stopped now. Some marks come from the 12- and 16-game seasons (S1, S2) and are noted where they matter.</p>";
+  var TEMPLATE = "<p class=\"sub\" id=\"rw-sub\">Loading&hellip;</p>\n  <details class=\"howd\"><summary>How this works</summary><p class=\"how\">Regular-season single-season marks only. A rookie is a player in their first season with a game line (season 1 counts for individual rookie marks, but is left out of the rookie team marks, since every founding player was a rookie and the team totals are sky-high). Rookie team marks add up every rookie on one team for the season. Rate stats need the MLN Reference qualifiers at the end of the season (2.067 PA or 1.25 IP per team game, rounded up); for rookie teams the rookies together need twice that, from at least 3 hitters or 2 pitchers who played. A mark is <b>in range</b> when one more game like one the player (or team) has had recently, or like a typical league game, would reach it; those come first. The percentage beside a chaser is the simulated chance to finish past the mark: the rest of the season is played out over a thousand times with the lineups posted for games in progress or about to start, each team's own lineups from this season for games not yet set, and the real pitchers, and the share of those seasons that end past the mark is the chance. Wins, losses, saves, holds and double plays are not simulated, so those marks show no chance, and neither do rookie-team marks. Long shots run a little higher than the simulation says, so read anything under about 5% as a rough floor. Marks are ordered by their best chaser's chance (anything already set or tied this season first), and the Min chance slider hides marks whose best chaser is below it; marks with no simulated chance are hidden while it is on. The rest show the closest player this season. The season slider limits which past seasons count toward a record (for example, S3 and later for the 14-game era), and everything is re-worked against what is left. For rate marks the page works out what the final game would have to be: a game as big as their biggest recent one (most PA, or longest outing) for a player, an average game for a team.</p></details>\n\n  <div class=\"bar\" id=\"rw-bar\">\n    <span class=\"lbl\">Records</span>\n    <span class=\"seg\" id=\"rw-segScope\"><button data-v=\"*\">All</button><button data-v=\"all\">Individual</button><button data-v=\"rookie\">Rookie</button><button data-v=\"team\">Team</button><button data-v=\"rookieteam\">Rookie Team</button><button data-v=\"franchise\">Franchise</button></span>\n    <span class=\"seg\" id=\"rw-frWrap\" hidden><select id=\"rw-selFr\" aria-label=\"Franchise\"></select></span>\n    <span class=\"seg\" id=\"rw-segShow\"><button data-v=\"all\">All Records</button><button data-v=\"live\">In Range</button></span>\n    <span class=\"sl pm\" id=\"rw-pwrap\" hidden><span class=\"lbl\">Min chance</span><span class=\"val\" id=\"rw-pv\">Off</span><input type=\"range\" id=\"rw-pm\" min=\"0\" max=\"50\" step=\"1\" value=\"0\" aria-label=\"Minimum simulated chance of a record\"></span>\n    <span class=\"sl\"><span class=\"lbl\">Records set</span><span class=\"val\" id=\"rw-drv\"></span><div class=\"dr\" id=\"rw-dr\"><div class=\"dr-track\"><div class=\"dr-fill\"></div></div><input type=\"range\" class=\"dr-a\" min=\"1\" max=\"12\" step=\"1\" value=\"1\" aria-label=\"Records set from season\"><input type=\"range\" class=\"dr-b\" min=\"1\" max=\"12\" step=\"1\" value=\"12\" aria-label=\"Records set to season\"></div></span>\n    <span class=\"built\" id=\"rw-built\"></span><button type=\"button\" class=\"rw-copy\" id=\"rw-copy\" title=\"Copy a link to this view\" aria-label=\"Copy a link to this view\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"9\" width=\"12\" height=\"12\" rx=\"2\"></rect><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"></path></svg></button>\n  </div>\n\n  <p class=\"qnote\" id=\"rw-qnote\"></p><p class=\"rtnote\" id=\"rw-rtnote\" hidden>Number in parentheses is how many rookies played that season.</p><div class=\"hero\" id=\"rw-hero\"></div>\n  <div id=\"rw-out\"></div>\n  <div class=\"mod\" id=\"rw-mod\"><div class=\"mdl\" id=\"rw-mdl\" role=\"dialog\" aria-modal=\"true\"></div></div>\n  <p class=\"foot\">Source: MLN Gameday game data (regular season only). Records through the last finished season are compared with this season's lines as they stand; marks already tied or broken this year are tagged. <b class=\"ast\">*</b> on a rate mark: qualified on the games played so far, but would fall short of the full-season minimum (2.067 PA or 1.25 IP per team game, over 14 games: 29 PA or 17.2 IP) if their playing time stopped now. Some marks come from the 12- and 16-game seasons (S1, S2) and are noted where they matter.</p>";
 
   function mount(root, opts) {
     var BASE = opts.base || "";
@@ -30,7 +30,7 @@
     var $ = function (id) { return root.querySelector("#rw-" + id); };
   var Q = opts.params || new URLSearchParams("");
   var P = opts.prefix || "";      // the home page tab prefixes its link parameters (rscope, rside...) because ?side= and ?view= mean other things there
-    var state = { scope: Q.get(P + "scope") || "*", side: "*", show: Q.get(P + "show") || "all", lo: +Q.get(P + "from") || 0, hi: +Q.get(P + "to") || 0, fr: Q.get(P + "fr") || "" };
+    var state = { scope: Q.get(P + "scope") || "*", side: "*", show: Q.get(P + "show") || "all", lo: +Q.get(P + "from") || 0, hi: +Q.get(P + "to") || 0, fr: Q.get(P + "fr") || "", minp: Math.max(0, Math.min(50, +Q.get(P + "minp") || 0)) };
   var D = null, sliderReady = false, REG = [];
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -116,17 +116,60 @@
       var gap = c.now == null ? null : (st.dir === "hi" ? eff - c.now : c.now - eff);
       var calc = st.rate ? (c.block || null) : null;   // no "needs X in the final game" line: it would rest on a guess at how many AB/PA that game holds, and on a record that may still move
       var o = Object.assign({}, c, { status: status, rb: rb, rt: rt, gap: gap, calc: calc });
+      o.ch = chance(st, c, eff);
       if (c.now != null && (!leadO || (st.dir === "hi" ? c.now > leadO.now : c.now < leadO.now))) leadO = o;
-      if (status || rb || rt) ch.push(o);
+      if (status || rb || rt || (o.ch && (o.ch.brk >= 0.01 || o.ch.tie >= 0.01))) ch.push(o);
     });
     var nameOf = function (c) { return String(c.name || "").toLowerCase(); };
     ch.sort(function (a, b) { return nameOf(a) < nameOf(b) ? -1 : nameOf(a) > nameOf(b) ? 1 : 0; });      // names A-Z within a tie (the later sorts are stable, so the order carries into each group)
     ch.sort(function (a, b) {
       var ra = a.status === "tied" ? 0 : 1, rb2 = b.status === "tied" ? 0 : 1;
-      return ra - rb2 || (a.rb ? 0 : 1) - (b.rb ? 0 : 1) || (a.gap == null ? 1e9 : a.gap) - (b.gap == null ? 1e9 : b.gap);
+      var pa = a.ch ? a.ch.brk + a.ch.tie : -1, pb = b.ch ? b.ch.brk + b.ch.tie : -1;
+      return ra - rb2 || (pa >= 0 && pb >= 0 ? pb - pa : 0) || (a.rb ? 0 : 1) - (b.rb ? 0 : 1) || (a.gap == null ? 1e9 : a.gap) - (b.gap == null ? 1e9 : b.gap);
+    });
+    var pbest = set.length ? 1 : null;                                  // the best chaser's simulated chance to break or tie (set or tied this season = 1)
+    ch.forEach(function (c) {
+      var v = c.status === "tied" ? 1 : c.ch ? c.ch.brk + c.ch.tie : null;
+      if (v != null && (pbest == null || v > pbest)) pbest = v;
     });
     var leads = leadO ? st.cands.filter(function (c) { return c.now != null && same(c.now, leadO.now); }).sort(function (a, b) { return nameOf(a) < nameOf(b) ? -1 : 1; }) : [];
-    return { st: st, record: best, eff: eff, set: set, holders: holders, n: n, chasers: ch, lead: leadO, leads: leads, score: markScore(st, ch, leadO) };
+    return { st: st, record: best, eff: eff, set: set, holders: holders, n: n, chasers: ch, lead: leadO, leads: leads, pbest: pbest, score: markScore(st, ch, leadO) };
+  }
+
+  /* chances: c.od is [[v, P(the final value is at least as good as v)], ...] from the rest of the season played out many times (records_odds.py) */
+  function pAt(od, v, hi) {
+    if (!od || !od.length) return null;
+    var n = od.length;
+    if (hi) {
+      if (v <= od[0][0]) return od[0][1];
+      if (v > od[n - 1][0]) return 0;
+    } else {
+      if (v < od[0][0]) return 0;
+      if (v >= od[n - 1][0]) return od[n - 1][1];
+    }
+    for (var i = 1; i < n; i++) {
+      if (v <= od[i][0] + 1e-9) {
+        var a = od[i - 1], b = od[i], f = b[0] === a[0] ? 1 : (v - a[0]) / (b[0] - a[0]);
+        return a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, f));
+      }
+    }
+    return 0;
+  }
+  /* {brk, tie}: the chance this chaser finishes past the mark, and exactly on it */
+  function chance(st, c, eff) {
+    if (!c.od || eff == null) return null;
+    var hi = st.dir === "hi", step = st.rate ? 0 : (st.key === "ip" ? 1 / 3 : 1);
+    var atEff = pAt(c.od, eff, hi), brk = st.rate ? atEff : pAt(c.od, hi ? eff + step : eff - step, hi);
+    if (atEff == null || brk == null) return null;
+    return { brk: Math.max(0, brk), tie: st.rate ? 0 : Math.max(0, atEff - brk) };
+  }
+  function pct(p) { return p >= 0.995 ? ">99%" : p < 0.01 ? "<1%" : Math.round(p * 100) + "%"; }
+  function chanceHtml(c) {
+    var h = c.ch;
+    if (!h) return "";
+    var txt = h.tie >= 0.02 ? "tie " + pct(h.tie) + " \u00b7 beat " + pct(h.brk) : pct(h.brk);       // a tie only means something on a counting mark, and only when it is a real chance
+    var tip = "Simulated chance to finish past the mark: " + pct(h.brk) + (h.tie >= 0.01 ? "; exactly on it: " + pct(h.tie) : "") + ". From the rest of the season played out " + (D.odds ? D.odds.n : "many") + " times with the real lineups and pitchers.";
+    return '<span class="chance" title="' + esc(tip) + '">' + esc(txt) + "</span>";
   }
 
   var LO_DEFAULT = { er6: 1, whip: 1, bb6: 1, h6: 1, hr6: 1, dpa: 1 };
@@ -183,7 +226,7 @@
   function groupHtml(m, g, scope) {
     var st = m.st, c = g.c, need = needText(st, c);
     return '<div class="cg"><div class="cv">' + (c.now != null ? esc(fmt(st.key, c.now)) : "-") + '</div><div class="cn">' +
-      g.all.slice(0, 6).map(function (x) { return whoLine(scope, x, null); }).join("") +
+      g.all.slice(0, 6).map(function (x) { return whoLine(scope, x, null, x.ch ? { tail: chanceHtml(x) } : null); }).join("") +
       (g.all.length > 6 ? '<div class="none">+' + (g.all.length - 6) + " more</div>" : "") +
       (!c.q ? '<div class="none">not yet qualified</div>' : "") + (need ? '<div class="calc">' + need + "</div>" : "") + "</div></div>";
   }
@@ -289,9 +332,9 @@
         var head = sc.id === "franchise" ? (D.franchises.filter(function (f) { return f.abbr === state.fr; })[0] || {}).name : sc.label;
         var indiv = (sc.id === "all" || sc.id === "rookie" || sc.id === "team" || sc.id === "rookieteam" || sc.id === "franchise") && state.scope !== "*";      // Individual / Rookie on their own: Batting / Pitching are the section headers themselves (under "All" the scope names stay, or the sections would be indistinguishable)
         var h2 = indiv ? sd.label : head, h3 = indiv ? "" : sd.label;
-        var show = ms.filter(function (m) { return state.show === "all" || heat(m) > 0; }).sort(function (a, b) {
+        var show = ms.filter(function (m) { return (state.show === "all" || heat(m) > 0) && (!state.minp || (m.pbest != null && m.pbest >= state.minp / 100 - 1e-9)); }).sort(function (a, b) {
           if (kind === "fteam") { var fa = fteamRank(a), fb = fteamRank(b), ra = fa.rank != null ? (fa.rank - 1) / fa.total : 9, rb = fb.rank != null ? (fb.rank - 1) / fb.total : 9; return heat(b) - heat(a) || ra - rb; }      // franchise team marks: where this season ranks among the franchise's own, best first
-          return heat(b) - heat(a) || b.score - a.score;
+          return heat(b) - heat(a) || (b.pbest == null ? -1 : b.pbest) - (a.pbest == null ? -1 : a.pbest) || b.score - a.score;      // set or tied first, then by the best chaser's simulated chance, then how special the run is
         });
         if (!show.length) {
           html += '<section class="sc"><h2>' + esc(h2) + "</h2><h3>" + esc(h3 + (h3 ? " &middot; " : "") + "none in range").replace(/&amp;middot;/g, "&middot;") + "</h3></section>";
@@ -354,6 +397,7 @@
     if (opts.view) u.searchParams.set("view", opts.view);
     [["scope", "*"]].forEach(function (p) { if (state[p[0]] === p[1]) u.searchParams.delete(P + p[0]); else u.searchParams.set(P + p[0], state[p[0]]); });
     if (state.show === "all") u.searchParams.delete(P + "show"); else u.searchParams.set(P + "show", state.show);
+    if (!state.minp) u.searchParams.delete(P + "minp"); else u.searchParams.set(P + "minp", state.minp);
     if (state.scope === "franchise" && state.fr) u.searchParams.set(P + "fr", state.fr); else u.searchParams.delete(P + "fr");
     if (state.lo <= 1) u.searchParams.delete(P + "from"); else u.searchParams.set(P + "from", state.lo);
     if (state.hi >= top) u.searchParams.delete(P + "to"); else u.searchParams.set(P + "to", state.hi);
@@ -396,6 +440,7 @@
       });
     });
     $("selFr").addEventListener("change", function () { state.fr = this.value; url(); render(); });
+    $("pm").addEventListener("input", function () { state.minp = +this.value; paintP(); url(); render(); });
     var dr = $("dr"), a = dr.querySelector(".dr-a"), b = dr.querySelector(".dr-b");
     function on(which) {
       return function () {
@@ -406,7 +451,11 @@
     }
     a.addEventListener("input", on("a")); b.addEventListener("input", on("b"));
   }
+  function paintP() { $("pv").textContent = state.minp ? "\u2265 " + state.minp + "%" : "Off"; $("pm").value = state.minp; }
   function setup() {
+    $("pwrap").hidden = !D.odds;
+    if (!D.odds) state.minp = 0;
+    paintP();
     $("selFr").innerHTML = D.franchises.map(function (f) { return '<option value="' + esc(f.abbr) + '">' + esc(f.name) + "</option>"; }).join("");
     if (!state.fr || !D.franchises.some(function (f) { return f.abbr === state.fr; })) state.fr = D.franchises[0].abbr;
     $("selFr").value = state.fr;

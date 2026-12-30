@@ -31,6 +31,11 @@ import re
 import sys
 from collections import defaultdict
 
+try:
+    import records_odds
+except Exception:                  # numpy / scipy missing: the page just has no chances
+    records_odds = None
+
 DATA = os.path.join("docs", "data")
 OUT = os.path.join(DATA, "records_watch.json")
 # Every abbreviation a franchise has used, oldest first (same list as career_build.FRANCHISES)
@@ -223,6 +228,17 @@ def add_pit(d, r):
     for k, v in (("w", "W"), ("l", "L"), ("sv", "SV"), ("hd", "H")):
         o[k] = o.get(k, 0) + (1 if dec == v else 0)
     o["g"] = o.get("g", 0) + 1
+    return o
+
+
+def add_team_n(d, r, games):
+    """add_team for a whole simulated finish: `games` games summed in one row."""
+    o = {"g": d["g"] + games, "w": d["w"] + r["w"], "l": d["l"] + r["l"], "rs": d["rs"] + r["rs"], "ra": d["ra"] + r["ra"],
+         "sho_p": d["sho_p"] + r["sho_p"], "sho_b": d["sho_b"] + r["sho_b"], "bat": dict(d["bat"]), "pit": dict(d["pit"])}
+    for k in BAT_FIELDS:
+        o["bat"][k] = o["bat"].get(k, 0) + r["bat"].get(k, 0)
+    for k in PIT_FIELDS:
+        o["pit"][k] = o["pit"].get(k, 0) + r["pit"].get(k, 0)
     return o
 
 
@@ -469,6 +485,50 @@ def build():
     ps = player_seasons(tot, tg)
     draws = Draws(tot, cur, recs, rookie_seasons)
 
+    # ---- chances: the rest of the season played out many times (records_sim_season), see records_odds.py
+    ODDS = None
+    if records_odds is not None and not os.environ.get("RECORDS_NO_SIM"):
+        try:
+            er = sum(l.get("er", 0) for _p, _n, s_, _t, sd, l, _g in ps if s_ == cur and sd == "p")
+            rr = sum(l.get("r", 0) for _p, _n, s_, _t, sd, l, _g in ps if s_ == cur and sd == "b")
+            ODDS = records_odds.Odds(remaining, er / rr if rr else 0.9)
+            if remaining <= 0 and not ODDS.live:
+                ODDS = None
+            else:
+                print(f"records_watch: simulated {ODDS.n} finishes ({ODDS.live} live game(s), {remaining} session(s) after)", flush=True)
+        except Exception as exc:  # noqa: BLE001
+            print("records_watch: no chances this run:", repr(exc))
+            ODDS = None
+
+    def od_player(side, c, ctx, fn, rate, dr, adder, key):
+        if ODDS is None or key not in (records_odds.BAT_OK if side == "b" else records_odds.PIT_OK) or c.get("id") not in ctx:
+            return None
+        line, fg = ctx[c["id"]]
+        if (ODDS.bat if side == "b" else ODDS.pit).get(c["id"]) is None:
+            return None
+        vals, ok = [], []
+        for i in range(ODDS.n):
+            row = ODDS.bat_row(c["id"], i) if side == "b" else ODDS.pit_row(c["id"], i)
+            nl = adder(line, row)
+            if rate and not qualified(side, nl, fg):
+                vals.append(None); ok.append(False)
+                continue
+            v = fn(nl)
+            vals.append(v); ok.append(v is not None)
+        return records_odds.table(vals, ok, dr, not rate)
+
+    def od_team(c, ctx, fn, rate, dr, key, qual_fn, s_):
+        if ODDS is None or key not in records_odds.TEAM_OK or c["team"] not in ctx or ODDS.team.get(c["team"]) is None:
+            return None
+        d = ctx[c["team"]]
+        vals, ok = [], []
+        for i in range(ODDS.n):
+            row, g = ODDS.team_row(c["team"], i)
+            nd = add_team_n(d, row, g)
+            v = fn(nd)
+            vals.append(v); ok.append(v is not None)
+        return records_odds.table(vals, ok, dr, not rate)
+
     league_of = {}
     for p in roster.values():
         league_of[p["id"]] = p.get("sub_league")
@@ -532,6 +592,7 @@ def build():
     def indiv_stats(side, cat, hist, now):
         stats = []
         pools = {}
+        ctx = {pid: (line, final_games.get(t, REG_GAMES)) for pid, name, s_, t, _sd, line, games in now}
         for pid, name, s_, t, _sd, line, games in now:
             if side == "b":
                 own, lg = draws.bat_pool(pid, line.get("pa", 0) / max(1, line.get("g", 1)))
@@ -582,8 +643,13 @@ def build():
                         it["wl"] = workload_player(side, line, own)
                         it["nq"] = math.ceil((PA_PER_G if side == "b" else OUTS_PER_G) * fg)
                     items.append(it)
+                picked = pick(items, dr)
+                for c in picked:
+                    od = od_player(side, c, ctx, fn, rate, dr, adder, key)
+                    if od:
+                        c["od"] = od
                 stats.append({"key": key, "label": lab, "dir": dr, "dw": dir_word(dr, rate), "rate": rate,
-                                           "hist": season_hist(cands, dr), "top": top_rows(cands, dr), "tn": len(cands), "dist": dist_points(cands), "tier": prestige(side, key, dr), "cands": pick(items, dr)})
+                                           "hist": season_hist(cands, dr), "top": top_rows(cands, dr), "tn": len(cands), "dist": dist_points(cands), "tier": prestige(side, key, dr), "cands": picked})
         return stats
 
     # ---- individual & rookie
@@ -607,6 +673,7 @@ def build():
     def team_marks(kind, cat, hist_rows, now_rows, own_rows_for, lg_rows, adder, is_rate_key, qual_fn, side=None, top_n=30):
         """hist_rows/now_rows: [(season, team, line, n_players)]. Returns the stats list."""
         stats = []
+        tctx = {t: d for s_, t, d, n in now_rows}
         for key, lab, fn, dirs, rate in cat:
             rate = is_rate_key(key, rate)
             for dr in dirs:
@@ -649,8 +716,14 @@ def build():
                                 kind_w = "hitter" if side == "b" else "pitcher"
                                 it["block"] = f"{npl} rookie {kind_w}{'' if npl == 1 else 's'} so far (needs {GROUP_MIN[side]})"
                     items.append(it)
+                picked = pick(items, dr)
+                if kind == "team":
+                    for c in picked:
+                        od = od_team(c, tctx, fn, rate, dr, key, qual_fn, now_rows[0][0] if now_rows else cur)
+                        if od:
+                            c["od"] = od
                 stats.append({"key": key, "label": lab, "dir": dr, "dw": dir_word(dr, rate), "rate": rate,
-                              "hist": season_hist(cands, dr), "top": top_rows(cands, dr, top_n), "tn": len(cands), "dist": dist_points(cands), "tier": prestige(side or "t", key, dr), "cands": pick(items, dr)})
+                              "hist": season_hist(cands, dr), "top": top_rows(cands, dr, top_n), "tn": len(cands), "dist": dist_points(cands), "tier": prestige(side or "t", key, dr), "cands": picked})
         return stats
 
     lines = defaultdict(lambda: {"g": 0, "w": 0, "l": 0, "rs": 0, "ra": 0, "sho_p": 0, "sho_b": 0, "bat": {}, "pit": {}})
@@ -739,6 +812,8 @@ def build():
             if ds:
                 sd["stats"] = [st for st in sd["stats"] if (st["key"], st["dir"]) not in ds]
     result["season_games"] = {str(s_): max(tg[s_].values()) for s_ in tg if s_ < cur}
+    if ODDS is not None:
+        result["odds"] = {"n": ODDS.n, "live": ODDS.live}
     return result
 
 
