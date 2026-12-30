@@ -163,6 +163,11 @@
   .rw .rec.ft{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:14px}
   .rw .rec.ft .st{grid-column:1 / -1}
   .rw .rec.ft .ch{margin-top:0}
+  .rw .rec.ft{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
+  .rw .rec.ft .ch .cg{flex-wrap:wrap;gap:2px 10px}
+  .rw .rec.ft .ch .cn{flex:1 1 100%}
+  .rw .rec.ft .calc{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+  .rw .rec.ft .calc .chance{white-space:nowrap;font-size:11px;padding:1px 7px;border-radius:999px}
   .rw .rec.ft .hd::before{content:"Set in"}
   .rw .rec.ft .ch::before{content:"This season"}
   /* the hunt's number goes where the season goes in Held by, so both blocks' logos and names line up on the left */
