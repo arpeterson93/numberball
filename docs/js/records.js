@@ -167,7 +167,7 @@
   function chanceHtml(c) {
     var h = c.ch;
     if (!h) return "";
-    var txt = h.tie >= 0.02 ? "tie " + pct(h.tie) + " \u00b7 beat " + pct(h.brk) : pct(h.brk);       // a tie only means something on a counting mark, and only when it is a real chance
+    var txt = h.tie >= 0.02 ? (h.brk >= 0.01 ? pct(h.brk) + " beat \u00b7 " : "") + pct(h.tie) + " tie" : pct(h.brk) + " beat";       // a tie only means something on a counting mark, and only when it is a real chance; a beat under 1% next to a tie is just noise
     var tip = "Simulated chance to finish past the mark: " + pct(h.brk) + (h.tie >= 0.01 ? "; exactly on it: " + pct(h.tie) : "") + ". From the rest of the season played out " + (D.odds ? D.odds.n : "many") + " times with the real lineups and pitchers." + (c.pu != null ? " Lineups for the next game are not set, so this is the chance if " + "they play" + ": about " + Math.round(c.pu * 100) + "% of the simulated finishes have them playing." : "");
     return '<span class="chance" title="' + esc(tip) + '">' + esc(txt) + "</span>";
   }
@@ -179,7 +179,7 @@
     var p = Math.min(1, set ? c.ch.brk : c.ch.brk + c.ch.tie);      // a new mark: still better than the old record at the end; a tie: still at least level with it
     if (c.pu != null) p = 1 - c.pu + c.pu * p;                // the chance is read "if he plays"; if he does not, the mark just stays
     var tip = "Simulated chance this is " + (set ? "still a record (better than the previous mark of " + fmt(st.key, c.prev) + ")" : "still at least tied with the record") + " when the season ends, from the rest of the season played out " + (D.odds ? D.odds.n.toLocaleString() : "many") + " times: " + pct(p) + ".";
-    return '<span class="chance hold" title="' + esc(tip) + '">' + (set ? "stays a record " : "stays tied ") + esc(pct(p)) + "</span>";
+    return '<span class="chance hold" title="' + esc(tip) + '">' + esc(pct(p)) + " to hold</span>";
   }
 
   var LO_DEFAULT = { er6: 1, whip: 1, bb6: 1, h6: 1, hr6: 1, dpa: 1 };
@@ -260,7 +260,7 @@
     if (m.set.length) held = curSin + '<div class="prevh">Previous record &middot; ' + esc(fmt(st.key, m.record)) + '</div><div class="prevrows">' + m.holders.map(sin).join("") + "</div>";
     else held = m.holders.map(sin).join("") + (tied ? curSin : "");
     var hc = m.set.length ? holdHtml(st, m.set[0], "record") : tied ? holdHtml(st, m.chasers.filter(function (c) { return c.status === "tied"; })[0], "tie") : "";
-    var status = m.set.length ? '<span class="tag set">' + (pending(st) ? "Pending" : "Record") + "</span>" + hc : tied ? '<span class="tag tie">' + (pending(st) ? "Pending tie" : "Tied") + "</span>" + hc : fr.rank != null ? "#" + fr.rank + " of " + fr.total : "";
+    var status = m.set.length || tied ? hc : fr.rank != null ? "#" + fr.rank + " of " + fr.total : "";
     var now = '<div class="cg"><div class="cv">' + (fr.now != null ? esc(fmt(st.key, fr.now)) : "-") + '</div><div class="cn"><div class="calc">' + status + "</div></div></div>";
     REG.push(m); m.kind = "fteam";
     return '<div class="rec ft' + (m.set.length || tied ? " hot" : "") + '" tabindex="0" role="button" data-i="' + (REG.length - 1) + '"><div class="st"><div class="stn">' + label(st) + '</div>' +
