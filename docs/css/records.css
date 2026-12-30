@@ -146,8 +146,6 @@
   .rw .bar .lbl{margin-right:0}
   .rw #rw-segScope{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);width:100%}
   .rw #rw-segScope button{border:0;padding:8px 4px;white-space:normal;line-height:1.2}
-  .rw #rw-segShow{width:100%}
-  .rw #rw-segShow button{flex:1;padding:8px 6px}
   .rw #rw-frWrap{width:100%}
   .rw #rw-frWrap select{width:100%;box-sizing:border-box}
   .rw .sl{flex:1 1 100%;min-width:0;max-width:none}
