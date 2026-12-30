@@ -1843,7 +1843,7 @@
   // The Records tab keeps its filters in the address bar (?view=records&rscope=rookie...) so a view can be shared; leaving the tab clears them
   function stripRecordsLink() {
     var u = new URL(location.href), had = false;
-    ["view", "rscope", "rside", "rshow", "rfr", "rfrom", "rto"].forEach(function (k) {
+    ["view", "rscope", "rside", "rshow", "rfr", "rfrom", "rto", "rminp"].forEach(function (k) {
       if (u.searchParams.has(k) && (k !== "view" || u.searchParams.get("view") === "records")) { u.searchParams.delete(k); had = true; }
     });
     if (had) history.replaceState(null, "", u);
