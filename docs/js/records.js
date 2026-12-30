@@ -461,7 +461,7 @@
   /* the pop-up's "what it takes": one small table per chaser, volumes from the fewest that could do it */
   function nbGap(st, eff, c) { var v = c.now != null ? c.now : c.raw; return v == null ? 1e9 : Math.abs(v - eff); }
   function needBlock(m) {
-    var st = m.st, list = (m.all || []).filter(function (c) { return c.need && c.status !== "tied"; }).sort(function (a, b) { return nbGap(st, m.eff, a) - nbGap(st, m.eff, b); }).slice(0, 4);      // every chaser with a table, nearest first, however slim his chance
+    var st = m.st, list = (m.all || []).filter(function (c) { return c.need && c.status !== "tied"; }).sort(function (a, b) { return (b.ch ? b.ch.brk : -1) - (a.ch ? a.ch.brk : -1) || nbGap(st, m.eff, a) - nbGap(st, m.eff, b); }).slice(0, 4);      // every chaser with a table: best simulated chance first, then nearest to the mark
     if (!st.rate || !list.length) return "";
     return '<div class="need"><h4>What it takes to beat ' + esc(fmt(st.key, m.eff)) + "</h4><div class=\"nbg\">" + list.map(function (c) {
       var lbl = c.need.h1;
