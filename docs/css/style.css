@@ -3314,6 +3314,7 @@ html.clip-mode #replay-modal .scene-diamond-wrap{width:min(96%,calc((100vh - 250
 .xt-plain tfoot td:first-child{position:sticky;}
 /* Game log: the Sn column stays frozen at every width while the stat columns scroll sideways */
 #career-body.pm-stats .xt-scroll .xt-plain td:first-child{position:sticky;left:0;background:var(--row-bg,var(--card));z-index:3;}
+#career-body.pm-stats .xt-scroll .xt-plain tbody tr.xt-click:hover td:first-child,#career-body.pm-stats .xt-scroll .xt-plain tbody tr.xt-on td:first-child{background:var(--tint);}   /* the pinned SN cell tints with the rest of the row */
 #career-body.pm-stats .xt-scroll .xt-plain thead th:first-child{left:0;z-index:7;}
 #career-body.pm-stats .xt-scroll .xt-plain tfoot td:first-child{left:0;z-index:6;}
 
