@@ -656,12 +656,12 @@ def build():
         return by_rv
 
     def bat_comp(d):
-        o = {k: d.get(k, 0) for k in ("pa", "ab", "h", "bb", "sf", "k")}
+        o = {k: d.get(k, 0) for k in ("pa", "ab", "h", "bb", "sf", "k", "ds", "dn")}
         o["tb"] = _tb(d)
         return o
 
     def pit_comp(d):
-        return {k: d.get(k, 0) for k in ("outs", "er", "h", "bb", "k", "hr")}
+        return {k: d.get(k, 0) for k in ("outs", "er", "h", "bb", "k", "hr", "ds", "dn")}
 
     def indiv_stats(side, cat, hist, now, no_odds=()):
         stats = []
@@ -780,7 +780,7 @@ def build():
                     if rate and remaining > 0:
                         if kind == "team":
                             if key == "wpct":
-                                it["comp"] = {"w": d["w"], "g": d["g"]}
+                                it["comp"] = {"w": d["w"], "l": d["l"], "g": d["g"]}
                             else:
                                 bat = key in ("avg", "obp", "slg", "ops")
                                 it["comp"] = bat_comp(d["bat"]) if bat else pit_comp(d["pit"])
