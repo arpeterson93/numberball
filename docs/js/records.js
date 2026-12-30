@@ -250,7 +250,7 @@
   }
   function groupHtml(m, g, scope) {
     var st = m.st, c = g.c, need = needText(st, c);
-    return '<div class="cg"><div class="cv">' + (c.now != null ? esc(fmt(st.key, c.now)) : c.raw != null ? '<span class="rawv">' + esc(fmt(st.key, c.raw)) + "</span>" : "-") + (!c.q ? '<span class="ast" title="Not qualified yet: shown as it stands, not ranked">&Dagger;</span>' : "") + '</div><div class="cn">' +
+    return '<div class="cg"><div class="cv">' + (c.now != null ? esc(fmt(st.key, c.now)) : c.raw != null ? '<span class="rawv">' + esc(fmt(st.key, c.raw)) + "</span>" : "-") + (!c.q ? '<sup class="nq" title="Not qualified yet: shown as it stands, not ranked">NQ</sup>' : "") + '</div><div class="cn">' +
       g.all.slice(0, 6).map(function (x) { return whoLine(scope, x, null, x.ch ? { tail: chanceHtml(x) } : null); }).join("") +
       (g.all.length > 6 ? '<div class="none">+' + (g.all.length - 6) + " more</div>" : "") +
       (need ? '<div class="calc">' + need + "</div>" : "") + "</div></div>";
@@ -518,7 +518,7 @@
       var left = d.remaining, G = d.regular_games || 14, odd = Object.keys(d.season_games || {}).filter(function (k) { return d.season_games[k] !== G; }).map(function (k) { return "S" + k + " " + d.season_games[k] + " games"; }), qpa = Math.ceil(2.067 * G), qouts = Math.ceil(3.75 * G);
       $("qnote").innerHTML = "<div>Rate marks need <b>" + qpa + " PA</b> or <b>" + ipStr(qouts / 3) + " IP</b> (2.067 PA / 1.25 IP per team game over " + G + " games, rounded up).</div>" +
         "<div><b class=\"ast\">&dagger;</b> qualified now, but would fall short if playing time stopped.</div>" +
-        "<div><b class=\"ast\">&Dagger;</b> not qualified yet: the value is shown as it stands but is not ranked.</div>" + (odd.length ? "<div><b class=\"ast\">*</b> " + odd.join(", ") + ".</div>" : "");
+        "<div><sup class=\"nq\">NQ</sup> not qualified yet: the value is shown as it stands but is not ranked.</div>" + (odd.length ? "<div><b class=\"ast\">*</b> " + odd.join(", ") + ".</div>" : "");
       $("sub").innerHTML = "Season <b>" + d.season + "</b> &middot; " + d.games_played + " of " + d.regular_games + " regular-season games played &middot; " +
         (left > 0 ? "<b>" + left + " left</b> (the final session)" : "regular season complete");
       var fmtT = function (x) { return new Date(x).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };

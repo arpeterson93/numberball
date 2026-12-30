@@ -205,3 +205,4 @@
   .rw .calc .chance{white-space:normal;line-height:1.25;border-radius:12px;padding:2px 8px}
 }
 .rw .rawv{color:var(--muted)}
+.rw .nq{font:700 9.5px var(--mono);letter-spacing:.04em;color:var(--gold);margin-left:3px;vertical-align:super;line-height:0;cursor:help}
