@@ -179,7 +179,7 @@
     if (hold && lo && !d.avgd) from = first + 1;
     if (d.p) { for (var m = Math.ceil(from / 3) * 3; ns.length < 5 && m <= cap + 24; m += (team ? 9 : 3)) ns.push(m); }
     else { for (var jx = from; ns.length < 5 && jx <= cap; jx += step) ns.push(jx); }
-    if (ns.indexOf(nExp) < 0) ns.push(nExp);
+    if (ns.indexOf(nExp) < 0 && (hold || nExp >= n0)) ns.push(nExp);      // an expected volume that would leave him short of the qualifying minimum is not a way to the record
     ns.sort(function (a, b) { return a - b; });
     var sgn = lo ? "<" : ">";
     function sOf(n, x) { return Math.ceil(x * (1 + bpf) + wr * n - 1e-9); }      // OPS as one number: total bases plus times on base over the stretch, at his usual mix
