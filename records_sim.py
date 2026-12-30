@@ -257,6 +257,14 @@ class Sampler:
             pit = {s: dict(v, used=set(v["used"])) for s, v in start["pit"].items()}
         first = True
         halfs = []
+        # decisions: the stints of each side's pitchers and every score change (see _decide)
+        stints = {}
+        for sd_ in ("away", "home"):
+            oth = "home" if sd_ == "away" else "away"
+            fresh = not start or len(pit[sd_]["used"]) <= 1
+            pre = 0 if (not start or fresh and not pit[sd_]["bf"]) else int(round(pit[sd_]["bf"] * 0.68))
+            stints[sd_] = [{"id": pit[sd_]["id"], "enter": score[sd_] - score[oth] if start else 0, "leave": None, "st": fresh, "pre": pre}]
+        events = [(score["away"], score["home"], pit["away"]["id"], pit["home"]["id"], [])]
         while True:
             bats = "away" if half == "top" else "home"
             fld = "home" if half == "top" else "away"
@@ -291,13 +299,16 @@ class Sampler:
                         _, rt, runs, eo = brc_t[(outs, brc, res)]
                         lead_ix = bases[1] if bases[1] >= 0 else bases[0]
                         tally[hit[lead_ix][0]]["sb" if res.startswith("SB") else "cs"] += 1
+                        sown = []
                         for tok, ix in zip(rt, bases):
                             if ix >= 0 and tok == 4:
                                 tally[hit[ix][0]]["r"] += 1
                                 ptally[who_owner.get(ix, pc["id"])]["r"] += 1
+                                sown.append(who_owner.get(ix, pc["id"]))
                         if runs:
                             pc["runs"] += runs
                             score[bats] += runs
+                            events.append((score["away"], score["home"], pit["away"]["id"], pit["home"]["id"], sown[::-1]))
                         ptally[pc["id"]]["outs"] += max(0, eo - outs) if eo <= 3 else 0
                         if eo >= 3:
                             outs = 3
@@ -326,7 +337,9 @@ class Sampler:
                                     pick = x
                                     break
                             pc["used"].add(pick[1])
+                            stints[fld][-1]["leave"] = score[fld] - score[bats]
                             pc.update(id=pick[1], key=pick[2], runs=0, bf=0)
+                            stints[fld].append({"id": pick[1], "enter": score[fld] - score[bats], "leave": None, "st": False, "pre": 0})
                 runner_spd = tuple(hit[ix][2] if ix >= 0 else None for ix in bases)
                 brc = _BRC_CODE[(bases[0] >= 0, bases[1] >= 0, bases[2] >= 0)]
                 cum, names = self._dist(bbuild, pc["key"], outs, runner_spd)
@@ -358,6 +371,7 @@ class Sampler:
                     t["sf"] += 1
                 if res in DP:
                     t["gidp"] += 1
+                    pt["dp"] += 1
                 t["rbi"] += runs
                 pt["outs"] += max(0, eo - outs) if eo <= 3 else 0
                 # who scored
@@ -368,12 +382,16 @@ class Sampler:
                     for tok, ix in zip(rt, bases):
                         if ix >= 0 and tok == 4:
                             scorers.append(ix)
+                    owners_ = []
                     for ix in scorers:
                         tally[hit[ix][0]]["r"] += 1
                         owner = pc["id"] if ix == b else who_owner.get(ix, pc["id"])
                         ptally[owner]["r"] += 1
+                        owners_.append(owner)
                     pc["runs"] += runs if True else 0
                 score[bats] += runs
+                if runs:
+                    events.append((score["away"], score["home"], pit["away"]["id"], pit["home"]["id"], owners_[::-1] if bt == 4 else owners_[::-1]))
                 pc["bf"] += 1
                 nxt[bats] = (b + 1) % 9
                 if eo >= 3:
@@ -404,4 +422,53 @@ class Sampler:
                     break
                 inning += 1
                 half = "top"
+        for sd_ in stints:
+            stints[sd_][-1]["leave"] = score[sd_] - score["home" if sd_ == "away" else "away"]
+        self._decide(stints, events, score, ptally)
         return {"bat": tally, "pit": ptally, "score": score, "innings": inning, "halfs": halfs}
+
+    @staticmethod
+    def _decide(stints, events, score, ptally):
+        """W / L / SV / H into ptally, from what the league's own decisions follow on S11-S13 (102 games checked):
+        the pitcher on the mound when the winners took the lead for good gets the win, unless he is the starter with fewer than
+        9 outs (then the next pitcher); the loss goes to the pitcher charged with that go-ahead run (same starter rule, then the
+        pitcher on the mound); the finisher gets a save entering with a lead of 1-2 (3 needs an inning, 4+ two); a reliever who
+        enters with a lead of 1-3, gets an out and leaves still ahead gets a hold."""
+        if score["away"] == score["home"]:
+            return
+        ws = "away" if score["away"] > score["home"] else "home"
+        ls = "home" if ws == "away" else "away"
+        mg = [(e[0] - e[1]) if ws == "away" else (e[1] - e[0]) for e in events]
+        dec = 1
+        for k in range(len(mg)):
+            if mg[k] <= 0:
+                dec = k + 1
+        if dec >= len(events):
+            return
+        ev = events[dec]
+        need = max(1, 1 - mg[dec - 1])
+
+        def outs(sd, st):
+            return ptally[st["id"]].get("outs", 0) + st["pre"]
+        def pitcher_at(sd):
+            return ev[2] if sd == "away" else ev[3]
+        wst, lst = stints[ws], stints[ls]
+        w = pitcher_at(ws)
+        if wst[0]["id"] == w and wst[0]["st"] and outs(ws, wst[0]) < 9 and len(wst) > 1:
+            w = wst[1]["id"]
+        owners = ev[4]
+        l = owners[need - 1] if 0 < need <= len(owners) else pitcher_at(ls)
+        if lst[0]["id"] == l and lst[0]["st"] and outs(ls, lst[0]) < 9 and len(lst) > 1:
+            l = pitcher_at(ls) if pitcher_at(ls) != l else lst[1]["id"]
+        ptally[w]["w"] += 1
+        ptally[l]["l"] += 1
+        for j, st in enumerate(wst):
+            if j == 0 and st["st"] or st["id"] == w:
+                continue
+            o = outs(ws, st)
+            if j == len(wst) - 1:
+                lead = st["enter"]
+                if lead >= 1 and (lead <= 2 or (lead == 3 and o >= 3) or o >= 6):
+                    ptally[st["id"]]["sv"] += 1
+            elif 1 <= st["enter"] <= 3 and o >= 1 and (st["leave"] or 0) >= 1:
+                ptally[st["id"]]["hd"] += 1

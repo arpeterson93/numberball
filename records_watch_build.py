@@ -226,7 +226,7 @@ def add_pit(d, r):
         o[k] = o.get(k, 0) + r.get(k, 0)
     dec = r.get("dec")
     for k, v in (("w", "W"), ("l", "L"), ("sv", "SV"), ("hd", "H")):
-        o[k] = o.get(k, 0) + (1 if dec == v else 0)
+        o[k] = o.get(k, 0) + ((1 if dec == v else 0) if "dec" in r else r.get(k, 0))      # a real game row carries its decision as "dec"; a simulated finish carries counts
     o["g"] = o.get("g", 0) + 1
     return o
 
@@ -504,29 +504,68 @@ def build():
         if ODDS is None or key not in (records_odds.BAT_OK if side == "b" else records_odds.PIT_OK) or c.get("id") not in ctx:
             return None
         line, fg = ctx[c["id"]]
-        if (ODDS.bat if side == "b" else ODDS.pit).get(c["id"]) is None:
+        cols = ODDS.bat_cols(c["id"]) if side == "b" else ODDS.pit_cols(c["id"])
+        if cols is None:
             return None
-        vals, ok = [], []
-        for i in range(ODDS.n):
-            row = ODDS.bat_row(c["id"], i) if side == "b" else ODDS.pit_row(c["id"], i)
+
+        def f(row):
             nl = adder(line, row)
             if rate and not qualified(side, nl, fg):
-                vals.append(None); ok.append(False)
-                continue
+                return None, False
             v = fn(nl)
-            vals.append(v); ok.append(v is not None)
-        return records_odds.table(vals, ok, dr, not rate)
+            return v, v is not None
+        vals, ok = records_odds.eval_rows(cols, f)
+        pl = ODDS.played(side, c["id"])
+        if pl is not None:                    # lineups not set yet: his chance if he plays (those finishes only), with the share that he does
+            vals = vals[pl[0]]
+            ok = ok[pl[0]]
+            c["pu"] = round(pl[1], 3)
+        tab = records_odds.table(vals, ok, dr, not rate)
+        if side == "p" and key in ("w", "l", "sv", "hd") and dr == "hi":     # at most one decision per game left, plus the game in progress
+            t = c.get("team")
+            tab = records_odds.cap_table(tab, fn(line), max(0, final_games.get(t, REG_GAMES) - tg[cur].get(t, 0)) + (1 if t in ODDS.live_teams else 0))
+        return tab
 
     def od_team(c, ctx, fn, rate, dr, key, qual_fn, s_):
         if ODDS is None or key not in records_odds.TEAM_OK or c["team"] not in ctx or ODDS.team.get(c["team"]) is None:
             return None
         d = ctx[c["team"]]
-        vals, ok = [], []
-        for i in range(ODDS.n):
-            row, g = ODDS.team_row(c["team"], i)
-            nd = add_team_n(d, row, g)
+        cols = ODDS.team_cols(c["team"])
+
+        def f(r):
+            row = {"w": r["w"], "l": r["l"], "rs": r["rs"], "ra": r["ra"], "sho_p": r["sho_p"], "sho_b": r["sho_b"],
+                   "bat": {k[2:]: v for k, v in r.items() if k.startswith("b_")},
+                   "pit": {k[2:]: v for k, v in r.items() if k.startswith("p_")}}
+            nd = add_team_n(d, row, r["g"])
             v = fn(nd)
-            vals.append(v); ok.append(v is not None)
+            return v, v is not None
+        vals, ok = records_odds.eval_rows(cols, f)
+        tab = records_odds.table(vals, ok, dr, not rate)
+        if key in ("sho_p", "sho_b") and dr == "hi":         # at most one per game still to play (a game in progress is already counted in the line)
+            tab = records_odds.cap_table(tab, fn(d), max(0, final_games.get(c["team"], REG_GAMES) - d["g"]))
+        return tab
+
+    def od_group(side, c, ctx, fn, rate, dr, adder, key, qual_fn, pids):
+        """A team's rookies added together: each simulated finish sums the team's rookies' rows."""
+        if ODDS is None or key not in (records_odds.BAT_OK if side == "b" else records_odds.PIT_OK) or c["team"] not in ctx or not pids:
+            return None
+        d = ctx[c["team"]]
+        fg = final_games.get(c["team"], REG_GAMES)
+        cols = {}
+        for pid in pids:
+            pc = ODDS.bat_cols(pid) if side == "b" else ODDS.pit_cols(pid)
+            for k, v in (pc or {}).items():
+                cols[k] = cols[k] + v if k in cols else v.copy()
+        if not cols:
+            return None
+
+        def f(row):
+            nd = adder(d, row)
+            if rate and not qual_fn(nd, cur, c["team"], fg):
+                return None, False
+            v = fn(nd)
+            return v, v is not None
+        vals, ok = records_odds.eval_rows(cols, f)
         return records_odds.table(vals, ok, dr, not rate)
 
     league_of = {}
@@ -722,6 +761,11 @@ def build():
                         od = od_team(c, tctx, fn, rate, dr, key, qual_fn, now_rows[0][0] if now_rows else cur)
                         if od:
                             c["od"] = od
+                elif kind == "rookieteam":
+                    for c in picked:
+                        od = od_group(side, c, tctx, fn, rate, dr, adder, key, qual_fn, grp_pids[side].get((cur, c["team"]), []))
+                        if od:
+                            c["od"] = od
                 stats.append({"key": key, "label": lab, "dir": dr, "dw": dir_word(dr, rate), "rate": rate,
                               "hist": season_hist(cands, dr), "top": top_rows(cands, dr, top_n), "tn": len(cands), "dist": dist_points(cands), "tier": prestige(side or "t", key, dr), "cands": picked})
         return stats
@@ -749,9 +793,11 @@ def build():
         return out
 
     grp = {"b": defaultdict(list), "p": defaultdict(list)}
+    grp_pids = {"b": defaultdict(list), "p": defaultdict(list)}
     for pid, name, s_, t, sd, line, games in ps:
         if s_ != 1 and s_ in rookie_seasons.get(pid, ()):
             grp[sd][(s_, t)].append(line)
+            grp_pids[sd][(s_, t)].append(pid)
     rt_sides = []
     for side, cat in (("b", BAT), ("p", PIT)):
         rows_h, rows_n = [], []

@@ -333,6 +333,15 @@ class SeasonSim:
                     self.hit_team[pid] = tm
         self.sessions = [sorted(v) for _k, v in sorted(inputs.schedule.items())]   # the sheet's remaining sessions, in order
         self.pit_team = {pid: tm for tm, ids in inputs.staff.items() for pid in ids}
+        # who is already part of a game that is on (or has its lineup posted): their chances are not conditioned on playing
+        self.known_bat = {pid for x in list(self.live) + list(self.fresh.values()) for sd in ("away", "home") for pid, _b, _s in x[2][sd]["hit"]}
+        self.known_pit = set()
+        for x in self.live:
+            for sd in ("away", "home"):
+                self.known_pit |= {x[3]["pit"][sd]["id"]} | set(x[3]["pit"][sd]["used"])
+        for x in self.fresh.values():
+            for sd in ("away", "home"):
+                self.known_pit.add(x[2][sd]["pit0"][0])
 
     def _game(self, away, home, rng):
         I = self.I
@@ -350,29 +359,38 @@ class SeasonSim:
         for i in range(n):
             games = []                                   # (away, home, teams, start)
             for a, h, tm, st, _c in self.live:
-                games.append((a, h, tm, st))
+                games.append((a, h, tm, st, False))
             known = self.sessions[:max(self.rem, 0)] if self.sessions else []
             for sess in known:                           # matchups from the sheet's Games tab
                 for code, a, h in sess:
                     f = self.fresh.get(code)
-                    games.append((a, h, f[2] if f else self._game(a, h, rng), None))
+                    games.append((a, h, f[2] if f else self._game(a, h, rng), None, f is None))
             for _ in range(max(0, self.rem - len(known))):       # no schedule for these: pair the teams at random
                 order = teams_ok[:]
                 rng.shuffle(order)
                 for k in range(0, len(order) - 1, 2):
                     a, h = (order[k], order[k + 1]) if rng.random() < 0.5 else (order[k + 1], order[k])
-                    games.append((a, h, self._game(a, h, rng), None))
-            for a, h, tm, st in games:
+                    games.append((a, h, self._game(a, h, rng), None, True))
+            for a, h, tm, st, unset in games:
                 r = self.sam.play(tm, st)
                 sc = r["score"]
+                s0 = st["score"] if st else {"away": 0, "home": 0}     # a game in progress is already one game, its runs so far and a shutout (if scoreless) in the team lines: add only the change
                 for side, t, o in (("away", a, h), ("home", h, a)):
-                    team[t]["rs"][i] += sc[side]
-                    team[t]["ra"][i] += sc["home" if side == "away" else "away"]
-                    team[t]["w"][i] += 1 if sc[side] > sc["home" if side == "away" else "away"] else 0
-                    team[t]["l"][i] += 1 if sc[side] < sc["home" if side == "away"  else "away"] else 0
-                    team[t]["sho_b"][i] += 1 if sc[side] == 0 else 0
-                    team[t]["sho_p"][i] += 1 if sc["home" if side == "away" else "away"] == 0 else 0
-                    team[t]["g"][i] += 1
+                    ot = "home" if side == "away" else "away"
+                    team[t]["rs"][i] += sc[side] - s0[side]
+                    team[t]["ra"][i] += sc[ot] - s0[ot]
+                    team[t]["w"][i] += 1 if sc[side] > sc[ot] else 0
+                    team[t]["l"][i] += 1 if sc[side] < sc[ot] else 0
+                    team[t]["sho_b"][i] += (1 if sc[side] == 0 else 0) - (1 if st and s0[side] == 0 else 0)
+                    team[t]["sho_p"][i] += (1 if sc[ot] == 0 else 0) - (1 if st and s0[ot] == 0 else 0)
+                    team[t]["g"][i] += 0 if st else 1
+                if unset:                        # lineups not set: remember who actually played, so a chance can be read "if he plays"
+                    for pid, d in r["bat"].items():
+                        if d.get("pa"):
+                            bat[pid]["_u"][i] = 1
+                    for pid, d in r["pit"].items():
+                        if d.get("bf"):
+                            pit[pid]["_u"][i] = 1
                 for pid, d in r["bat"].items():
                     t = self.hit_team.get(pid)
                     for k, v in d.items():
