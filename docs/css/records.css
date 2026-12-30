@@ -78,7 +78,7 @@
 .rw .rec{cursor:pointer}
 .rw .rec:hover{border-color:var(--accent)}
 .rw .rec:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.rw .mod{position:fixed;inset:0;background:rgba(10,16,22,.55);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:50}
+.rw .mod{position:fixed;inset:0;background:rgba(10,16,22,.55);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:24}
 .rw .mod.on{display:flex}
 .rw .mdl{background:var(--surface);border:1px solid var(--line);border-radius:12px;width:min(640px,100%);padding:14px 16px 12px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 .rw .mdl header{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin-bottom:8px}
