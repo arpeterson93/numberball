@@ -816,7 +816,7 @@ def build():
             if side == "b":
                 d["g"] = 0
             (rows_h if s_ < cur else rows_n if s_ == cur else []).append((s_, t, d, len(lns)))
-        cat_g = [c for c in cat if c[0] != "g"] if side == "b" else cat
+        cat_g = [c for c in cat if c[0] != "g" and c[0] not in FIELD_KEYS] if side == "b" else cat      # no rookie-team catcher mark: it would just echo the rookie one
         qf = (lambda d, s_, t, fg=None: d.get("np", 0) >= GROUP_MIN["b"] and d.get("pa", 0) >= GROUP_MULT * math.ceil(PA_PER_G * (fg or tg[s_].get(t, 0)))) if side == "b" else \
              (lambda d, s_, t, fg=None: d.get("np", 0) >= GROUP_MIN["p"] and d.get("outs", 0) >= GROUP_MULT * math.ceil(OUTS_PER_G * (fg or tg[s_].get(t, 0))))
         adder = add_bat if side == "b" else add_group_pit
