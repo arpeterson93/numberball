@@ -108,7 +108,7 @@
       eff = lead.now;
       set = st.cands.filter(function (c) { return c.now != null && same(c.now, eff); }).map(function (c) { return Object.assign({}, c, { status: "set", ch: chance(st, c, best), prev: best }); });
     }
-    var ch = [], leadO = null;
+    var ch = [], leadO = null, all = [];
     st.cands.forEach(function (c) {
       if (set.some(function (x) { return (x.id != null ? x.id === c.id : x.team === c.team) && x.now === c.now; })) return;
       var status = c.now != null && same(c.now, eff) ? "tied" : null;
@@ -117,6 +117,7 @@
       var calc = st.rate ? (c.block || null) : null;   // no "needs X in the final game" line: it would rest on a guess at how many AB/PA that game holds, and on a record that may still move
       var o = Object.assign({}, c, { status: status, rb: rb, rt: rt, gap: gap, calc: calc });
       o.ch = chance(st, c, eff);
+      all.push(o);
       if (c.now != null && (!leadO || (st.dir === "hi" ? c.now > leadO.now : c.now < leadO.now))) leadO = o;
       if (status || rb || rt || (o.ch && (o.ch.brk >= 0.01 || o.ch.tie >= 0.01))) ch.push(o);
     });
@@ -128,11 +129,11 @@
       return ra - rb2 || (pa >= 0 && pb >= 0 ? pb - pa : 0) || (a.rb ? 0 : 1) - (b.rb ? 0 : 1) || (a.gap == null ? 1e9 : a.gap) - (b.gap == null ? 1e9 : b.gap);
     });
     var pbest = set.length ? 1 : null;                                  // the best chaser's simulated chance to break or tie (set or tied this season = 1)
-    ch.forEach(function (c) {
+    all.forEach(function (c) {
       var v = c.status === "tied" ? 1 : c.ch ? c.ch.brk + c.ch.tie : null;
       if (v != null && (pbest == null || v > pbest)) pbest = v;
     });
-    var leads = leadO ? st.cands.filter(function (c) { return c.now != null && same(c.now, leadO.now); }).sort(function (a, b) { return nameOf(a) < nameOf(b) ? -1 : 1; }) : [];
+    var leads = leadO ? st.cands.filter(function (c) { return c.now != null && same(c.now, leadO.now); }).map(function (c) { return Object.assign({}, c, { ch: chance(st, c, eff) }); }).sort(function (a, b) { return nameOf(a) < nameOf(b) ? -1 : 1; }) : [];
     return { st: st, record: best, eff: eff, set: set, holders: holders, n: n, chasers: ch, lead: leadO, leads: leads, pbest: pbest, score: markScore(st, ch, leadO) };
   }
 
@@ -260,7 +261,9 @@
     if (m.set.length) held = curSin + '<div class="prevh">Previous record &middot; ' + esc(fmt(st.key, m.record)) + '</div><div class="prevrows">' + m.holders.map(sin).join("") + "</div>";
     else held = m.holders.map(sin).join("") + (tied ? curSin : "");
     var hc = m.set.length ? holdHtml(st, m.set[0], "record") : tied ? holdHtml(st, m.chasers.filter(function (c) { return c.status === "tied"; })[0], "tie") : "";
-    var status = m.set.length || tied ? hc : fr.rank != null ? "#" + fr.rank + " of " + fr.total : "";
+    var fc = st.cands[0] && !m.set.length && !tied ? chance(st, st.cands[0], m.eff) : null;
+    if (fc) hc = chanceHtml({ ch: fc });
+    var status = m.set.length || tied ? hc : (fr.rank != null ? '<span class="rk">#' + fr.rank + " of " + fr.total + "</span>" : "") + hc;
     var now = '<div class="cg"><div class="cv">' + (fr.now != null ? esc(fmt(st.key, fr.now)) : "-") + '</div><div class="cn"><div class="calc">' + status + "</div></div></div>";
     REG.push(m); m.kind = "fteam";
     return '<div class="rec ft' + (m.set.length || tied ? " hot" : "") + '" tabindex="0" role="button" data-i="' + (REG.length - 1) + '"><div class="st"><div class="stn">' + label(st) + '</div>' +
@@ -272,7 +275,7 @@
     var gs = m.chasers.length ? groupChasers(m) : [];
     if (gs.length) ch = gs.slice(0, 5).map(function (g) { return groupHtml(m, g, scope); }).join("");
     else if (m.chasers.length) ch = '<span class="none">Tied this season</span>';
-    else if (m.lead) ch = '<div class="cg"><div class="cv">' + esc(fmt(st.key, m.lead.now)) + '</div><div class="cn">' + m.leads.slice(0, 6).map(function (x) { return whoLine(scope, x, null); }).join("") + (m.leads.length > 6 ? '<div class="none">+' + (m.leads.length - 6) + " more</div>" : "") + "</div></div>";
+    else if (m.lead) ch = '<div class="cg"><div class="cv">' + esc(fmt(st.key, m.lead.now)) + '</div><div class="cn">' + m.leads.slice(0, 6).map(function (x) { return whoLine(scope, x, null, x.ch ? { tail: chanceHtml(x) } : null); }).join("") + (m.leads.length > 6 ? '<div class="none">+' + (m.leads.length - 6) + " more</div>" : "") + "</div></div>";
     else ch = '<span class="none">No qualifier yet.</span>';
     REG.push(m); m.kind = scope;
     var hot = m.set.length ? "set" : m.chasers.some(function (c) { return c.status === "tied"; }) ? "tied" : "";

@@ -191,3 +191,4 @@
 @media (max-width:600px){.rw .who .chance{font-size:11px;padding:1px 7px}}
 .rw .calc .chance{display:inline-block;font:600 11.5px var(--mono);color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap;cursor:help}
 @media (min-width:761px){.rw .cn .who{max-width:340px}}
+.rw .calc .rk{margin-right:8px}
