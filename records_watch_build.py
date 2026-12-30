@@ -30,7 +30,7 @@ import os
 import re
 from datetime import datetime, timezone
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 try:
     import records_odds
@@ -345,6 +345,29 @@ def player_seasons(tot, tg):
     return out
 
 
+def player_team_seasons(tot, tg, psess):
+    """Like player_seasons, but one line per team a player played for in a season, from his session lines: only what he did
+    for that team counts toward that team (a traded player is split, never counted twice). Same tuple shape, regular season only."""
+    out = []
+    names = {int(k): v["n"] for k, v in tot["players"].items()}
+    acc = {}
+    for side, sd in (("bat", "b"), ("pit", "p")):
+        keys = psess["keys"][side]
+        for r in psess[side]:
+            if r[3]:                                   # postseason
+                continue
+            a = acc.setdefault((r[0], r[1], r[4], sd), {})
+            a["g"] = a.get("g", 0) + r[5]
+            for k, v in zip(keys, r[6:6 + len(keys)]):
+                a[k] = a.get(k, 0) + v
+            a["wpa"] = a.get("wpa", 0) + (r[6 + len(keys)] or 0)
+            if r[7 + len(keys)] is not None:
+                a["gsm"] = a.get("gsm", 0) + r[7 + len(keys)]
+    for (pid, s_, t, sd), line in acc.items():
+        out.append((pid, names.get(pid, "Player %d" % pid), s_, t, sd, line, tg[s_].get(t, 0)))
+    return out
+
+
 def pstat(side, key):
     return next(x for x in (BAT if side == "b" else PIT) if x[0] == key)
 
@@ -488,6 +511,7 @@ def build():
     team_names = {t: n for t, n in seasons_meta[cur]["teams"].items()}
 
     ps = player_seasons(tot, tg)
+    ps_fr = player_team_seasons(tot, tg, _load(os.path.join(DATA, "career", "psessions.json")))      # franchise boards: a traded player is split by team
     draws = Draws(tot, cur, recs, rookie_seasons)
 
     # ---- chances: the rest of the season played out many times (records_sim_season), see records_odds.py
@@ -639,7 +663,7 @@ def build():
     def pit_comp(d):
         return {k: d.get(k, 0) for k in ("outs", "er", "h", "bb", "k", "hr")}
 
-    def indiv_stats(side, cat, hist, now):
+    def indiv_stats(side, cat, hist, now, no_odds=()):
         stats = []
         pools = {}
         ctx = {pid: (line, final_games.get(t, REG_GAMES)) for pid, name, s_, t, _sd, line, games in now}
@@ -697,7 +721,7 @@ def build():
                     items.append(it)
                 picked = pick(items, dr)
                 for c in picked:
-                    od = od_player(side, c, ctx, fn, rate, dr, adder, key)
+                    od = None if c["id"] in no_odds else od_player(side, c, ctx, fn, rate, dr, adder, key)
                     if od:
                         odds_out["%s|%s|%s|%s" % (side, c["id"], key, dr)] = dict({"od": od}, **({"pu": c.pop("pu")} if "pu" in c else {}))
                 stats.append({"key": key, "label": lab, "dir": dr, "dw": dir_word(dr, rate), "rate": rate,
@@ -843,9 +867,11 @@ def build():
                               lambda k, r: k in rate_keys, lambda d, *a: True, top_n=99)
         fr_sides["t"] += [dict(st, fr=fa) for st in tm_stats]
         for side, cat in (("b", BAT), ("p", PIT)):
-            hist = [x for x in ps if x[4] == side and x[2] < cur and fr_of.get(x[3]) == gi]
-            now = [x for x in ps if x[4] == side and x[2] == cur and fr_of.get(x[3]) == gi]
-            fr_sides[side] += [dict(st, fr=fa) for st in indiv_stats(side, cat, hist, now)]
+            hist = [x for x in ps_fr if x[4] == side and x[2] < cur and fr_of.get(x[3]) == gi]
+            now = [x for x in ps_fr if x[4] == side and x[2] == cur and fr_of.get(x[3]) == gi]
+            # the simulated chances are for his whole season, so a player split across teams this season gets none on a franchise board
+            moved = {pid for pid, n_ in Counter(x[0] for x in ps_fr if x[4] == side and x[2] == cur).items() if n_ > 1}
+            fr_sides[side] += [dict(st, fr=fa) for st in indiv_stats(side, cat, hist, now, moved)]
     # ---- the league as a whole, season by season: every team's line added up (a mark here is a league total or rate; the franchise view's team marks
     # without the ones that just mirror each other across the league: runs scored = allowed, shutouts pitched = times shut out, and so on)
     def league_line(rows):
