@@ -151,6 +151,7 @@
   .rw #rw-frWrap{width:100%}
   .rw #rw-frWrap select{width:100%;box-sizing:border-box}
   .rw .sl{flex:1 1 100%;min-width:0;max-width:none}
+  .rw .sl .lbl{min-width:104px}
   .rw .qnote,.rw .rtnote{font-size:12px}
   .rw .rec{grid-template-columns:minmax(0,1fr);gap:0;padding:10px 12px}
   .rw .rec .st{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:baseline;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
@@ -185,10 +186,9 @@
 .rw .rec .rv.pend{color:var(--gold)}
 .rw .who .chance{margin-left:auto;font:600 11.5px var(--mono);color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap;cursor:help}
 .rw .who .chance+.s{margin-left:6px}
-.rw .sl.pm{max-width:260px;min-width:200px;flex:0 1 240px}
-.rw .sl.pm .val{min-width:44px}
-.rw .sl.pm input[type=range]{flex:1;min-width:0;accent-color:var(--accent,#1f5fd6)}
 @media (max-width:600px){.rw .who .chance{font-size:11px;padding:1px 7px}}
 .rw .calc .chance{display:inline-block;font:600 11.5px var(--mono);color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap;cursor:help}
 @media (min-width:761px){.rw .cn .who{max-width:340px}}
 .rw .calc .rk{margin-right:8px}
+.rw .sl.pm{max-width:460px;flex:1 1 330px}
+.rw .sl.pm .val{min-width:78px}
