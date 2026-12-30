@@ -121,7 +121,7 @@
     if (d.num) { num = d.num(k); den = d.p ? k.outs : d.den(k); }
     var qmin = Math.max(0, (c.nq || 0) - have);
     if (d.pit) qmin = Math.ceil(Math.max(0, (c.nq || 0) - (k.outs || 0)) * 1.35);       // a pitcher's batters faced run about a third above his outs
-    var cap = d.g ? 60 : team ? (d.p ? 700 : 320) : d.p ? 40 : d.avgd ? 12 : 6 * Math.max(1, D.remaining), n0 = Math.max(1, qmin);
+    var cap = d.g ? 60 : team ? (d.p ? 700 : 320) : d.p ? 90 : d.avgd ? 30 : 30 * Math.max(1, D.remaining), n0 = Math.max(1, qmin);
     var f = { h1: "", h2: "" };
     if (d.kbb) {                                                   // K/BB: no fixed volume, so by how many walks he may still allow
       var rows0 = [], qo = Math.max(0, (c.nq || 0) - (k.outs || 0));
@@ -459,12 +459,13 @@
   }
 
   /* the pop-up's "what it takes": one small table per chaser, volumes from the fewest that could do it */
+  function nbGap(st, eff, c) { var v = c.now != null ? c.now : c.raw; return v == null ? 1e9 : Math.abs(v - eff); }
   function needBlock(m) {
-    var st = m.st, list = (m.all || []).filter(function (c) { return c.need && c.status !== "tied"; }).sort(function (a, b) { return (a.gap == null ? 1e9 : a.gap) - (b.gap == null ? 1e9 : b.gap); }).slice(0, 4);      // every chaser with a table, nearest first, however slim his chance
+    var st = m.st, list = (m.all || []).filter(function (c) { return c.need && c.status !== "tied"; }).sort(function (a, b) { return nbGap(st, m.eff, a) - nbGap(st, m.eff, b); }).slice(0, 4);      // every chaser with a table, nearest first, however slim his chance
     if (!st.rate || !list.length) return "";
     return '<div class="need"><h4>What it takes to beat ' + esc(fmt(st.key, m.eff)) + "</h4><div class=\"nbg\">" + list.map(function (c) {
       var lbl = c.need.h1;
-      return '<div class="nb"><div class="nbh">' + esc(c.name || c.team) + (c.now != null ? " &middot; " + esc(fmt(st.key, c.now)) : "") + '</div><div class="nbr nbhd"><span>' + lbl + "</span><span>" + c.need.h2 + "</span></div>" +
+      return '<div class="nb"><div class="nbh">' + esc(c.name || c.team) + (c.now != null ? " &middot; " + esc(fmt(st.key, c.now)) : c.raw != null ? ' &middot; <span class="rawv">' + esc(fmt(st.key, c.raw)) + '</span><sup class="nq" title="Not qualified yet: shown as it stands, not ranked">NQ</sup>' : "") + '</div><div class="nbr nbhd"><span>' + lbl + "</span><span>" + c.need.h2 + "</span></div>" +
         (c.need.best ? '<div class="nbr nbn"><span></span><span>best case: every hit a home run</span></div>' : "") +
         c.need.rows.map(function (r) { return '<div class="nbr"><span>' + esc(r.u) + "</span><span>" + esc(r.t.replace(/ in [0-9.]+ [A-Za-z]+$/, "")) + "</span></div>"; }).join("") + "</div>";
     }).join("") + "</div></div>";
