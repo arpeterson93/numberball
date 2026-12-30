@@ -30,6 +30,10 @@ import os
 import re
 from datetime import datetime, timezone
 import sys
+try:
+    import numpy as np
+except ImportError:      # the chances need it, the marks do not
+    np = None
 from collections import Counter, defaultdict
 
 try:
@@ -554,6 +558,13 @@ def build():
             ok = ok[pl[0]]
             c["pu"] = round(pl[1], 3)
         tab = records_odds.table(vals, ok, dr, not rate)
+        if rate and remaining > 0:                           # the typical volume left: the median over the finishes he plays in (what the what-it-takes tables call "expected")
+            sel = pl[0] if pl is not None else slice(None)
+            def med(k):
+                v = np.asarray(cols.get(k, []))[sel]
+                v = v[v > 0]
+                return int(np.median(v)) if v.size else 0
+            c["ev"] = {k: med(k) for k in (("pa", "ab", "dn") if side == "b" else ("outs", "dn"))}
         if side == "p" and key in ("w", "l", "sv", "hd") and dr == "hi":     # at most one decision per game left, plus the game in progress
             t = c.get("team")
             tab = records_odds.cap_table(tab, fn(line), max(0, final_games.get(t, REG_GAMES) - tg[cur].get(t, 0)) + (1 if t in ODDS.live_teams else 0))
@@ -575,6 +586,12 @@ def build():
             return v, v is not None
         vals, ok = records_odds.eval_rows(cols, f)
         tab = records_odds.table(vals, ok, dr, not rate)
+        if rate and remaining > 0:
+            def medt(k):
+                v = np.asarray(cols.get(k, []))
+                v = v[v > 0]
+                return int(np.median(v)) if v.size else 0
+            c["ev"] = {"pa": medt("b_pa"), "ab": medt("b_ab"), "dn": medt("b_dn"), "outs": medt("p_outs"), "g": medt("g")}
         if key in ("sho_p", "sho_b") and dr == "hi":         # at most one per game still to play (a game in progress is already counted in the line)
             left = max(0, sum(v for k_, v in final_games.items() if k_ != "LG") - d["g"]) // 2 if lg else max(0, final_games.get(c["team"], REG_GAMES) - d["g"])      # games not counted yet (a league game is two team-games)
             tab = records_odds.cap_table(tab, fn(d), left)

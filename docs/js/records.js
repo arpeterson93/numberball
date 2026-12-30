@@ -108,46 +108,51 @@
     bb6: { p: 1, scale: 18, num: function (k) { return k.bb; }, w: "BB" },
     hr6: { p: 1, scale: 18, num: function (k) { return k.hr; }, w: "HR" },
     whip: { p: 1, scale: 3, num: function (k) { return k.h + k.bb; }, w: "baserunners" },
-    ops: { ops: 1, u: "PA", w: "HR" },
-    dpa: { avgd: 1, u: "PA" },
-    dbf: { avgd: 1, u: "BF", pit: 1 },
+    ops: { ops: 1, u: "PA", w: "H" },
+    dpa: { avgd: 1, u: "PA", nm: "DPA" },
+    dbf: { avgd: 1, u: "BF", pit: 1, nm: "DBF" },
     kbb: { kbb: 1 }
   };
   function ipText(o) { return Math.floor(o / 3) + "." + (o % 3) + " IP"; }
   /* mode "beat": what it takes to go past rec. mode "hold": the least a player who holds the mark can do and still keep it (strictly past rec for a new
-     record, level with it for a tie). Rows run over extra opportunities; one row is the expected volume for the rest of the season at his pace. */
+     record, level with it for a tie). Rows run over extra opportunities; one row is the expected volume for the rest of the season (the median of the
+     simulated finishes where he plays, else his pace per team game times the games left). */
   function needFor(st, c, rec, mode) {
     var d = NEED[st.key], k = c.comp, hold = mode === "hold";
     if (!d || !k || rec == null || D.remaining <= 0) return null;
-    if (hold && !d.num) return null;                                   // OPS, DPA, DBF and K/BB tables are for chasing only
-    var lo = st.dir === "lo", scale = d.scale || 1, team = c.id == null, num = 0, den = 0, have = d.p ? k.outs : (k.pa || k.g || 0);
+    var lo = st.dir === "lo", scale = d.scale || 1, team = c.id == null, num = 0, den = 0, have = d.p ? k.outs : (k.pa || k.g || 0), strict = !hold || c.status === "set";
     if (d.num) { num = d.num(k); den = d.p ? k.outs : d.den(k); }
     var qmin = hold ? 0 : Math.max(0, (c.nq || 0) - have);
     if (d.pit && !hold) qmin = Math.ceil(Math.max(0, (c.nq || 0) - (k.outs || 0)) * 1.35);       // a pitcher's batters faced run about a third above his outs
-    var cap = d.g ? 60 : team ? (d.p ? 700 : 320) : d.p ? 90 : d.avgd ? 30 : 30 * Math.max(1, D.remaining), n0 = Math.max(1, qmin);
+    var cap = d.g ? 60 : team ? (d.p ? 700 : 320) : d.p ? 90 : d.avgd ? 40 : 30 * Math.max(1, D.remaining), n0 = Math.max(1, qmin);
     if (d.kbb) {                                                   // K/BB: no fixed volume, so by how many walks he may still allow
-      var rows0 = [], qo = Math.max(0, (c.nq || 0) - (k.outs || 0));
+      var rows0 = [], qo = Math.max(0, (c.nq || 0) - (k.outs || 0)), firstY = null;
       for (var y = 0; y <= 4; y++) {
-        var x0 = Math.max(0, Math.floor(rec * (k.bb + y) - k.k + 1e-9) + 1);
-        rows0.push({ x: x0, u: y + " BB", t: x0 + " K (needs " + ipText(Math.max(x0, qo)) + " or more)", rate: "" });
+        var x0 = Math.max(0, Math.floor(rec * (k.bb + y) - k.k + (strict ? 1e-9 : -1e-9)) + (strict ? 1 : 1));
+        if (!strict) x0 = Math.max(0, Math.ceil(rec * (k.bb + y) - k.k - 1e-9));
+        if (firstY == null && x0 >= 1) firstY = y;
+        rows0.push({ x: x0, u: y + " BB", t: x0 + " K" + (hold ? "" : " (needs " + ipText(Math.max(x0, qo)) + " or more)"), rate: "" });
       }
-      return { mode: mode, rows: rows0, h1: "BB allowed", h2: "Needs", h3: "", line: "To beat: " + rows0[0].t.replace(/ \(.*/, "") + ", no walks" };
+      var o0 = { mode: mode, rows: rows0, h1: "BB allowed", h2: hold ? "Needs at least" : "Needs", h3: "" };
+      if (hold) { if (firstY == null) return null; o0.line = "To lose: " + firstY + " BB, 0 K"; o0.note = "Safe through " + Math.max(0, firstY - 1) + " BB"; }
+      else o0.line = "To beat: " + rows0[0].x + " K, no walks";
+      return o0;
     }
+    var bpf = k.h > 0 && k.tb != null ? k.tb / k.h : 1.5, wr = k.pa ? (k.bb || 0) / k.pa : 0;      // OPS stretch: his own walk rate and bases per hit
+    function opsAt(x, n) { var bbn = wr * n, abn = n - bbn; return (k.h + k.bb + x + bbn) / (k.ab + k.bb + k.sf + n) + (k.tb + bpf * x) / (k.ab + abn); }
     function at(n) {                                   // the successes needed (hi) / allowed (lo) over n more opportunities, or null when it cannot be done
       var x;
-      if (d.ops) {                                     // best case: every hit a home run
-        for (x = 0; x <= n; x++) {
-          var ob = (k.h + k.bb + x) / (k.ab + k.bb + k.sf + n), sg = (k.tb + 4 * x) / (k.ab + n);
-          if (ob + sg > rec + 1e-9) return x;
-        }
+      if (d.ops) {                                     // hits needed at his usual walk rate and power
+        var maxh = Math.floor(n * (1 - wr) + 1e-9);
+        for (x = 0; x <= maxh; x++) { var v = opsAt(x, n); if (strict ? v > rec + 1e-9 : v >= rec - 1e-9) return x; }
         return null;
       }
-      if (d.avgd) {                                    // average pitch-swing difference over the next n
+      if (d.avgd) {                                    // average pitch-swing difference over the next n, as a whole-number line
         var yy = (rec * (k.dn + n) - k.ds) / n;
-        if (lo) return yy > 0 ? Math.ceil(yy - 1e-9) - 1 : null;
-        return yy < 500 ? Math.floor(yy + 1e-9) + 1 : null;
+        if (lo) { var T = Math.floor(yy + 1e-9); return T >= 1 ? T : null; }
+        var T2 = Math.ceil(yy - 1e-9); return T2 < 500 ? Math.max(0, T2) : null;
       }
-      var t = rec * (den + n) / scale - num, strict = !hold || c.status === "set";
+      var t = rec * (den + n) / scale - num;
       if (hold) {                                      // fewest he can get (hi) / most he can allow (lo) and still hold it
         if (lo) { x = strict ? Math.ceil(t - 1e-9) - 1 : Math.floor(t + 1e-9); return x >= 0 ? x : null; }
         x = strict ? Math.floor(t + 1e-9) + 1 : Math.ceil(t - 1e-9);
@@ -157,43 +162,48 @@
       if (!lo) x = Math.max(0, x);
       return (lo ? x >= 0 : x <= n * (d.max || 99)) ? x : null;
     }
-    var vol = d.g ? 1 : d.p ? k.outs : d.avgd ? k.dn : d.u === "AB" ? k.ab : k.pa, tg = Math.max(1, D.regular_games - D.remaining);
-    var nExp = Math.max(1, Math.round((d.g ? 1 : (vol || 0) / tg) * D.remaining));      // his pace per team game over the games still to play
+    var ev = c.ev || null, vol = d.g ? 1 : d.p ? k.outs : d.avgd ? k.dn : d.u === "AB" ? k.ab : k.pa, tg = Math.max(1, D.regular_games - D.remaining);
+    var nExp = ev ? (d.g ? ev.g : d.p ? ev.outs : d.avgd ? ev.dn : d.u === "AB" ? ev.ab : ev.pa) : null;
+    if (!nExp) nExp = (d.g ? 1 : (vol || 0) / tg) * D.remaining;
+    nExp = Math.max(1, Math.round(nExp));
     var first = null, n;
     if (hold) {
-      for (n = 1; n <= cap; n++) { var hx = at(n); if (hx != null && (lo ? hx >= 1 : hx >= 1)) { first = n; break; } }
-      if (lo) { first = null; for (n = 1; n <= cap; n++) { var la = at(n); if (la == null) break; if (la === 0) first = n; } }      // the longest stretch in which one is enough to lose it
+      if (lo && !d.avgd) { for (n = 1; n <= cap; n++) { var la = at(n); if (la == null) break; if (la === 0) first = n; } }      // the longest stretch in which one is enough to lose it
+      else { for (n = 1; n <= cap; n++) { var hx = at(n); if (hx != null && (d.avgd ? true : hx >= 1)) { first = n; break; } } }
+      if (first == null) return null;                                   // nothing in the rest of the season can take it from him
     } else {
       for (n = n0; n <= cap; n++) { if (at(n) != null) { first = n; break; } }
       if (first == null) return null;
     }
-    var ns = [], step = team ? (d.p ? 9 : d.g ? 1 : 10) : 1, from = first == null ? 1 : first;
-    if (hold && lo && first != null) from = first + 1;
+    var ns = [], step = team ? (d.p ? 9 : d.g ? 1 : 10) : 1, from = first;
+    if (hold && lo && !d.avgd) from = first + 1;
     if (d.p) { for (var m = Math.ceil(from / 3) * 3; ns.length < 5 && m <= cap + 24; m += (team ? 9 : 3)) ns.push(m); }
     else { for (var jx = from; ns.length < 5 && jx <= cap; jx += step) ns.push(jx); }
     if (ns.indexOf(nExp) < 0) ns.push(nExp);
     ns.sort(function (a, b) { return a - b; });
+    var sgn = lo ? "<" : ">";
     function txt(n, x) {
-      if (d.avgd) return (lo ? "avg diff under " : "avg diff over ") + x;
+      if (d.avgd) return d.nm + " " + sgn + " " + x;
       if (d.p) return (lo ? (x === 0 ? "no " : "at most " + x + " ") : x + " ") + (x === 1 && d.w === "baserunners" ? "baserunner" : d.w) + " in " + ipText(n);
       return (lo ? "at most " + x + " " : x + " ") + d.w + " in " + n + " " + d.u;
     }
     function rate(n, x) {
+      if (d.ops) { var bbn = wr * n, abn = n - bbn; return abn > 0 ? fmt("ops", (x + bbn) / n + bpf * x / abn) : ""; }
       if (!d.num) return "";
       return fmt(st.key, d.p ? x * scale / n : x / n);
     }
     var rows = ns.map(function (n) { var x = at(n); return { n: n, x: x, t: txt(n, x), u: d.p ? ipText(n) : n + " " + d.u, e: n === nExp, rate: x == null ? "" : rate(n, x) }; }).filter(function (r) { return r.x != null; });
     if (!rows.length) return null;
-    var f0 = rows[0], short = qmin > 0 && first === n0, h2 = d.avgd ? "Average diff" : hold ? (lo ? "Can allow" : "Needs at least") : lo ? "Can allow" : "Needs";
-    var o = { mode: mode, rows: rows, h1: "More " + (d.p ? "IP" : d.u), h2: h2, h3: d.num ? "Rate" : "", best: !!d.ops };
+    var f0 = rows[0], short = qmin > 0 && first === n0, uw = d.p ? ipText(f0.n) : f0.n + " " + d.u;
+    var o = { mode: mode, rows: rows, h1: "More " + (d.p ? "IP" : d.u), h2: d.avgd ? (hold ? "Must stay" : "Needs") : hold ? (lo ? "Can allow" : "Needs at least") : lo ? "Can allow" : "Needs", h3: d.num || d.ops ? "Rate" : "" };
+    if (d.ops) o.note = "at his usual walk rate and power";
     if (hold) {
-      if (first == null) return null;                                   // nothing in the rest of the season can take it from him
-      var tw = d.p ? ipText(first) : first + " " + d.u;
-      o.note = lo ? "Any one " + d.w.replace(/s$/, "") + " in the first " + tw + " loses it" : "Safe through " + (first - 1) + " " + d.u + "; after that every opportunity counts";
-      o.line = lo ? "Loses it with 1 " + d.w.replace(/s$/, "") + " in the next " + tw : "Loses it with 0 " + d.w + " in the next " + tw;
-    } else {
-      o.line = "To beat: " + f0.t + (d.ops ? " (all home runs)" : "") + (short ? " (to qualify)" : "");
-    }
+      var tw = d.p ? ipText(first) : first + " " + d.u, who = d.avgd ? null : d.w.replace(/s$/, "");
+      if (d.avgd) { var fx = rows[0].x; o.line = "To lose: " + d.nm + " " + (lo ? ">" : "<") + " " + fx + " over " + tw; o.note = (first > 1 ? "Safe through " + (first - 1) + " " + d.u + ". " : "") + "Keep " + d.nm + " " + sgn + " the line shown"; }
+      else if (lo) { o.line = "To lose: 1 " + who + " in " + tw; o.note = "Any one " + who + " in the first " + tw + " loses it"; }
+      else { o.line = "To lose: 0 " + d.w + " in " + tw; o.note = "Safe through " + (first - 1) + " " + d.u; }
+    } else if (d.avgd) o.line = "To beat: " + d.nm + " " + sgn + " " + f0.x + " over " + uw + (short ? " (to qualify)" : "");
+    else o.line = "To beat: " + f0.t + (short ? " (to qualify)" : "");
     return o;
   }
   function derive(st) {
@@ -510,7 +520,6 @@
     var val = c.now != null ? esc(fmt(st.key, c.now)) : c.raw != null ? '<span class="rawv">' + esc(fmt(st.key, c.raw)) + "</span>" : "";
     var trim = nd.mode === "hold" ? function (t) { return t; } : function (t) { return t; };
     return '<div class="nb"><div class="nbh">' + esc(c.name || c.team) + nq + (val ? " &middot; " + val : "") + '</div><div class="nbr nbhd' + (nd.h3 ? "" : " n2") + '"><span>' + nd.h1 + "</span><span>" + nd.h2 + "</span>" + (nd.h3 ? "<span>" + nd.h3 + "</span>" : "") + "</div>" +
-      (nd.best ? '<div class="nbr nbn' + (nd.h3 ? "" : " n2") + '"><span></span><span>best case: every hit a home run</span></div>' : "") +
       (nd.note ? '<div class="nbr nbn n2"><span></span><span>' + esc(nd.note) + "</span></div>" : "") +
       nd.rows.map(function (r) {
         return '<div class="nbr' + (r.e ? " nbe" : "") + (nd.h3 ? "" : " n2") + '"><span>' + esc(r.u) + (r.e ? " <i title=\"Expected volume over the rest of the season, at his pace\">exp</i>" : "") + "</span><span>" + esc(trim(r.t).replace(/ in [0-9.]+ [A-Za-z]+$/, "")) + "</span>" + (nd.h3 ? "<span>" + esc(r.rate) + "</span>" : "") + "</div>";

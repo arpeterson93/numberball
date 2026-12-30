@@ -228,3 +228,4 @@
 .rw .nbr.n2 span:last-child{text-align:left}
 .rw .hd .calc{color:var(--muted);font:500 11.5px var(--mono);margin-top:1px}
 .rw .rec.ft .hd .calc{margin-top:4px}
+@media (max-width:760px){.rw .hd .calc,.rw .ch .calc{font-size:10.5px;letter-spacing:-.01em}}
