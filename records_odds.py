@@ -17,9 +17,9 @@ import numpy as np
 SIM_N = int(os.environ.get("RECORDS_SIM_N", "10000"))
 BAT_SIM = ("pa", "ab", "h", "2b", "3b", "hr", "bb", "k", "sf", "gidp", "rbi", "r", "sb", "cs", "ds", "dn")
 PIT_SIM = ("outs", "h", "hr", "bb", "k", "dp", "w", "l", "sv", "hd", "ds", "dn")
-BAT_OK = {"pa", "ab", "r", "h", "2b", "3b", "hr", "tb", "xbh", "rbi", "bb", "k", "sb", "cs", "gidp", "sf", "avg", "obp", "slg", "ops", "kpct", "bbpct", "dpa"}
+BAT_OK = {"csc", "pa", "ab", "r", "h", "2b", "3b", "hr", "tb", "xbh", "rbi", "bb", "k", "sb", "cs", "gidp", "sf", "avg", "obp", "slg", "ops", "kpct", "bbpct", "dpa"}
 PIT_OK = {"ip", "k", "bb", "h", "hr", "er", "er6", "whip", "k6", "bb6", "hr6", "kbb", "w", "l", "sv", "hd", "dp", "dbf"}
-TEAM_OK = {"wpct", "rs", "ra", "diff", "sho_p", "sho_b", "h", "2b", "3b", "hr", "tb", "bb", "k", "sb", "cs", "gidp", "avg", "obp", "slg", "ops",
+TEAM_OK = {"csc", "wpct", "rs", "ra", "diff", "sho_p", "sho_b", "h", "2b", "3b", "hr", "tb", "bb", "k", "sb", "cs", "gidp", "avg", "obp", "slg", "ops",
            "pk", "pbb", "ph", "phr", "per", "pdp", "er6", "whip"}
 POINTS = 24
 
@@ -77,6 +77,23 @@ class Odds:
         for pid, d in self.pit.items():
             self.er[pid] = rng.binomial(d["r"], er_share) if "r" in d else np.zeros(n, dtype=np.int32)
         self.er_team = {t: rng.binomial(d["p_r"], er_share) if "p_r" in d else np.zeros(n, dtype=np.int32) for t, d in self.team.items()}
+        self.csc = {}                                # pid -> runners he catches out stealing, in every finish (set_catchers)
+
+    def set_catchers(self, shares):
+        """shares: team -> {pid: that catcher's share of the team's runners caught stealing so far this season}. The simulation counts the
+        team's throw-outs; they are split between its catchers by those shares (one at a time, so they never add past the team's total)."""
+        rng = np.random.default_rng(23)
+        for t, sh in shares.items():
+            d = self.team.get(t)
+            if d is None or "b_csc" not in d or not sh:
+                continue
+            left, rest = d["b_csc"].astype(np.int64), 1.0
+            for pid, s in sorted(sh.items(), key=lambda x: -x[1]):
+                p = min(1.0, s / rest) if rest > 1e-9 else 0.0
+                x = rng.binomial(left, p)
+                self.csc[pid] = x.astype(np.int32)
+                left = left - x
+                rest -= s
 
     # ---- every simulated finish at once, as columns (the builder evaluates each distinct row once)
     def played(self, side, pid):
@@ -91,8 +108,12 @@ class Odds:
     def bat_cols(self, pid):
         d = self.bat.get(pid)
         if d is None:                                         # not in any simulated lineup: he does not play again, his line stays as it is
-            return {k: np.zeros(self.n, dtype=np.int32) for k in BAT_SIM}
-        return {k: d[k] for k in BAT_SIM if k in d}
+            c = {k: np.zeros(self.n, dtype=np.int32) for k in BAT_SIM}
+            c["csc"] = self.csc.get(pid, np.zeros(self.n, dtype=np.int32))
+            return c
+        c = {k: d[k] for k in BAT_SIM if k in d}
+        c["csc"] = self.csc.get(pid, np.zeros(self.n, dtype=np.int32))
+        return c
 
     def pit_cols(self, pid):
         d = self.pit.get(pid)
@@ -116,6 +137,8 @@ class Odds:
             if "p_" + k in d:
                 c["p_" + k] = d["p_" + k]
         c["p_er"] = self.er_team[t]
+        if "b_csc" in d:
+            c["b_csc"] = d["b_csc"]
         return c
 
     # ---- rows for one simulated finish

@@ -36,7 +36,7 @@ import utils
 
 DATA = os.path.join("docs", "data")
 
-BAT_KEYS = ["pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "bb", "k", "sb", "cs", "gidp", "lob", "sf", "ds", "dn"]
+BAT_KEYS = ["pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "bb", "k", "sb", "cs", "gidp", "lob", "sf", "ds", "dn", "csc"]   # csc: runners caught stealing, as the catcher
 PIT_KEYS = ["outs", "h", "hr", "bb", "k", "dp", "er", "lob", "ds", "dn"]
 BAT_COUNT = BAT_KEYS  # a batting game row is kept only when one of these (or wpa) is nonzero
 
@@ -198,6 +198,8 @@ def game_teams(rows: list[dict], name_to_id: dict) -> dict[int, str]:
         for pid in m.get("er_ids") or []:
             if pid:
                 team.setdefault(pid, dfn)
+        if m.get("catcher_id"):
+            team.setdefault(m["catcher_id"], dfn)
     return team
 
 

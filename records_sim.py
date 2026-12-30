@@ -245,6 +245,7 @@ class Sampler:
         bat = {s: [] for s in ("away", "home")}
         tally = defaultdict(lambda: defaultdict(int))
         ptally = defaultdict(lambda: defaultdict(int))
+        csd = {"away": 0, "home": 0}                    # runners the fielding side threw out stealing (the Records tab's catcher marks)
         nxt = {"away": 0, "home": 0}
         pit = {}
         for s in ("away", "home"):
@@ -301,6 +302,8 @@ class Sampler:
                         _, rt, runs, eo = brc_t[(outs, brc, res)]
                         lead_ix = bases[1] if bases[1] >= 0 else bases[0]
                         tally[hit[lead_ix][0]]["sb" if res.startswith("SB") else "cs"] += 1
+                        if res.startswith("CS"):
+                            csd[fld] += 1
                         sown = []
                         for tok, ix in zip(rt, bases):
                             if ix >= 0 and tok == 4:
@@ -437,7 +440,7 @@ class Sampler:
         for sd_ in stints:
             stints[sd_][-1]["leave"] = score[sd_] - score["home" if sd_ == "away" else "away"]
         self._decide(stints, events, score, ptally)
-        return {"bat": tally, "pit": ptally, "score": score, "innings": inning, "halfs": halfs}
+        return {"bat": tally, "pit": ptally, "score": score, "innings": inning, "halfs": halfs, "csd": csd}
 
     @staticmethod
     def _decide(stints, events, score, ptally):

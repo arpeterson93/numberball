@@ -332,9 +332,9 @@
   /* 2 = set or tied this season, 1 = someone in range, 0 = the rest (the sort is stable, so within a group the more special run comes first - see markScore) */
   function heat(m) { return m.set.length || m.chasers.some(function (c) { return c.status === "tied"; }) ? 2 : m.chasers.length ? 1 : 0; }
   /* the single Team list, split by what the mark measures */
-  var TEAM_PIT = { ra: 1, pk: 1, pbb: 1, ph: 1, phr: 1, per: 1, pdp: 1, er6: 1, whip: 1, sho_p: 1 }, TEAM_RES = { w: 1, l: 1, wpct: 1, diff: 1 };
+  var TEAM_PIT = { ra: 1, pk: 1, pbb: 1, ph: 1, phr: 1, per: 1, pdp: 1, er6: 1, whip: 1, sho_p: 1 }, TEAM_RES = { w: 1, l: 1, wpct: 1, diff: 1 }, TEAM_FLD = { csc: 1 };
   function splitTeam(sd, pre) {
-    return [["Batting", function (k) { return !TEAM_PIT[k] && !TEAM_RES[k]; }], ["Pitching", function (k) { return !!TEAM_PIT[k]; }], ["Results", function (k) { return !!TEAM_RES[k]; }]].map(function (g) {
+    return [["Batting", function (k) { return !TEAM_PIT[k] && !TEAM_RES[k] && !TEAM_FLD[k]; }], ["Pitching", function (k) { return !!TEAM_PIT[k]; }], ["Fielding", function (k) { return !!TEAM_FLD[k]; }], ["Results", function (k) { return !!TEAM_RES[k]; }]].map(function (g) {
       return { id: "t", label: (pre || "") + g[0], stats: sd.stats.filter(function (st) { return g[1](st.key); }) };
     });
   }

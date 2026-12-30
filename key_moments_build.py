@@ -979,7 +979,7 @@ def _featured(ref: dict, state: dict, off: dict, deff: dict, defense: dict | Non
 
     team = off if side == "batting" else deff
     return {"player": player, "side": side, "team": team,
-            "batter": batter, "pitcher": pitcher, "runner": runner,
+            "batter": batter, "pitcher": pitcher, "runner": runner, "catcher": catcher,
             "counterpart": counterpart}
 
 
@@ -1163,6 +1163,10 @@ def build_moment(ref: dict, state: dict, game: dict | None, tags: list[str],
         # client's existing missing-data handling (generic anchor + position
         # code, average fielding speed) needs no special casing.
         **({"defense": defense} if defense else {}),
+
+        # The catcher the play row itself names, on a runner thrown out stealing (the Records tab's runners-caught-stealing marks credit
+        # him, not the lineup). Only on those plays, so the file does not grow for every other row.
+        **({"catcher_id": feat["catcher"]["id"]} if result in CAUGHT_STEALING_CODES and feat["catcher"]["id"] else {}),
 
         # Real per-player speed for the two identities every play already
         # names outright - batter (about to become a runner) and pitcher
@@ -2409,6 +2413,9 @@ def _session_stats(rows: list[dict], session: int, season: int, ref: dict, game_
                 _bump(_row(batting, runner_id, m["runner_name"]), "sb")
             elif result in CAUGHT_STEALING_CODES:
                 _bump(_row(batting, runner_id, m["runner_name"]), "cs")
+        # ...and the out goes to the catcher on the play row (csc = runners caught stealing, as the catcher)
+        if result in CAUGHT_STEALING_CODES and m.get("catcher_id"):
+            _bump(_row(batting, m["catcher_id"], _player_view(ref, m["catcher_id"])["name"]), "csc")
 
         # Session WPA sum (Alex's ask) - `wpa` on every play is already the
         # batting TEAM's own win-probability change for that play (build_

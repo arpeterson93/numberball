@@ -384,6 +384,7 @@ class SeasonSim:
                     team[t]["sho_b"][i] += (1 if sc[side] == 0 else 0) - (1 if st and s0[side] == 0 else 0)
                     team[t]["sho_p"][i] += (1 if sc[ot] == 0 else 0) - (1 if st and s0[ot] == 0 else 0)
                     team[t]["g"][i] += 0 if st else 1
+                    team[t]["b_csc"][i] += r["csd"][side]          # runners this team's catchers threw out (the side that fielded)
                 if unset:                        # lineups not set: remember who actually played, so a chance can be read "if he plays"
                     for pid, d in r["bat"].items():
                         if d.get("pa"):
