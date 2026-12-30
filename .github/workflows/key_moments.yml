@@ -199,6 +199,10 @@ jobs:
       # Reads career/totals.json, the per-player game logs and records.json, so it runs after career_build.py. Never fails the run.
       - name: Build record watch
         continue-on-error: true
+        timeout-minutes: 6          # the simulated chances must never hold up a deploy; past this the step is cut off and the page just shows no chances
+        env:
+          RECORDS_SIM_N: "2000"     # finishes simulated per run (10,000 locally); the data is rebuilt every few minutes during games
+          RECORDS_SIM_PROCS: "4"
         run: python -u records_watch_build.py
 
       # The session pace page (docs/tools/pace): hours to each out count for every finished regular-season game from S11 on,

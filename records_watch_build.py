@@ -505,8 +505,6 @@ def build():
             return None
         line, fg = ctx[c["id"]]
         cols = ODDS.bat_cols(c["id"]) if side == "b" else ODDS.pit_cols(c["id"])
-        if cols is None:
-            return None
 
         def f(row):
             nl = adder(line, row)

@@ -90,12 +90,16 @@ class Odds:
 
     def bat_cols(self, pid):
         d = self.bat.get(pid)
-        return None if d is None else {k: d[k] for k in BAT_SIM if k in d}
+        if d is None:                                         # not in any simulated lineup: he does not play again, his line stays as it is
+            return {k: np.zeros(self.n, dtype=np.int32) for k in BAT_SIM}
+        return {k: d[k] for k in BAT_SIM if k in d}
 
     def pit_cols(self, pid):
         d = self.pit.get(pid)
         if d is None:
-            return None
+            c = {k: np.zeros(self.n, dtype=np.int32) for k in PIT_SIM}
+            c["er"] = np.zeros(self.n, dtype=np.int32)
+            return c
         c = {k: d[k] for k in PIT_SIM if k in d}
         c["er"] = self.er[pid]
         return c
@@ -181,8 +185,8 @@ def table(vals, ok, dr, integral):
     ok = np.asarray(ok, dtype=bool)
     n = len(vals)
     good = vals[ok & ~np.isnan(vals)]
-    if good.size == 0:
-        return None
+    if good.size == 0:                      # never counts in any finish (e.g. a rate mark that cannot qualify in the games left): 0%
+        return [[0.0, 0.0]]
     uniq = np.unique(np.round(good, 6))
     if uniq.size > POINTS:
         grid = np.unique(np.round(np.quantile(good, np.linspace(0, 1, POINTS)), 6))
