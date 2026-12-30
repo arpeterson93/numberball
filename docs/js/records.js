@@ -203,7 +203,7 @@
       var tw = d.p ? ipText(first) : first + " " + d.u, who = d.avgd ? null : d.w.replace(/s$/, "");
       if (d.avgd) { var fx = rows[0].x; o.line = "To lose: " + d.nm + " " + (lo ? ">" : "<") + " " + fx + " over " + tw; o.note = (first > 1 ? "Safe through " + (first - 1) + " " + d.u + ". " : "") + "Keep " + d.nm + " " + sgn + " the line shown"; }
       else if (lo) { o.line = "To lose: 1 " + who + " in " + tw; o.note = "Any one " + who + " in the first " + tw + " loses it"; }
-      else if (d.ops) { o.line = "To lose: under " + sOf(first, rows[0].x) + " TB+OB in " + tw; if (first > 1) o.note = "Safe through " + (first - 1) + " " + d.u; }
+      else if (d.ops) { o.line = "To lose: < " + sOf(first, rows[0].x) + " TB+OB in " + tw; if (first > 1) o.note = "Safe through " + (first - 1) + " " + d.u; }
       else { o.line = "To lose: 0 " + d.w + " in " + tw; if (first > 1) o.note = "Safe through " + (first - 1) + " " + d.u; }
     } else if (d.avgd) o.line = "To beat: " + d.nm + " " + sgn + " " + f0.x + " over " + uw + (short ? " (to qualify)" : "");
     else o.line = "To beat: " + f0.t + (short ? " (to qualify)" : "");
