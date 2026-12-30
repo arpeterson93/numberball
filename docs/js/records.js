@@ -124,7 +124,7 @@
     if (d.num) { num = d.num(k); den = d.p ? k.outs : d.den(k); }
     var qmin = hold ? 0 : Math.max(0, (c.nq || 0) - have);
     if (d.pit && !hold) qmin = Math.ceil(Math.max(0, (c.nq || 0) - (k.outs || 0)) * 1.35);       // a pitcher's batters faced run about a third above his outs
-    var cap = d.g ? 60 : team ? (d.p ? 700 : 320) : d.p ? 90 : d.avgd ? 40 : 30 * Math.max(1, D.remaining), n0 = Math.max(1, qmin);
+    var cap = d.g ? D.remaining : team ? (d.p ? 700 : 320) : d.p ? 90 : d.avgd ? 40 : 30 * Math.max(1, D.remaining), n0 = Math.max(1, qmin);
     if (d.kbb) {                                                   // K/BB: no fixed volume, so by how many walks he may still allow
       var rows0 = [], qo = Math.max(0, (c.nq || 0) - (k.outs || 0)), firstY = null;
       for (var y = 0; y <= 4; y++) {
@@ -201,7 +201,7 @@
       var tw = d.p ? ipText(first) : first + " " + d.u, who = d.avgd ? null : d.w.replace(/s$/, "");
       if (d.avgd) { var fx = rows[0].x; o.line = "To lose: " + d.nm + " " + (lo ? ">" : "<") + " " + fx + " over " + tw; o.note = (first > 1 ? "Safe through " + (first - 1) + " " + d.u + ". " : "") + "Keep " + d.nm + " " + sgn + " the line shown"; }
       else if (lo) { o.line = "To lose: 1 " + who + " in " + tw; o.note = "Any one " + who + " in the first " + tw + " loses it"; }
-      else { o.line = "To lose: 0 " + d.w + " in " + tw; o.note = "Safe through " + (first - 1) + " " + d.u; }
+      else { o.line = "To lose: 0 " + d.w + " in " + tw; if (first > 1) o.note = "Safe through " + (first - 1) + " " + d.u; }
     } else if (d.avgd) o.line = "To beat: " + d.nm + " " + sgn + " " + f0.x + " over " + uw + (short ? " (to qualify)" : "");
     else o.line = "To beat: " + f0.t + (short ? " (to qualify)" : "");
     return o;
