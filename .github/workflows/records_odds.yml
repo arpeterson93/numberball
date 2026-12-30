@@ -1,14 +1,13 @@
 name: Build Record Chances
 
 # The simulated chances on the Records tab (records_odds.py): the rest of the season played out 10,000 times. That takes several
-# minutes, so it runs on its own half-hourly schedule instead of inside the every-5-minutes site build (key_moments.yml). The result
+# minutes, so it runs on its own half-hourly cadence instead of inside the every-5-minutes site build (key_moments.yml). There is no GitHub
+# schedule on purpose: an outside cron dispatches it (apps-script Code.gs ?action=trigger_odds), so the two cannot double up. The result
 # is one small file, records_odds.json, force-pushed to the `records-odds` branch (never to main). The site build downloads the latest
 # copy of it and ships it with the deploy; the Records page merges it into the marks and shows when it was simulated.
 # Skipped when the sheet has not changed since the published file was built (tools/records_odds_gate.py), whether it was started by the
 # schedule or by an outside dispatch (apps-script Code.gs ?action=trigger_odds, from a half-hourly cron); a run with `force` ticked always builds.
 on:
-  schedule:
-    - cron: '9,39 * * * *'
   workflow_dispatch:
     inputs:
       force:

@@ -184,7 +184,7 @@
   .rw .rw-copy{position:absolute;top:4px;right:6px;margin:0}
 }
 .rw .rec .rv.pend{color:var(--gold)}
-.rw .who .chance{margin-left:auto;font:600 11.5px var(--mono);color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap;cursor:help}
+.rw .who .chance{margin-left:auto;flex:0 1 auto;font:600 11.5px var(--mono);color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap;cursor:help}
 .rw .who .chance+.s{margin-left:6px}
 @media (max-width:600px){.rw .who .chance{font-size:11px;padding:1px 7px}}
 .rw .calc .chance{display:inline-block;font:600 11.5px var(--mono);color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap;cursor:help}
