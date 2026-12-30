@@ -28,6 +28,7 @@ import json
 import math
 import os
 import re
+from datetime import datetime, timezone
 import sys
 from collections import defaultdict
 
@@ -38,6 +39,7 @@ except Exception:                  # numpy / scipy missing: the page just has no
 
 DATA = os.path.join("docs", "data")
 OUT = os.path.join(DATA, "records_watch.json")
+OUT_ODDS = os.path.join(DATA, "records_odds.json")
 # Every abbreviation a franchise has used, oldest first (same list as career_build.FRANCHISES)
 FRANCHISES = [
     ["ACP"], ["GHG"], ["MAL", "OGO", "RLY"], ["POR"], ["CIN", "ASS"], ["HMH"], ["REK", "OO"], ["SMD"],
@@ -487,6 +489,7 @@ def build():
 
     # ---- chances: the rest of the season played out many times (records_sim_season), see records_odds.py
     ODDS = None
+    odds_out = {}          # "b|<id>|<stat>|<dir>" / "p|..." / "t|<team>|..." / "gb|<team>|..." / "gp|<team>|..." -> {"od": table, "pu": share that he plays}
     if records_odds is not None and not os.environ.get("RECORDS_NO_SIM"):
         try:
             er = sum(l.get("er", 0) for _p, _n, s_, _t, sd, l, _g in ps if s_ == cur and sd == "p")
@@ -684,7 +687,7 @@ def build():
                 for c in picked:
                     od = od_player(side, c, ctx, fn, rate, dr, adder, key)
                     if od:
-                        c["od"] = od
+                        odds_out["%s|%s|%s|%s" % (side, c["id"], key, dr)] = dict({"od": od}, **({"pu": c.pop("pu")} if "pu" in c else {}))
                 stats.append({"key": key, "label": lab, "dir": dr, "dw": dir_word(dr, rate), "rate": rate,
                                            "hist": season_hist(cands, dr), "top": top_rows(cands, dr), "tn": len(cands), "dist": dist_points(cands), "tier": prestige(side, key, dr), "cands": picked})
         return stats
@@ -758,12 +761,12 @@ def build():
                     for c in picked:
                         od = od_team(c, tctx, fn, rate, dr, key, qual_fn, now_rows[0][0] if now_rows else cur)
                         if od:
-                            c["od"] = od
+                            odds_out["t|%s|%s|%s" % (c["team"], key, dr)] = {"od": od}
                 elif kind == "rookieteam":
                     for c in picked:
                         od = od_group(side, c, tctx, fn, rate, dr, adder, key, qual_fn, grp_pids[side].get((cur, c["team"]), []))
                         if od:
-                            c["od"] = od
+                            odds_out["g%s|%s|%s|%s" % (side, c["team"], key, dr)] = {"od": od}
                 stats.append({"key": key, "label": lab, "dir": dr, "dw": dir_word(dr, rate), "rate": rate,
                               "hist": season_hist(cands, dr), "top": top_rows(cands, dr, top_n), "tn": len(cands), "dist": dist_points(cands), "tier": prestige(side or "t", key, dr), "cands": picked})
         return stats
@@ -856,14 +859,22 @@ def build():
             if ds:
                 sd["stats"] = [st for st in sd["stats"] if (st["key"], st["dir"]) not in ds]
     result["season_games"] = {str(s_): max(tg[s_].values()) for s_ in tg if s_ < cur}
-    if ODDS is not None:
-        result["odds"] = {"n": ODDS.n, "live": ODDS.live}
+    if ODDS is not None:       # the simulated chances go in their own file (see records_odds.json): they are rebuilt on a slower schedule than this one
+        result["odds_out"] = {"built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "season": cur, "games_played": played, "src": os.environ.get("RECORDS_SRC_HASH") or None, "n": ODDS.n,
+                              "live": ODDS.live, "odds": odds_out}
     return result
 
 
 def main():
     res = build()
     os.makedirs(DATA, exist_ok=True)
+    oo = res.pop("odds_out", None)
+    if oo is not None:
+        with open(OUT_ODDS, "w", encoding="utf-8") as fh:
+            json.dump(oo, fh, separators=(",", ":"), ensure_ascii=False)
+        print(f"records_watch: {len(oo['odds'])} chance tables ({oo['n']} finishes) -> {OUT_ODDS}")
+    if os.environ.get("RECORDS_ODDS_ONLY"):
+        return
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(res, fh, separators=(",", ":"), ensure_ascii=False)
     tot = sum(len(sd["stats"]) for sc in res["scopes"] for sd in sc["sides"])

@@ -1,0 +1,80 @@
+name: Build Record Chances
+
+# The simulated chances on the Records tab (records_odds.py): the rest of the season played out 10,000 times. That takes several
+# minutes, so it runs on its own half-hourly schedule instead of inside the every-5-minutes site build (key_moments.yml). The result
+# is one small file, records_odds.json, force-pushed to the `records-odds` branch (never to main). The site build downloads the latest
+# copy of it and ships it with the deploy; the Records page merges it into the marks and shows when it was simulated.
+# Skipped when the sheet has not changed since the published file was built (tools/records_odds_gate.py); a manual run always builds.
+on:
+  schedule:
+    - cron: '9,39 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: records-odds
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      hash: ${{ steps.gate.outputs.hash }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+          sparse-checkout-cone-mode: false
+      - name: Has the sheet changed?
+        id: gate
+        run: python3 tools/records_odds_gate.py
+
+  odds:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # The same inputs the site build makes (plays, career lines, records); written to this workspace only.
+      - name: Build key moments JSON
+        run: python -u key_moments_build.py
+
+      - name: Build career, records and search data
+        run: python -u career_build.py
+
+      - name: Simulate the record chances
+        env:
+          RECORDS_ODDS_ONLY: "1"
+          RECORDS_SIM_N: "10000"
+          RECORDS_SIM_PROCS: "4"
+          RECORDS_SRC_HASH: ${{ needs.gate.outputs.hash }}
+        run: python -u records_watch_build.py
+
+      - name: Publish records_odds.json to the records-odds branch
+        run: |
+          test -s docs/data/records_odds.json
+          d=$(mktemp -d)
+          cp docs/data/records_odds.json "$d/"
+          cd "$d"
+          git init -q -b records-odds
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add records_odds.json
+          git commit -q -m "Record chances $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" records-odds

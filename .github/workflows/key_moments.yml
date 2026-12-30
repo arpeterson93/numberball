@@ -23,10 +23,6 @@ on:
       - 'career_build.py'
       - 'accomplishments_build.py'
       - 'records_watch_build.py'
-      - 'records_odds.py'
-      - 'records_sim.py'
-      - 'records_sim_season.py'
-      - 'offense_sim.py'
       - 'war_build.py'
       - 'fielding_build.py'
       - 'tools/war_key.py'
@@ -197,12 +193,16 @@ jobs:
 
       # The record watch page (docs/tools/records): which single-season records could fall before the regular season ends.
       # Reads career/totals.json, the per-player game logs and records.json, so it runs after career_build.py. Never fails the run.
+      # The simulated chances are built on their own half-hourly schedule (records_odds.yml) and published to the records-odds branch;
+      # this takes the latest copy so it ships with the deploy, then builds the marks themselves without the simulation (about a minute).
+      - name: Fetch the record chances
+        continue-on-error: true
+        run: curl -fsSL --retry 3 "https://raw.githubusercontent.com/${{ github.repository }}/records-odds/records_odds.json" -o docs/data/records_odds.json
+
       - name: Build record watch
         continue-on-error: true
-        timeout-minutes: 6          # the simulated chances must never hold up a deploy; past this the step is cut off and the page just shows no chances
         env:
-          RECORDS_SIM_N: "2000"     # finishes simulated per run (10,000 locally); the data is rebuilt every few minutes during games
-          RECORDS_SIM_PROCS: "4"
+          RECORDS_NO_SIM: "1"
         run: python -u records_watch_build.py
 
       # The session pace page (docs/tools/pace): hours to each out count for every finished regular-season game from S11 on,
