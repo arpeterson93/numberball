@@ -93,6 +93,47 @@
   }
 
   /* one mark for the chosen run of seasons: the record, who holds it, and who is chasing it */
+  /* What it takes to beat the mark: for every number of extra opportunities (AB / PA / outs) from the fewest that could do it up a few more, the
+     fewest successes (or most allowed) that still beats it. Built from the season components shipped with each rate mark; a player short of the
+     qualifying minimum can only reach it at a volume that also qualifies him. */
+  var NEED = {
+    avg: { u: "AB", num: function (k) { return k.h; }, den: function (k) { return k.ab; }, max: 1, w: "H" },
+    obp: { u: "PA", num: function (k) { return k.h + k.bb; }, den: function (k) { return k.ab + k.bb + k.sf; }, max: 1, w: "on base" },
+    slg: { u: "AB", num: function (k) { return k.tb; }, den: function (k) { return k.ab; }, max: 4, w: "TB" },
+    kpct: { u: "PA", num: function (k) { return k.k; }, den: function (k) { return k.pa; }, max: 1, w: "K" },
+    bbpct: { u: "PA", num: function (k) { return k.bb; }, den: function (k) { return k.pa; }, max: 1, w: "BB" },
+    er6: { p: 1, scale: 18, num: function (k) { return k.er; }, w: "ER" },
+    k6: { p: 1, scale: 18, num: function (k) { return k.k; }, max: 1, w: "K" },
+    bb6: { p: 1, scale: 18, num: function (k) { return k.bb; }, w: "BB" },
+    hr6: { p: 1, scale: 18, num: function (k) { return k.hr; }, w: "HR" },
+    whip: { p: 1, scale: 3, num: function (k) { return k.h + k.bb; }, w: "baserunners" }
+  };
+  function ipText(o) { return Math.floor(o / 3) + "." + (o % 3) + " IP"; }
+  function needFor(st, c, rec) {
+    var d = NEED[st.key], k = c.comp;
+    if (!d || !k || rec == null || D.remaining <= 0) return null;
+    var lo = st.dir === "lo", scale = d.scale || 1, num = d.num(k), den = d.p ? k.outs : d.den(k), have = d.p ? k.outs : k.pa;
+    var qmin = Math.max(0, (c.nq || 0) - have), cap = d.p ? 40 : 6 * Math.max(1, D.remaining), n0 = Math.max(1, qmin);
+    function at(n) {                                   // the successes needed (hi) / allowed (lo) over n more opportunities, or null when it cannot be done
+      var x = lo ? Math.ceil(rec * (den + n) / scale - num - 1e-9) - 1 : Math.floor(rec * (den + n) / scale - num + 1e-9) + 1;
+      if (!lo) x = Math.max(0, x);
+      return (lo ? x >= 0 : x <= n * (d.max || 99)) ? x : null;
+    }
+    var first = null;
+    for (var n = n0; n <= cap; n++) { if (at(n) != null) { first = n; break; } }
+    if (first == null) return null;
+    var ns = [first];
+    if (d.p) { for (var m = Math.ceil((first + 1) / 3) * 3; ns.length < 5 && m <= cap + 24; m += 3) ns.push(m); }
+    else { for (var j = first + 1; ns.length < 5 && j <= cap; j++) ns.push(j); }
+    function txt(n, x) {
+      if (d.p) return (lo ? (x === 0 ? "no " : "at most " + x + " ") : x + " ") + (x === 1 && d.w === "baserunners" ? "baserunner" : d.w) + " in " + ipText(n);
+      var h = (lo ? "at most " + x + " " : x + (d.max === 4 ? " " : " ")) + d.w;
+      return h + " in " + n + " " + d.u;
+    }
+    var rows = ns.map(function (n) { var x = at(n); return { n: n, x: x, t: txt(n, x), u: d.p ? ipText(n) : n + " " + d.u }; }).filter(function (r) { return r.x != null; });
+    var f = rows[0], short = qmin > 0 && first === n0;
+    return { rows: rows, line: "To beat: " + f.t + (lo ? "" : " or more") + (short ? " (to qualify)" : "") };
+  }
   function derive(st) {
     var hist = st.hist.filter(function (h) { return h[0] >= state.lo && h[0] <= state.hi; });
     if (!hist.length) return null;
@@ -115,8 +156,9 @@
       var status = c.now != null && same(c.now, eff) ? "tied" : null;
       var rb = c.rv != null && beats(c.rv, eff, st.dir), rt = c.rv != null && (rb || same(c.rv, eff));
       var gap = c.now == null ? null : (st.dir === "hi" ? eff - c.now : c.now - eff);
-      var calc = st.rate ? (c.block || null) : null;   // no "needs X in the final game" line: it would rest on a guess at how many AB/PA that game holds, and on a record that may still move
-      var o = Object.assign({}, c, { status: status, rb: rb, rt: rt, gap: gap, calc: calc });
+      var need = st.rate && status !== "tied" && !(c.now != null && beats(c.now, eff, st.dir)) ? needFor(st, c, eff) : null;      // a table by volume, not one guess at how many AB/PA are left
+      var calc = st.rate ? (c.block || (need && need.line) || null) : null;
+      var o = Object.assign({}, c, { status: status, rb: rb, rt: rt, gap: gap, calc: calc, need: need });
       o.ch = chance(st, c, eff);
       all.push(o);
       if (c.now != null && (!leadO || (st.dir === "hi" ? c.now > leadO.now : c.now < leadO.now))) leadO = o;
@@ -384,6 +426,16 @@
     $("hero").innerHTML = "";
   }
 
+  /* the pop-up's "what it takes": one small table per chaser, volumes from the fewest that could do it */
+  function needBlock(m) {
+    var st = m.st, list = m.chasers.filter(function (c) { return c.need && c.status !== "tied"; }).slice(0, 4);
+    if (!st.rate || !list.length) return "";
+    return '<div class="need"><h4>What it takes to beat ' + esc(fmt(st.key, m.eff)) + "</h4>" + list.map(function (c) {
+      var lbl = c.need.rows[0] ? (NEED[st.key].p ? "More IP" : "More " + NEED[st.key].u) : "";
+      return '<div class="nb"><div class="nbh">' + esc(c.name || c.team) + (c.now != null ? " &middot; " + esc(fmt(st.key, c.now)) : "") + '</div><div class="nbr nbhd"><span>' + lbl + "</span><span>" + (st.dir === "lo" ? "Can allow" : "Needs") + "</span></div>" +
+        c.need.rows.map(function (r) { return '<div class="nbr"><span>' + esc(r.u) + "</span><span>" + esc(r.t.replace(/ in [^ ]+( [A-Z]+)?$/, "")) + "</span></div>"; }).join("") + "</div>";
+    }).join("") + "</div>";
+  }
   /* click a record: the top 10 single seasons ever (every season for a franchise's team marks), this season's runners slotted in */
   function openMod(m) {
     var st = m.st, scope = m.kind, tm = isTeam(scope), all = scope === "fteam", N = 10;
@@ -412,7 +464,7 @@
         var c = r.cur, k = c.id != null ? "i" + c.id : "t" + c.team, ch = chased[k] || null;
         who = whoLine(scope === "fteam" ? "team" : scope, c, null, { tail: "" });
         seas = seasonTag(D.season, "cur");
-        if (ch && st.rate && ch.calc && ch.status !== "tied") note = esc(ch.calc);      // only the "needs 2 rookie pitchers" kind of explanation; this season's row is already highlighted
+        if (ch && st.rate && ch.block && ch.status !== "tied") note = esc(ch.block);      // only the "needs 2 rookie pitchers" kind of explanation; this season's row is already highlighted
       } else { who = whoLine(scope, r.h, r.s, { notail: true }); seas = seasonTag(r.s); }
       var tie = rows.filter(function (x) { return x.rk === r.rk; }).length > 1;
       return '<div class="tr' + (r.cur ? " cur" : "") + '"><span class="rk">' + (tie ? "T" : "") + r.rk + '</span><span class="v">' + esc(fmt(st.key, r.v)) + "</span>" + who + seas + (note ? '<span class="nt">' + note + "</span>" : "") + "</div>";
@@ -420,7 +472,7 @@
     var e = { kind: scope, st: st };
     var head = st.fr === "LG" ? "League" : scope === "fteam" || (st.fr && D.franchises) ? ((D.franchises.filter(function (f) { return f.abbr === st.fr; })[0] || {}).name || "") : "";
     $("mdl").innerHTML = '<header><div><h3>' + esc(titleOf(e)) + '</h3><div class="msub">' + (head ? esc(head) + " &middot; " : "") + (all ? "Every season" : "Top " + N + " single seasons") + " &middot; S" + state.lo + " - S" + state.hi + "</div></div><button class=\"x\" id=\"rw-mx\" aria-label=\"Close\">&times;</button></header>" +
-      (body || '<div class="empty">No seasons in the selected range.</div>') + (short ? '<div class="empty">Only the best ' + st.top.length + ' seasons of all time are stored, so a season or two from this range could be missing from the bottom of this list.</div>' : "");
+      (body || '<div class="empty">No seasons in the selected range.</div>') + needBlock(m) + (short ? '<div class="empty">Only the best ' + st.top.length + ' seasons of all time are stored, so a season or two from this range could be missing from the bottom of this list.</div>' : "");
     var vw = out.reduce(function (n, r) { return Math.max(n, fmt(st.key, r.v).length); }, 1);     // the value column is only as wide as the longest value
     $("mdl").style.setProperty("--vw", (vw * 1.12 + 0.2).toFixed(2) + "ch");
     $("mod").classList.add("on"); $("mx").focus();
