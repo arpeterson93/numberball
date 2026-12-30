@@ -52,8 +52,31 @@ class Inputs:
         self.id_of = {n: i for i, n in self.name_of.items()}
         self.teams = sorted({g["away"] for g in self.games.values()} | {g["home"] for g in self.games.values()})
         self._team_pieces()
+        self.schedule = self._schedule()
         self.pull_w = rs.fit_pull(self._pull_games())
         self.diff_w = rs.fit_diff(self._pull_games())
+
+    def _schedule(self):
+        """{session: [(game_code, away, home)]} for games on the sheet's Games tab that have no plays yet (regular season only).
+        Empty when the sheet cannot be read: the sim then pairs the teams at random."""
+        if os.environ.get("RECORDS_NO_SHEET"):
+            return {}
+        try:
+            import key_moments_build as kmb
+            import utils
+            rows = utils.read_mln_games_from_sheet(kmb.MLN_SHEET_ID)
+        except Exception as exc:  # noqa: BLE001
+            print("records_sim_season: no schedule from the sheet:", repr(exc))
+            return {}
+        out = defaultdict(list)
+        for r in rows:
+            if r.get("season") != self.season or not r.get("session_number") or r["session_number"] > rs.regular_cutoff(self.season):
+                continue
+            a, h = (r.get("away_team") or "").strip(), (r.get("home_team") or "").strip()
+            if r["game_code"] in self.games or a not in self.teams or h not in self.teams:
+                continue
+            out[r["session_number"]].append((r["game_code"], a, h))
+        return dict(out)
 
     # ---- history used to fit the pull hazard and the swing difference (this season plus the last two archived ones)
     def _pull_games(self):
@@ -149,7 +172,7 @@ class Inputs:
                 except Exception:
                     r = None
                 if r:
-                    out.append(r)
+                    out.append(r + (g["game_code"],))
                 continue
             plays = self.games[g["game_code"]]["plays"]
             try:
@@ -157,7 +180,7 @@ class Inputs:
             except Exception:
                 r = None
             if r:
-                out.append(r)
+                out.append(r + (g["game_code"],))
         return out
 
     def _fresh(self, g):
@@ -292,8 +315,9 @@ class SeasonSim:
         self.rem = remaining_sessions
         self.sam = rs.Sampler(inputs.pull_w, seed=seed, diff_w=inputs.diff_w, called=called)
         self.rng = random.Random(seed + 1)
-        self.live = inputs.live_games()
-        self.fresh = [x for x in self.live if x[3] is None]
+        allg = inputs.live_games()
+        self.live = [x for x in allg if x[3] is not None]               # games in progress: resumed from their state
+        self.fresh = {x[4]: x for x in allg if x[3] is None}             # posted lineups, not started: played whole when their session comes
         # who plays for whom, for the team sums
         self.hit_team = {}
         for tm, lus in inputs.lineups.items():
@@ -303,10 +327,11 @@ class SeasonSim:
         for tm, lu in inputs.lineup.items():
             for pid, _b, _s in lu:
                 self.hit_team.setdefault(pid, tm)
-        for _a, _h, teams, _st in self.live:
+        for _a, _h, teams, _st, _c in list(self.live) + list(self.fresh.values()):
             for side, tm in (("away", _a), ("home", _h)):
                 for pid, _b, _s in teams[side]["hit"]:
                     self.hit_team[pid] = tm
+        self.sessions = [sorted(v) for _k, v in sorted(inputs.schedule.items())]   # the sheet's remaining sessions, in order
         self.pit_team = {pid: tm for tm, ids in inputs.staff.items() for pid in ids}
 
     def _game(self, away, home, rng):
@@ -324,12 +349,15 @@ class SeasonSim:
         teams_ok = [t for t in I.teams if t in I.lineup and I.starter_pool(t)]
         for i in range(n):
             games = []                                   # (away, home, teams, start)
-            for a, h, tm, st in self.live:
+            for a, h, tm, st, _c in self.live:
                 games.append((a, h, tm, st))
-            sessions = self.rem - (1 if self.fresh else 0)       # posted games stand in for the next session
-            leftover = [t for t in teams_ok if not any(t in (x[0], x[1]) for x in self.fresh)] if self.fresh else []
-            for sess in range(max(0, sessions) + (1 if leftover else 0)):
-                order = (leftover if (sess == 0 and leftover) else teams_ok)[:]
+            known = self.sessions[:max(self.rem, 0)] if self.sessions else []
+            for sess in known:                           # matchups from the sheet's Games tab
+                for code, a, h in sess:
+                    f = self.fresh.get(code)
+                    games.append((a, h, f[2] if f else self._game(a, h, rng), None))
+            for _ in range(max(0, self.rem - len(known))):       # no schedule for these: pair the teams at random
+                order = teams_ok[:]
                 rng.shuffle(order)
                 for k in range(0, len(order) - 1, 2):
                     a, h = (order[k], order[k + 1]) if rng.random() < 0.5 else (order[k + 1], order[k])
