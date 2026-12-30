@@ -141,6 +141,16 @@ class Odds:
             c["b_csc"] = d["b_csc"]
         return c
 
+    def league_cols(self):
+        """Every team's simulated columns added together: the league as one team (the Records tab's League marks). Games are team-games."""
+        if getattr(self, "_lg", None) is None:
+            out = {}
+            for t in self.team:
+                for k, v in self.team_cols(t).items():
+                    out[k] = out[k] + v if k in out else v.astype(np.int32).copy()
+            self._lg = out
+        return self._lg
+
     # ---- rows for one simulated finish
     def bat_row(self, pid, i):
         d = self.bat.get(pid)

@@ -536,10 +536,11 @@ def build():
         return tab
 
     def od_team(c, ctx, fn, rate, dr, key, qual_fn, s_):
-        if ODDS is None or key not in records_odds.TEAM_OK or c["team"] not in ctx or ODDS.team.get(c["team"]) is None:
+        lg = c["team"] == "LG"                                  # the league as one team: every team's columns added up
+        if ODDS is None or key not in records_odds.TEAM_OK or c["team"] not in ctx or (not lg and ODDS.team.get(c["team"]) is None):
             return None
         d = ctx[c["team"]]
-        cols = ODDS.team_cols(c["team"])
+        cols = ODDS.league_cols() if lg else ODDS.team_cols(c["team"])
 
         def f(r):
             row = {"w": r["w"], "l": r["l"], "rs": r["rs"], "ra": r["ra"], "sho_p": r["sho_p"], "sho_b": r["sho_b"],
@@ -551,7 +552,8 @@ def build():
         vals, ok = records_odds.eval_rows(cols, f)
         tab = records_odds.table(vals, ok, dr, not rate)
         if key in ("sho_p", "sho_b") and dr == "hi":         # at most one per game still to play (a game in progress is already counted in the line)
-            tab = records_odds.cap_table(tab, fn(d), max(0, final_games.get(c["team"], REG_GAMES) - d["g"]))
+            left = max(0, sum(v for k_, v in final_games.items() if k_ != "LG") - d["g"]) // 2 if lg else max(0, final_games.get(c["team"], REG_GAMES) - d["g"])      # games not counted yet (a league game is two team-games)
+            tab = records_odds.cap_table(tab, fn(d), left)
         return tab
 
     def od_group(side, c, ctx, fn, rate, dr, adder, key, qual_fn, pids):
@@ -844,6 +846,40 @@ def build():
             hist = [x for x in ps if x[4] == side and x[2] < cur and fr_of.get(x[3]) == gi]
             now = [x for x in ps if x[4] == side and x[2] == cur and fr_of.get(x[3]) == gi]
             fr_sides[side] += [dict(st, fr=fa) for st in indiv_stats(side, cat, hist, now)]
+    # ---- the league as a whole, season by season: every team's line added up (a mark here is a league total or rate; the franchise view's team marks
+    # without the ones that just mirror each other across the league: runs scored = allowed, shutouts pitched = times shut out, and so on)
+    def league_line(rows):
+        d = {"g": 0, "w": 0, "l": 0, "rs": 0, "ra": 0, "sho_p": 0, "sho_b": 0, "bat": {}, "pit": {}}
+        for x in rows:
+            for k in ("g", "w", "l", "rs", "ra", "sho_p", "sho_b"):
+                d[k] += x[k]
+            for part in ("bat", "pit"):
+                for k, v in x[part].items():
+                    d[part][k] = d[part].get(k, 0) + v
+        return d
+    by_season = defaultdict(list)
+    for (s_, t), d in lines.items():
+        by_season[s_].append(d)
+    LEAGUE = [dict_ for dict_ in (
+        ("rs", "Runs", None), ("h", "Hits", None), ("2b", None, None), ("3b", None, None), ("hr", None, None), ("tb", None, None), ("bb", "Walks", None),
+        ("k", "Strikeouts", None), ("sb", None, None), ("cs", None, None), ("gidp", "Double plays", None), ("sho_p", "Shutouts", None), ("per", "Earned runs", None),
+        ("avg", None, None), ("obp", None, None), ("slg", None, None), ("ops", None, None), ("er6", None, None), ("whip", None, None))]
+    tmap = {c[0]: c for c in TEAM}
+    cat_lg = []
+    for key, lab, _x in LEAGUE:
+        k_, l_, fn_, dirs_, rate_ = tmap[key]
+        cat_lg.append((k_, lab or l_, fn_, [d_ for d_ in dirs_ if d_ == "hi" or key in ("er6", "whip")], rate_))
+    for s_ in list(seasons_meta):
+        seasons_meta[s_]["teams"]["LG"] = "League"
+    team_names["LG"] = "League"
+    lg_stats = team_marks("team", cat_lg, [(s_, "LG", league_line(v), 0) for s_, v in by_season.items() if s_ < cur],
+                          [(s_, "LG", league_line(v), 0) for s_, v in by_season.items() if s_ == cur],
+                          lambda t: [], [], add_team, lambda k, r: k in rate_keys, lambda d, *a: True, top_n=99)
+    fr_sides["t"] += [dict(st, fr="LG") for st in lg_stats]
+    result["season_teams"] = {str(s_): len(m["teams"]) - 1 for s_, m in seasons_meta.items()}
+    for s_ in list(seasons_meta):
+        seasons_meta[s_]["teams"].pop("LG", None)
+    team_names.pop("LG", None)
     result["scopes"].append({"id": "franchise", "label": "Franchise", "sides": [
         {"id": "t", "label": "Team season", "stats": fr_sides["t"]},
         {"id": "b", "label": "Batting", "stats": fr_sides["b"]},
