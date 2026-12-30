@@ -95,13 +95,13 @@
 .rw .tr.cur .nt{color:var(--fg)}
 
 #records-view{padding:0 0 24px}
-.rw .howd{margin:0 0 12px}
-.rw .howd summary{cursor:pointer;font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.rw .howd[open] summary{margin-bottom:6px}
+.rw .howd,.rw .notes{margin:0 0 12px}
+.rw .howd summary,.rw .notes summary{cursor:pointer;font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.rw .howd[open] summary,.rw .notes[open] summary{margin-bottom:6px}
 .rw .howd .how{margin-bottom:0}
 .rw-compact .sub,.rw-compact .howd,.rw-compact .foot,.rw-compact .built{display:none}
-.rw .qnote{display:none;margin:0 0 12px;color:var(--muted);font-size:12.5px}
-.rw-compact .qnote{display:block}
+.rw .qnote{margin:0 0 6px;color:var(--muted);font-size:12.5px}
+.rw .qnote div{margin:0 0 3px}
 
 .rw .rec .st .stn{font:600 15px/1.25 var(--body)}
 .rw .rec .rv{font:700 24px/1.1 var(--mono);letter-spacing:-.03em;margin-top:3px}
@@ -126,7 +126,7 @@
 .rw .hd .prevrows{opacity:.8}
 
 /* site type: Arial throughout, labels in bold caps, headers at the site's weight */
-.rw .rhd,.rw .hl2,.rw .bar .lbl,.rw section.sc>h3,.rw .hd .prevh,.rw .hotag,.rw .tag,.rw .mdl .msub,.rw .howd summary{font-weight:700;letter-spacing:.08em}
+.rw .rhd,.rw .hl2,.rw .bar .lbl,.rw section.sc>h3,.rw .hd .prevh,.rw .hotag,.rw .tag,.rw .mdl .msub,.rw .howd summary,.rw .notes summary{font-weight:700;letter-spacing:.08em}
 .rw section.sc>h2{font:800 17px/1.2 var(--display);text-transform:none;letter-spacing:0;border-bottom:1px solid var(--line);padding-bottom:6px}
 .rw .mdl h3{font:800 18px/1.2 var(--display);text-transform:none;letter-spacing:0}
 .rw .rec .rv{letter-spacing:-.01em}
