@@ -88,7 +88,7 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
   .poster.mf .mfield{display:block}
   .poster.mf .hd{margin-bottom:6px}
 }
-.mfield{display:none;position:relative;width:100%;aspect-ratio:1500/1350;margin:10px 0 14px;container-type:inline-size}
+.mfield{display:none;position:relative;width:100%;aspect-ratio:1500/1520;margin:10px 0 14px;container-type:inline-size}
 .mfield .mbg{position:absolute;inset:0;overflow:hidden;border-radius:10px}
 .mfield .mbg svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 .mt{all:unset;box-sizing:border-box;position:absolute;transform:translate(-50%,-50%);width:22%;padding:3px 3px 4px;border-radius:7px;text-align:center;cursor:pointer;
@@ -98,7 +98,8 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
 .mt .pos{background:var(--pill-bg,#e0b13c);color:var(--pill-fg,#0d1b2a);border-radius:4px;padding:1px 4px;font-size:9.5px;font-weight:800;letter-spacing:.02em}
 .mt .g{font:800 17px/1 var(--display-font);color:var(--hi,#ffd35a)}
 .mt .n{display:block;margin-top:2px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;line-height:1.15}
-.mt .t{display:block;font-size:9px;color:#aab8c8;letter-spacing:.05em;line-height:1.1}
+.mt .t{display:block;margin-top:2px;font-size:9px;color:#aab8c8;letter-spacing:.05em;line-height:1.1}
+.mt .t img{width:18px;height:18px;border-radius:50%;background:#fff;padding:2px;object-fit:contain;display:block;margin:0 auto}
 .mhint{display:none;text-align:center;color:#9fb0c3;font-size:11px;margin:0 0 4px}
 @media (max-width:760px){.poster.mf .mhint{display:block}}
 /* the field, same art as the Gameday replay */
@@ -311,7 +312,7 @@ tr.nq td b{font-weight:600}
     var fs = Math.max(8, Math.min(12, Math.floor(60 / (Math.max(r.l.length, 1) * 0.58))));
     return '<button class="mt" data-pos="' + pos + '" style="left:' + c[0] + '%;top:' + c[1] + '%;' + (state.style === "team" ? teamStyle(t) : "") + '" aria-label="' +
       esc(POS_NAME[pos] + ": " + r.n + ", grade " + Math.round(r.g) + ". Open leaderboard") + '"><span class="r1"><span class="pos">' + pos + '</span><span class="g">' + Math.round(r.g) +
-      '</span></span><span class="n" style="font-size:' + fs + 'px">' + esc(r.l) + '</span><span class="t">' + esc(r.tm || "") + "</span></button>";
+      '</span></span><span class="n" style="font-size:' + fs + 'px">' + esc(r.l) + '</span><span class="t">' + (t.logo ? '<img src="../' + esc(t.logo) + '" alt="' + esc(r.tm || "") + '">' : esc(r.tm || "")) + "</span></button>";
   }
 
   function render() {
