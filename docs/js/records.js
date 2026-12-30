@@ -163,7 +163,7 @@
     var rows = ns.map(function (n) { var x = at(n); return { n: n, x: x, t: txt(n, x), u: d.p ? ipText(n) : n + " " + d.u }; }).filter(function (r) { return r.x != null; });
     var f0 = rows[0], short = qmin > 0 && first === n0;
     return { rows: rows, h1: "More " + (d.p ? "IP" : d.u), h2: d.avgd ? "Average diff" : lo ? "Can allow" : "Needs", best: !!d.ops,
-      line: "To beat: " + f0.t + (lo || d.avgd ? "" : " or more") + (d.ops ? " (all home runs)" : "") + (short ? " (to qualify)" : "") };
+      line: "To beat: " + f0.t + "" + (d.ops ? " (all home runs)" : "") + (short ? " (to qualify)" : "") };
   }
   function derive(st) {
     var hist = st.hist.filter(function (h) { return h[0] >= state.lo && h[0] <= state.hi; });
