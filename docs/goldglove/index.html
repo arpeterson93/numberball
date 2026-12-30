@@ -326,7 +326,7 @@ tr.nq td b{font-weight:600}
     });
     $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="k">MLN GAMEDAY</div><div class="t">Gold Glove Awards</div><div class="s">Season ' + state.s + " · " + LG_NAME[state.lg] + "</div></div>" +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="none" aria-hidden="true">' + lines_ + dots + "</svg>" +
-      '<div class="mhint">Tap a player for the leaderboard. UTIL (utility) is the tile at the lower right.</div>' +
+      '<div class="mhint">Tap a player for the leaderboard.</div>' +
       '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="none" aria-hidden') + "</div>" + ALL.map(function (p) { return tileHtml(season, state.lg, p); }).join("") + "</div>" +
       '<div class="cards">' + ALL.map(function (p) { return cardHtml(season, state.lg, p); }).join("") + "</div>" +
       '<div class="ft"><div>Big number = grade: 50 is the average qualified player at the position, 10 points = one standard deviation. * Tied on grade; more innings wins.</div>' +
