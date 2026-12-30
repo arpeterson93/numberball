@@ -190,6 +190,7 @@
     var txt = pct(p) + " hold";
     if (!set) {                                              // tied right now: also the chance of going past the record by the end
       var pb = c.pu != null ? c.pu * c.ch.brk : c.ch.brk;
+      if (st.dir === "lo" && !st.rate) pb = 0;                // a fewest-of count already level with the record can only go up from here, never below it
       txt += " \u00b7 " + pct(pb) + " beat";
       tip += " The second figure is the chance of finishing past the record.";
     }
