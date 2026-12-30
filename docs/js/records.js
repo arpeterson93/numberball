@@ -108,7 +108,7 @@
     bb6: { p: 1, scale: 18, num: function (k) { return k.bb; }, w: "BB" },
     hr6: { p: 1, scale: 18, num: function (k) { return k.hr; }, w: "HR" },
     whip: { p: 1, scale: 3, num: function (k) { return k.h + k.bb; }, w: "baserunners" },
-    ops: { ops: 1, u: "PA", w: "H" },
+    ops: { ops: 1, u: "PA", w: "TB+OB" },
     dpa: { avgd: 1, u: "PA", nm: "DPA" },
     dbf: { avgd: 1, u: "BF", pit: 1, nm: "DBF" },
     kbb: { kbb: 1 }
@@ -182,7 +182,9 @@
     if (ns.indexOf(nExp) < 0) ns.push(nExp);
     ns.sort(function (a, b) { return a - b; });
     var sgn = lo ? "<" : ">";
+    function sOf(n, x) { return Math.ceil(x * (1 + bpf) + wr * n - 1e-9); }      // OPS as one number: total bases plus times on base over the stretch, at his usual mix
     function txt(n, x) {
+      if (d.ops) return sOf(n, x) + " TB+OB in " + n + " PA";
       if (d.avgd) return d.nm + " " + sgn + " " + x;
       if (d.p) return (lo ? (x === 0 ? "no " : "at most " + x + " ") : x + " ") + (x === 1 && d.w === "baserunners" ? "baserunner" : d.w) + " in " + ipText(n);
       return (lo ? "at most " + x + " " : x + " ") + d.w + " in " + n + " " + d.u;
@@ -196,11 +198,12 @@
     if (!rows.length) return null;
     var f0 = rows[0], short = qmin > 0 && first === n0, uw = d.p ? ipText(f0.n) : f0.n + " " + d.u;
     var o = { mode: mode, rows: rows, h1: "More " + (d.p ? "IP" : d.u), h2: d.avgd ? (hold ? "Must stay" : "Needs") : hold ? (lo ? "Can allow" : "Needs at least") : lo ? "Can allow" : "Needs", h3: d.num || d.ops ? "Rate" : "" };
-    if (d.ops) o.note = "at his usual walk rate and power";
+    if (d.ops) o.note = "total bases plus times on base, at his usual mix";
     if (hold) {
       var tw = d.p ? ipText(first) : first + " " + d.u, who = d.avgd ? null : d.w.replace(/s$/, "");
       if (d.avgd) { var fx = rows[0].x; o.line = "To lose: " + d.nm + " " + (lo ? ">" : "<") + " " + fx + " over " + tw; o.note = (first > 1 ? "Safe through " + (first - 1) + " " + d.u + ". " : "") + "Keep " + d.nm + " " + sgn + " the line shown"; }
       else if (lo) { o.line = "To lose: 1 " + who + " in " + tw; o.note = "Any one " + who + " in the first " + tw + " loses it"; }
+      else if (d.ops) { o.line = "To lose: under " + sOf(first, rows[0].x) + " TB+OB in " + tw; if (first > 1) o.note = "Safe through " + (first - 1) + " " + d.u; }
       else { o.line = "To lose: 0 " + d.w + " in " + tw; if (first > 1) o.note = "Safe through " + (first - 1) + " " + d.u; }
     } else if (d.avgd) o.line = "To beat: " + d.nm + " " + sgn + " " + f0.x + " over " + uw + (short ? " (to qualify)" : "");
     else o.line = "To beat: " + f0.t + (short ? " (to qualify)" : "");
