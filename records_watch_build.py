@@ -684,6 +684,8 @@ def build():
                             rv = max(rv if rv is not None else v_now, v_now + ACT_SIZE.get((side, key), 1))
                     it = {"id": pid, "name": name, "team": t, "lg": league_of.get(pid), "now": rnd(v_now), "rv": rnd(rv),
                           "q": qual, "g": line.get("g", 0)}
+                    if not qual and fn(line) is not None:
+                        it["raw"] = rnd(fn(line))                       # not qualified yet: shown as it stands, never ranked
                     if qual and not qfin and remaining > 0:
                         it["qf"] = False
                     if rate and remaining > 0:
@@ -745,6 +747,8 @@ def build():
                     rv = best_reach(own_rows_for(t), lg_rows, after, v_now, remaining > 0, dr)
                     it = {"team": t, "name": team_names.get(t, t), "players": n, "now": rnd(v_now), "rv": rnd(rv),
                           "q": qual, "g": d.get("g", 0)}
+                    if not qual and fn(d) is not None:
+                        it["raw"] = rnd(fn(d))
                     if qual and not qfin and remaining > 0:
                         it["qf"] = False
                     if rate and remaining > 0:
