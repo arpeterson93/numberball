@@ -15,10 +15,10 @@ import sys
 import numpy as np
 
 SIM_N = int(os.environ.get("RECORDS_SIM_N", "10000"))
-BAT_SIM = ("pa", "ab", "h", "2b", "3b", "hr", "bb", "k", "sf", "gidp", "rbi", "r", "sb", "cs")
-PIT_SIM = ("outs", "h", "hr", "bb", "k", "dp", "w", "l", "sv", "hd")
-BAT_OK = {"pa", "ab", "r", "h", "2b", "3b", "hr", "tb", "xbh", "rbi", "bb", "k", "sb", "cs", "gidp", "sf", "avg", "obp", "slg", "ops", "kpct", "bbpct"}
-PIT_OK = {"ip", "k", "bb", "h", "hr", "er", "er6", "whip", "k6", "bb6", "hr6", "kbb", "w", "l", "sv", "hd", "dp"}
+BAT_SIM = ("pa", "ab", "h", "2b", "3b", "hr", "bb", "k", "sf", "gidp", "rbi", "r", "sb", "cs", "ds", "dn")
+PIT_SIM = ("outs", "h", "hr", "bb", "k", "dp", "w", "l", "sv", "hd", "ds", "dn")
+BAT_OK = {"pa", "ab", "r", "h", "2b", "3b", "hr", "tb", "xbh", "rbi", "bb", "k", "sb", "cs", "gidp", "sf", "avg", "obp", "slg", "ops", "kpct", "bbpct", "dpa"}
+PIT_OK = {"ip", "k", "bb", "h", "hr", "er", "er6", "whip", "k6", "bb6", "hr6", "kbb", "w", "l", "sv", "hd", "dp", "dbf"}
 TEAM_OK = {"wpct", "rs", "ra", "diff", "sho_p", "sho_b", "h", "2b", "3b", "hr", "tb", "bb", "k", "sb", "cs", "gidp", "avg", "obp", "slg", "ops",
            "pk", "pbb", "ph", "phr", "per", "pdp", "er6", "whip"}
 POINTS = 24

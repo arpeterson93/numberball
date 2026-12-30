@@ -141,6 +141,7 @@ def pull_prob(w, runs: int, bf: int) -> float:
 
 # ------------------------------------------------------------------------------------------------ swing difference and called games
 NO_DIFF = {"bAuto", "IBB", "AutoK", "AutoBB", "pAuto", "cAuto"}
+NO_TURN_DIFF = NO_DIFF | set(kmb.NON_TURN_CODES)
 DIFF_BIN = 25
 
 
@@ -198,13 +199,14 @@ class Sampler:
         d = self._cum.get(key)
         if d is None:
             ranges = self.models[on]._pa_single(batter, pit, outs, speeds)
+            bounds = self.models[on]._pa_bounds[(batter, pit, outs, speeds, False)]
             names = [n for n, _ in ranges]
             acc, c = 0.0, []
             for _, p in ranges:
                 acc += p
                 c.append(acc)
             c[-1] = 1.0
-            d = (c, names)
+            d = (c, names, bounds, self.models[on].diff_cdf)
             self._cum[key] = d
         return d
 
@@ -342,13 +344,23 @@ class Sampler:
                             stints[fld].append({"id": pick[1], "enter": score[fld] - score[bats], "leave": None, "st": False, "pre": 0})
                 runner_spd = tuple(hit[ix][2] if ix >= 0 else None for ix in bases)
                 brc = _BRC_CODE[(bases[0] >= 0, bases[1] >= 0, bases[2] >= 0)]
-                cum, names = self._dist(bbuild, pc["key"], outs, runner_spd)
-                res = names[bisect_right(cum, rng.random())] if len(names) > 1 else names[0]
+                cum, names, bnds, dcdf = self._dist(bbuild, pc["key"], outs, runner_spd)
+                ri = bisect_right(cum, rng.random()) if len(names) > 1 else 0
+                res = names[ri]
                 bt, rt, runs, eo = brc_t[(outs, brc, res)]
                 t = tally[bid]
                 pt = ptally[pc["id"]]
                 t["pa"] += 1
                 pt["bf"] += 1
+                if res not in NO_TURN_DIFF:                 # the pitch-swing difference of this swing, drawn inside the range that came up (DPA / DBF)
+                    lo, hi = bnds[ri]
+                    a0 = dcdf[lo]
+                    k = int(np.searchsorted(dcdf, a0 + rng.random() * (dcdf[hi + 1] - a0), side="right")) - 1
+                    dv = min(max(k, lo), hi)
+                    t["ds"] += dv
+                    t["dn"] += 1
+                    pt["ds"] += dv
+                    pt["dn"] += 1
                 if res not in WALK and res not in SAC:
                     t["ab"] += 1
                 if res in HIT:

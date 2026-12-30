@@ -273,6 +273,7 @@ class OffenseModel:
             r = tuple((name, float(self.diff_cdf[hi + 1] - self.diff_cdf[lo]))
                       for name, width, lo, hi in out["swing_ranges"] if width > 0)
             self._pa_cache[key] = r
+            self.__dict__.setdefault("_pa_bounds", {})[key] = tuple((lo, hi) for name, width, lo, hi in out["swing_ranges"] if width > 0)
         return r
 
     def pa_outcomes(self, batter: tuple, opp, outs: int, speeds: tuple, hnr: bool = False) -> tuple:
