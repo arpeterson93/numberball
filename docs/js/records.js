@@ -176,12 +176,23 @@
 
   /* a mark already set or tied this season that can still slip (a rate, a fewest-type mark, run differential): the simulated chance it is still there at the end */
   function holdHtml(st, c, word) {
-    if (!pending(st) || !c || !c.ch) return "";
+    if (!c || !c.ch || D.remaining <= 0) return "";
     var set = c.status === "set";
+    if (!set && !pending(st)) {                              // a tied counting mark cannot be lost; the question is whether it gets beaten
+      var pb0 = c.pu != null ? c.pu * c.ch.brk : c.ch.brk;
+      return '<span class="chance hold" title="' + esc("Simulated chance of finishing past the record, from the rest of the season played out " + (D.odds ? D.odds.n.toLocaleString() : "many") + " times.") + '">' + esc(pct(pb0)) + " to beat</span>";
+    }
+    if (!pending(st)) return "";
     var p = Math.min(1, set ? c.ch.brk : c.ch.brk + c.ch.tie);      // a new mark: still better than the old record at the end; a tie: still at least level with it
     if (c.pu != null) p = 1 - c.pu + c.pu * p;                // the chance is read "if he plays"; if he does not, the mark just stays
     var tip = "Simulated chance this is " + (set ? "still a record (better than the previous mark of " + fmt(st.key, c.prev) + ")" : "still at least tied with the record") + " when the season ends, from the rest of the season played out " + (D.odds ? D.odds.n.toLocaleString() : "many") + " times: " + pct(p) + ".";
-    return '<span class="chance hold" title="' + esc(tip) + '">' + esc(pct(p)) + " to hold</span>";
+    var txt = pct(p) + " to hold";
+    if (!set) {                                              // tied right now: also the chance of going past the record by the end
+      var pb = c.pu != null ? c.pu * c.ch.brk : c.ch.brk;
+      txt += " \u00b7 " + pct(pb) + " to beat";
+      tip += " The second figure is the chance of finishing past the record.";
+    }
+    return '<span class="chance hold" title="' + esc(tip) + '">' + esc(txt) + "</span>";
   }
 
   var LO_DEFAULT = { er6: 1, whip: 1, bb6: 1, h6: 1, hr6: 1, dpa: 1 };
