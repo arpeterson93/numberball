@@ -130,7 +130,7 @@ BAT = [
     ("dpa", "DPA", _dx, ["lo"], True),
     ("kpct", "Strikeout rate (K/PA)", lambda d: d.get("k", 0) / d["pa"] if d.get("pa") else None, ["hi", "lo"], True),
     ("bbpct", "Walk rate (BB/PA)", lambda d: d.get("bb", 0) / d["pa"] if d.get("pa") else None, ["hi"], True),
-    ("csc", "Runners caught stealing", lambda d: d.get("csc", 0), ["hi"], False),      # as the catcher; shown under Fielding (FIELD_KEYS)
+    ("csc", "Runners caught stealing", lambda d: d.get("csc", 0), ["hi"], False),      # as the catcher; shown with the pitching marks (FIELD_KEYS)
 ]
 PIT = [
     ("w", "Wins", lambda d: d.get("w", 0), ["hi"], False),
@@ -169,7 +169,7 @@ TEAM = [
     ("k", "Strikeouts (batting)", lambda d: d["bat"].get("k", 0), ["hi", "lo"], False),
     ("sb", "Stolen bases", lambda d: d["bat"].get("sb", 0), ["hi"], False),
     ("cs", "Caught stealing", lambda d: d["bat"].get("cs", 0), ["hi"], False),
-    ("csc", "Runners caught stealing", lambda d: d["bat"].get("csc", 0), ["hi"], False),      # by the team's catchers; shown under Fielding
+    ("csc", "Runners caught stealing", lambda d: d["bat"].get("csc", 0), ["hi"], False),      # by the team's catchers; shown with the pitching marks
     ("gidp", "Grounded into DP", lambda d: d["bat"].get("gidp", 0), ["hi", "lo"], False),
     ("avg", "Batting average", lambda d: _avg(d["bat"]), ["hi"], False),
     ("obp", "On-base %", lambda d: _obp(d["bat"]), ["hi"], False),
@@ -186,7 +186,7 @@ TEAM = [
 ]
 
 BAT_FIELDS = ("pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "bb", "k", "sb", "cs", "gidp", "sf", "lob", "ds", "dn", "csc")
-FIELD_KEYS = {"csc"}      # marks that sit on the batting line but are fielding feats: listed under their own Fielding heading
+FIELD_KEYS = {"csc"}      # marks that sit on the batting line but are fielding feats: listed with the pitching marks
 PIT_FIELDS = ("outs", "h", "bb", "k", "er", "hr", "dp", "lob", "ds", "dn")
 
 
@@ -846,26 +846,24 @@ def build():
         {"id": "p", "label": "Pitching", "stats": fr_sides["p"]}]})
     result["franchises"] = sorted(({"abbr": cur_ab(grp), "name": team_names.get(cur_ab(grp), cur_ab(grp))} for grp in FRANCHISES), key=lambda f: f["name"])
 
-    # fielding marks (runners caught stealing, as the catcher) ride the batting data; give them a Fielding heading of their own, and move
-    # their chances to the matching key ("b|id|..." -> "f|id|...", "gb|team|..." -> "gf|team|...")
+    # the one fielding mark (runners caught stealing, as the catcher) rides the batting data but is listed with the pitching marks, and its
+    # chances move to the matching key ("b|id|..." -> "p|id|...", "gb|team|..." -> "gp|team|...")
     def split_field(sides):
-        out = []
+        fld = []
         for sd in sides:
-            if sd["id"] != "b":
-                out.append(sd)
-                continue
-            fld = [st for st in sd["stats"] if st["key"] in FIELD_KEYS]
-            sd["stats"] = [st for st in sd["stats"] if st["key"] not in FIELD_KEYS]
-            out.append(sd)
-            if fld:
-                out.append({"id": "f", "label": "Fielding", "stats": fld})
-        return out
+            if sd["id"] == "b":
+                fld = [st for st in sd["stats"] if st["key"] in FIELD_KEYS]
+                sd["stats"] = [st for st in sd["stats"] if st["key"] not in FIELD_KEYS]
+        for sd in sides:
+            if sd["id"] == "p":
+                sd["stats"] += fld
+        return sides
     for sc in result["scopes"]:
         if sc["id"] != "team":
             sc["sides"] = split_field(sc["sides"])
     for k in [k for k in odds_out if k.split("|")[2] in FIELD_KEYS]:
         a = k.split("|")
-        odds_out["|".join([a[0].replace("b", "f")] + a[1:])] = odds_out.pop(k)
+        odds_out["|".join([a[0].replace("b", "p")] + a[1:])] = odds_out.pop(k)
 
     logos = {}
     metas = [(int(m.group(1)), os.path.join(DATA, n, "meta.json")) for n in os.listdir(DATA) for m in [re.fullmatch(r"s(\d{2})", n)] if m]
