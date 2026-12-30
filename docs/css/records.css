@@ -46,7 +46,7 @@
 .rw section.sc{margin-bottom:22px}
 .rw section.sc>h2{font:700 26px/1 var(--display);text-transform:uppercase;letter-spacing:.02em;margin:16px 0 8px;border-bottom:2px solid var(--fg);padding-bottom:4px}
 .rw section.sc>h3{font:500 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
-.rw .rec{display:grid;grid-template-columns:minmax(150px,190px) minmax(230px,1fr) minmax(230px,1fr);gap:4px 22px;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-bottom:6px;align-items:start}
+.rw .rec{display:grid;grid-template-columns:minmax(150px,190px) minmax(230px,45fr) minmax(230px,55fr);gap:4px 22px;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-bottom:6px;align-items:start}
 .rw .rec .st{font:600 15px/1.25 var(--body)}
 .rw .rec .st small{color:var(--muted);font:500 11px var(--mono);letter-spacing:.04em;text-transform:uppercase;display:block}
 .rw .mk .num{font:700 22px/1 var(--mono);letter-spacing:-.03em}
@@ -121,7 +121,7 @@
 .rw .hotag{display:inline-block;margin-top:3px;font:700 9.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
 .rw .who .s{font:500 13px var(--body);color:var(--muted)}
 .rw .who .s.cur{color:var(--fg);font-weight:700}
-.rw .rhd{display:grid;grid-template-columns:minmax(150px,190px) minmax(230px,1fr) minmax(230px,1fr);gap:4px 22px;padding:0 13px;margin:0 0 4px;font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.rw .rhd{display:grid;grid-template-columns:minmax(150px,190px) minmax(230px,45fr) minmax(230px,55fr);gap:4px 22px;padding:0 13px;margin:0 0 4px;font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .rw .hd .prevh{margin:7px 0 2px;padding-top:6px;border-top:1px solid var(--line);font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .rw .hd .prevrows{opacity:.8}
 
@@ -206,3 +206,8 @@
 }
 .rw .rawv{color:var(--muted)}
 .rw .nq{font:700 9.5px var(--mono);letter-spacing:.04em;color:var(--gold);margin-left:3px;vertical-align:super;line-height:0;cursor:help}
+/* wide screens: the season leads each Held by line (season, logo, name), like the number that leads In the hunt */
+@media (min-width:761px){
+  .rw .hd .who .s{order:-1;margin-left:0;padding-left:0;min-width:34px}
+  .rw .hd .who .chance{margin-left:auto}
+}
