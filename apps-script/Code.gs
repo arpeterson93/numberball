@@ -3,6 +3,9 @@
  *
  *   1. ?action=trigger_refresh  fires a workflow_dispatch on the
  *      key_moments.yml GitHub Action using a PAT held in Script Properties.
+ *      ?action=trigger_odds     does the same for records_odds.yml (the Records tab's simulated
+ *      chances), meant for an external cron every 30 minutes; the workflow skips itself when
+ *      the sheet has not changed.
  *   2. ?key=<slug>              reads a favorites list; POST writes one.
  *
  * Deploy as a Web App with "Execute as: Me" and "Who has access: Anyone".
@@ -28,6 +31,7 @@ var CURSOR_FORMAT = "yyyy-MM-dd'T'HH:mm:ss";
 var GITHUB_OWNER = 'arpeterson93';
 var GITHUB_REPO = 'numberball';
 var GITHUB_WORKFLOW = 'key_moments.yml';
+var GITHUB_ODDS_WORKFLOW = 'records_odds.yml';
 var GITHUB_REF = 'main';
 
 var REFRESH_COOLDOWN_MS = 60 * 1000;
@@ -39,6 +43,9 @@ function doGet(e) {
   try {
     if (params.action === 'trigger_refresh') {
       return json_(triggerRefresh_());
+    }
+    if (params.action === 'trigger_odds') {
+      return json_(triggerRefresh_(GITHUB_ODDS_WORKFLOW, 'LAST_ODDS_MS', 10 * 60 * 1000));
     }
     if (params.action === 'push_list') {
       return json_(pushList_(params.secret));
@@ -256,7 +263,10 @@ function authorizeFeedbackSetup() {
 
 // ── refresh trigger ───────────────────────────────────────────────────────────
 
-function triggerRefresh_() {
+function triggerRefresh_(workflow, stampKey, cooldownMs) {
+  workflow = workflow || GITHUB_WORKFLOW;
+  stampKey = stampKey || 'LAST_REFRESH_MS';
+  cooldownMs = cooldownMs || REFRESH_COOLDOWN_MS;
   var props = PropertiesService.getScriptProperties();
   var pat = props.getProperty('GITHUB_PAT');
   if (!pat) {
@@ -264,14 +274,14 @@ function triggerRefresh_() {
   }
 
   var now = Date.now();
-  var last = parseInt(props.getProperty('LAST_REFRESH_MS') || '0', 10);
-  if (last && now - last < REFRESH_COOLDOWN_MS) {
-    var wait = Math.ceil((REFRESH_COOLDOWN_MS - (now - last)) / 1000);
+  var last = parseInt(props.getProperty(stampKey) || '0', 10);
+  if (last && now - last < cooldownMs) {
+    var wait = Math.ceil((cooldownMs - (now - last)) / 1000);
     return { triggered: false, error: 'rate limited, try again in ' + wait + 's' };
   }
 
   var url = 'https://api.github.com/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO +
-            '/actions/workflows/' + GITHUB_WORKFLOW + '/dispatches';
+            '/actions/workflows/' + workflow + '/dispatches';
   var res = UrlFetchApp.fetch(url, {
     method: 'post',
     contentType: 'application/json',
@@ -288,7 +298,7 @@ function triggerRefresh_() {
   if (code !== 204) {
     return { triggered: false, error: 'GitHub returned ' + code + ': ' + res.getContentText().slice(0, 300) };
   }
-  props.setProperty('LAST_REFRESH_MS', String(now));
+  props.setProperty(stampKey, String(now));
   return { triggered: true };
 }
 

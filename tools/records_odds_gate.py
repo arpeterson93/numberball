@@ -4,7 +4,7 @@
   python tools/records_odds_gate.py
 
 The chances take several minutes to simulate, so they run on their own half-hourly schedule (records_odds.yml) and only when the
-sheet tabs the build reads differ from the ones the published file was built from (its "src" field). A manual run always builds.
+sheet tabs the build reads differ from the ones the published file was built from (its "src" field). A run with FORCE=true always builds.
 Any problem reading either side means build. Standard library only.
 """
 from __future__ import annotations
@@ -27,8 +27,8 @@ def main() -> None:
     except Exception as e:  # noqa: BLE001
         print(f"sheet read failed ({e!r})")
         h = None
-    go, why = True, "manual run"
-    if event != "workflow_dispatch":
+    go, why = True, "forced run"
+    if os.environ.get("FORCE", "").lower() != "true":
         try:
             req = urllib.request.Request(RAW.format(repo=os.environ.get("GITHUB_REPOSITORY", "")) + f"?t={os.times()[4]}", headers={"User-Agent": "records-odds-gate"})
             with urllib.request.urlopen(req, timeout=60) as r:
