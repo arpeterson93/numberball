@@ -192,3 +192,9 @@
 .rw .calc .rk{margin-right:8px}
 .rw .sl.pm{max-width:460px;flex:1 1 330px}
 .rw .sl.pm .val{min-width:78px}
+/* a chance pill never runs past its card: it wraps inside the space it has (the franchise rows give it a narrow column on a phone) */
+.rw .calc .chance,.rw .who .chance{max-width:100%;box-sizing:border-box}
+@media (max-width:760px){
+  .rw .cn,.rw .calc{min-width:0}
+  .rw .calc .chance{white-space:normal;line-height:1.25;border-radius:12px;padding:2px 8px}
+}
