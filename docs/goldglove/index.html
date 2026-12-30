@@ -72,6 +72,7 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
 .gg-card .nm{font-weight:800;line-height:1.15;white-space:nowrap}
 .gg-card .ln{margin-top:calc(var(--u)*3);white-space:nowrap;font-size:calc(var(--u)*14);color:#d7e0ea;font-weight:600}
 
+.vctl{display:none}
 /* phones: no room to shrink the whole field, so the same cards become a plain grid */
 @media (max-width:760px){
   .poster{--u:1px;container-type:normal;aspect-ratio:auto;padding:16px 12px 18px}
@@ -81,7 +82,25 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
   .gg-tag{display:none}.gg-card .pos .mu{display:inline}
   .gg-card{position:relative;left:auto!important;top:auto!important;width:100%;height:150px;max-width:360px;margin:0 auto}
   .ft{font-size:11px;margin-top:6px}
+  /* Field view (the toggle): the diamond with a small tile per position instead of the list */
+  .vctl{display:inline-flex}.clab.vctl{display:inline}
+  .poster.mf .cards{display:none}
+  .poster.mf .mfield{display:block}
+  .poster.mf .hd{margin-bottom:6px}
 }
+.mfield{display:none;position:relative;width:100%;aspect-ratio:1500/1350;margin:10px 0 14px;container-type:inline-size}
+.mfield .mbg{position:absolute;inset:0;overflow:hidden;border-radius:10px}
+.mfield .mbg svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.mt{all:unset;box-sizing:border-box;position:absolute;transform:translate(-50%,-50%);width:22%;padding:3px 3px 4px;border-radius:7px;text-align:center;cursor:pointer;
+  background:linear-gradient(135deg,#1a2c42,#0d1b2a 70%);border:1.5px solid #e0b13c;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.mt:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.mt .r1{display:flex;align-items:center;justify-content:center;gap:4px;line-height:1}
+.mt .pos{background:var(--pill-bg,#e0b13c);color:var(--pill-fg,#0d1b2a);border-radius:4px;padding:1px 4px;font-size:9.5px;font-weight:800;letter-spacing:.02em}
+.mt .g{font:800 17px/1 var(--display-font);color:var(--hi,#ffd35a)}
+.mt .n{display:block;margin-top:2px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;line-height:1.15}
+.mt .t{display:block;font-size:9px;color:#aab8c8;letter-spacing:.05em;line-height:1.1}
+.mhint{display:none;text-align:center;color:#9fb0c3;font-size:11px;margin:0 0 4px}
+@media (max-width:760px){.poster.mf .mhint{display:block}}
 /* the field, same art as the Gameday replay */
 .dm-grass{fill:#367b44}.dm-warning-track{fill:#c7a580;stroke:none}.dm-fence{fill:none;stroke:#265530;stroke-width:3;stroke-linecap:butt}.dm-fence-wall{fill:#265530;stroke:none}
 .dm-infield-dirt,.dm-home-dirt,.dm-mound-dirt{fill:#c7a580;stroke:none}.dm-rubber{fill:#f2f0e6;stroke:#9aa1ab;stroke-width:1}
@@ -176,6 +195,7 @@ tr.nq td b{font-weight:600}
     <span class="clab">Season</span><div class="seg" id="seg-s" role="group" aria-label="Season"></div>
     <span class="clab">League</span><div class="seg" id="seg-lg" role="group" aria-label="League"></div>
     <span class="clab">Colors</span><div class="seg" id="seg-style" role="group" aria-label="Card colors"></div>
+    <span class="clab vctl">View</span><div class="seg vctl" id="seg-view" role="group" aria-label="View"></div>
   </div>
 
   <div id="stage"><div class="status">Loading...</div></div>
@@ -207,7 +227,9 @@ tr.nq td b{font-weight:600}
   var CARD = {UTIL: [1235, 1030], LF: [410, 410], CF: [750, 350], RF: [1090, 410], SS: [580, 575], "2B": [920, 575], "3B": [400, 740], "1B": [1100, 740], P: [750, 795], C: [750, 1065]};
   var ANCH = {"C": [230, 293.11], "3B": [161.8, 191.03], "SS": [202.27, 160.16], "P": [230, 222.31], "2B": [258.41, 157.15], "1B": [294.99, 195.31], "LF": [130.62, 99.84], "CF": [230, 86.94], "RF": [329.38, 99.84]};
   var K = 1500 / 460, FY = 70;
-  var used = {}, data = null, state = {s: "13", lg: "GL", style: "team", pos: null};
+  // tile centers (% of the field box) for the phone field view: spread out so 10 tiles fit a 360px-wide diamond
+  var MC = {LF: [17, 22], CF: [50, 13], RF: [83, 22], SS: [34, 42], "2B": [66, 42], "3B": [13, 62], "1B": [87, 62], P: [50, 67], C: [50, 90], UTIL: [86, 88]};
+  var used = {}, data = null, state = {s: "13", lg: "GL", style: "team", pos: null, view: "list"};
 
   var qs = new URLSearchParams(location.search);
   function $(id) { return document.getElementById(id); }
@@ -282,6 +304,16 @@ tr.nq td b{font-weight:600}
       ls.map(function (x) { return '<div class="ln">' + esc(x) + "</div>"; }).join("") + "</div></button>" + (pos === "UTIL" ? '<span class="gg-tag" style="left:' + ((c[0] - 160) / 15) + '%;top:' + ((c[1] - 75) / 12.9) + '%;' + (state.style === "team" ? teamStyle(t).split(";").slice(0, 2).join(";") : "") + '">UTIL</span>' : "");
   }
 
+  // phone "field" view: one small tile per position, placed on the diamond (same coordinates as the poster cards)
+  function tileHtml(season, lg, pos) {
+    var lb = pos === "UTIL" ? (season.util && season.util.lg[lg]) : season.lg[lg][pos]; if (!lb || !lb.rows.length || !lb.rows[0].q) return "";
+    var r = lb.rows[0], t = season.teams[r.tm] || {}, c = MC[pos];
+    var fs = Math.max(8, Math.min(12, Math.floor(60 / (Math.max(r.l.length, 1) * 0.58))));
+    return '<button class="mt" data-pos="' + pos + '" style="left:' + c[0] + '%;top:' + c[1] + '%;' + (state.style === "team" ? teamStyle(t) : "") + '" aria-label="' +
+      esc(POS_NAME[pos] + ": " + r.n + ", grade " + Math.round(r.g) + ". Open leaderboard") + '"><span class="r1"><span class="pos">' + pos + '</span><span class="g">' + Math.round(r.g) +
+      '</span></span><span class="n" style="font-size:' + fs + 'px">' + esc(r.l) + '</span><span class="t">' + esc(r.tm || "") + "</span></button>";
+  }
+
   function render() {
     if (!data) return;
     var season = data.seasons[state.s]; if (!season) return;
@@ -292,12 +324,14 @@ tr.nq td b{font-weight:600}
       if (Math.abs(ax - c[0]) > 60 || Math.abs(ay - c[1]) > 60) lines_ += '<line x1="' + ax.toFixed(0) + '" y1="' + ay.toFixed(0) + '" x2="' + c[0] + '" y2="' + c[1] + '" stroke="#f2f0e6" stroke-width="3" opacity=".7"/>';
       dots += '<circle cx="' + ax.toFixed(0) + '" cy="' + ay.toFixed(0) + '" r="9" fill="#d9a300" stroke="#fff" stroke-width="3"/>';
     });
-    $("stage").innerHTML = '<div class="poster"><div class="hd"><div class="k">MLN GAMEDAY</div><div class="t">Gold Glove Awards</div><div class="s">Season ' + state.s + " · " + LG_NAME[state.lg] + "</div></div>" +
+    $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="k">MLN GAMEDAY</div><div class="t">Gold Glove Awards</div><div class="s">Season ' + state.s + " · " + LG_NAME[state.lg] + "</div></div>" +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="none" aria-hidden="true">' + lines_ + dots + "</svg>" +
+      '<div class="mhint">Tap a player for the leaderboard. UTIL (utility) is the tile at the lower right.</div>' +
+      '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="none" aria-hidden') + "</div>" + ALL.map(function (p) { return tileHtml(season, state.lg, p); }).join("") + "</div>" +
       '<div class="cards">' + ALL.map(function (p) { return cardHtml(season, state.lg, p); }).join("") + "</div>" +
       '<div class="ft"><div>Big number = grade: 50 is the average qualified player at the position, 10 points = one standard deviation. * Tied on grade; more innings wins.</div>' +
       "<div>UTIL = utility \u00b7 K/6 = strikeouts per 6 innings \u00b7 CS = caught stealing \u00b7 AIR = caught in the air \u00b7 SOLO = unassisted \u00b7 REC = received a throw \u00b7 A = assists \u00b7 DP = double plays \u00b7 IFH = infield singles fielded \u00b7 INN = innings</div></div></div>";
-    Array.prototype.forEach.call(document.querySelectorAll(".gg-card"), function (b) { b.addEventListener("click", function () { openModal(b.dataset.pos, b); }); });
+    Array.prototype.forEach.call(document.querySelectorAll(".gg-card,.mt"), function (b) { b.addEventListener("click", function () { openModal(b.dataset.pos, b); }); });
   }
 
   // ---- leaderboard modal ----
@@ -412,10 +446,11 @@ tr.nq td b{font-weight:600}
     seg("seg-s", Object.keys(data.seasons).map(function (s) { return [s, "S" + s]; }), "s");
     seg("seg-lg", [["GL", "Galactic"], ["LL", "Liberty"]], "lg");
     seg("seg-style", [["team", "Team"], ["gold", "Gold"]], "style");
+    seg("seg-view", [["list", "List"], ["field", "Field"]], "view");
   }
   function sync() {
     var p = new URLSearchParams();
-    p.set("s", state.s); p.set("lg", state.lg); if (state.style !== "team") p.set("style", state.style); if (state.pos) p.set("pos", state.pos);
+    p.set("s", state.s); p.set("lg", state.lg); if (state.style !== "team") p.set("style", state.style); if (state.view === "field") p.set("view", "field"); if (state.pos) p.set("pos", state.pos);
     history.replaceState(null, "", "?" + p.toString());
   }
   function how() {
@@ -445,6 +480,7 @@ tr.nq td b{font-weight:600}
     state.s = qs.get("s") && d.seasons[qs.get("s")] ? qs.get("s") : seasons[seasons.length - 1];
     state.lg = qs.get("lg") === "LL" ? "LL" : "GL";
     state.style = qs.get("style") === "gold" ? "gold" : "team";
+    state.view = qs.get("view") === "field" ? "field" : "list";
     controls(); how(); render();
     if (ALL.indexOf(qs.get("pos")) >= 0) openModal(qs.get("pos"), document.querySelector('.gg-card[data-pos="' + qs.get("pos") + '"]'));
   }).catch(function () { $("stage").innerHTML = '<div class="status">Could not load the Gold Glove data.</div>'; });
