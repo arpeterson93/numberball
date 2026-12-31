@@ -41,11 +41,10 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
 .seg button:last-child{border-right:0}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-/* phones: twelve season buttons don't fit on one line, so they wrap into a grid (the other toggles stay as they are) */
+/* phones: thirteen season buttons don't fit on one line, so they wrap into a grid (the other toggles stay as they are) */
 @media (max-width:760px){
   .controls .cg:first-child{display:flex;width:100%}
-  #seg-s{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--border);flex:1;min-width:0;max-width:340px}
-  #seg-s button[data-v="all"]{grid-column:1/-1}
+  #seg-s{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:var(--border);flex:1;min-width:0;max-width:340px}
   #seg-s button{border-right:0;text-align:center;padding:8px 0}
   #seg-s button:not([aria-pressed="true"]){background:var(--card)}
 }
@@ -387,11 +386,11 @@ tr.nq td b{font-weight:600}
   }
   function how() {
     $("how").innerHTML = "<summary>How the teams are picked</summary><ul>" +
-      "<li>Every player in his first season in the games is a rookie (S1 was the inaugural pool, so the first class is S2).</li>" +
+      "<li>Every player in his first season in the games is a rookie (in S1, the inaugural season, that is everyone who played).</li>" +
       "<li>Each rookie is ranked by <b>WAR</b> from MLN Reference at his listed primary position: pitchers on pitcher WAR, everyone else on hitter WAR. The best at each position is the <b>1st Team</b>, the runner-up the <b>2nd Team</b>. There is one pitcher spot per team.</li>" +
       "<li><b>DH</b>: the 1st Team DH is the best rookie bat not already the 1st Team pick at his position, so a position's runner-up can take it. The 2nd Team positions are then filled with the best player not already picked, and the 2nd Team DH is the best bat left. Nobody is picked twice.</li>" +
       "<li>There is no playing-time minimum: WAR already counts how much a player did. A position with fewer than two rookies that season has an empty spot, and a spot can go to a player with a negative WAR when nobody better was available.</li>" +
-      "<li><b>All</b> runs the same picks over every rookie class from S2 on, so each card is a player's rookie season (shown with its season and team).</li>" +
+      "<li><b>All</b> runs the same picks over every rookie class, S1 included, so each card is a player's rookie season (shown with its season and team).</li>" +
       "<li>Positions are the ones on the roster that season; fielding data only goes back to S11, so defense is not part of the pick. The current season updates as sessions finish.</li></ul>";
   }
 

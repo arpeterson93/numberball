@@ -1,6 +1,6 @@
 """All-Rookie teams (docs/data/all_rookie.json), read by /rookie.
 
-For every season from S2 (the first class that followed an inaugural season) up to the live one: the rookies (the `rookie` flag
+For every season from S1 (where everyone who played counts as a rookie) up to the live one: the rookies (the `rookie` flag
 in that season's players.json, set by rookie_tags.py) ranked by WAR (docs/data/war.json, MLN Reference) at their listed primary
 position. Hitters use their hitter WAR, pitchers (pos1 P) their pitcher WAR. 1st Team = best at each position, then the best bat left as DH. 2nd Team = the best not already
 placed at each position, then the best bat left as DH. Nobody is picked twice (a runner-up can become the 1st Team DH). No playing-time minimum: WAR already
@@ -18,7 +18,7 @@ import sys
 
 D = os.path.join("docs", "data")
 OUT = os.path.join(D, "all_rookie.json")
-FIRST = 2
+FIRST = 1
 POS = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]
 KEEP = 8                 # rows kept per position
 BAT_KEYS = ["pa", "ab", "h", "2b", "3b", "hr", "rbi", "bb", "sf", "sb", "r", "k"]
