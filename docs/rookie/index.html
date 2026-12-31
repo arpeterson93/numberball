@@ -155,6 +155,7 @@ tr.nq td b{font-weight:600}
 .pl b{font-weight:600}.pl span.tm{color:var(--muted);font-size:12px}
 /* phones: the rank and player columns stay put while the stats scroll under them; team abbreviations go (the logo says it), and once scrolled the player shrinks to a last name */
 @media (max-width:760px){
+  .body{padding-left:0;padding-right:0}   /* no side gutter: scrolled cells would show through it, left of the frozen columns */
   .pl span.tm{display:none}
   td:first-child,td:nth-child(2),th:first-child,th:nth-child(2){position:sticky;background:var(--card);z-index:1}
   th:first-child,th:nth-child(2){z-index:3}
