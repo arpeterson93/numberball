@@ -1,0 +1,148 @@
+"""All-Franchise teams (docs/data/all_franchise.json), read by /franchise.
+
+For each of the 16 franchises: the players with the most WAR accumulated for that franchise (all seasons, regular season,
+WAR from docs/data/war.json / MLN Reference), grouped by the position they played most for it. A player traded mid-season
+has that season's WAR split between his teams by plate appearances (hitters) or outs (pitchers), from the per-session lines
+in career/psessions.json. A franchise's rebrands count as the same franchise (FRANCHISES below, same list as career_build).
+
+Position: the roster's primary position (pos1) in each season, the one with the most franchise WAR wins; pitchers (pos1 P)
+carry pitcher WAR, everyone else hitter WAR. One slot per position (P, C, 1B, 2B, 3B, SS, LF, CF, RF) and a DH: the best
+bat left once the position players are placed. Career stat lines are the regular-season lines with that franchise only.
+
+Output: {"updated", "franchises": [{id, name, codes, logo, p, s}], "fr": {id: {"lists": {pos: [row...]}}}}
+  row = {id, n, l, pos, war, side ("b"|"p"), ss ([seasons]), st ({raw counts}), t (1 = the pick at that position / DH)}
+The lists keep the top rows per position (leaderboard behind each card). Run after war_build.py and career_build.py.
+"""
+import json
+import os
+import sys
+
+D = os.path.join("docs", "data")
+OUT = os.path.join(D, "all_franchise.json")
+FRANCHISES = [
+    ["ACP"], ["GHG"], ["MAL", "OGO", "RLY"], ["POR"], ["CIN", "ASS"], ["HMH"], ["REK", "OO"], ["SMD"],
+    ["LPJ", "BBG", "BBEG"], ["VAN", "HFX"], ["SUN"], ["GRZ"], ["KYM", "CAR"], ["OAK", "SHH", "BUF", "KC"],
+    ["BFB", "MIA"], ["NO", "RC"],
+]
+POS = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]
+KEEP = 10
+BAT_KEYS = ["pa", "ab", "h", "2b", "3b", "hr", "rbi", "bb", "sf", "sb", "r", "k"]
+PIT_KEYS = ["outs", "er", "h", "bb", "k", "w", "l", "sv", "dp", "hd"]
+
+
+def load(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def main():
+    war = load(os.path.join(D, "war.json"))
+    tot = load(os.path.join(D, "career", "totals.json"))["players"]
+    ps = load(os.path.join(D, "career", "psessions.json"))
+    live_meta = load(os.path.join(D, "meta.json"))
+    live = int(live_meta["season"])
+    fr_of = {ab: gi for gi, grp in enumerate(FRANCHISES) for ab in grp}
+
+    # regular-season lines per (side, pid, season, franchise): the stat counts and the weight for splitting a traded season's WAR
+    lines = {}
+    for side, sd in (("bat", "b"), ("pit", "p")):
+        keys = ps["keys"][side]
+        for r in ps[side]:
+            if r[3] or r[4] not in fr_of:                 # postseason / unknown team
+                continue
+            a = lines.setdefault((sd, r[0], r[1], fr_of[r[4]]), {})
+            for k, v in zip(keys, r[6:6 + len(keys)]):
+                a[k] = a.get(k, 0) + v
+    # who is listed where each season
+    pos1, last = {}, {}
+    for s in range(1, live + 1):
+        path = os.path.join(D if s == live else os.path.join(D, "s%02d" % s), "players.json")
+        if not os.path.exists(path):
+            continue
+        for p in load(path):
+            pos1[(p["id"], s)] = p.get("pos1") or ""
+            last[p["id"]] = p.get("last_name") or p.get("name") or ""
+
+    # WAR per (pid, franchise, season, side) with the season's WAR split by weight across the franchises he played for
+    entries = {}   # (pid, fr) -> {"war": by position, "seasons": set, "side": side}
+    for sn, w in war["seasons"].items():
+        s = int(sn)
+        for sd, rows, tmi in (("b", w["h"], 2), ("p", w["p"], 3)):
+            for spid, row in rows.items():
+                pid = int(spid)
+                pos = pos1.get((pid, s), "")
+                if (sd == "p") != (pos == "P"):          # pitchers carry pitcher WAR, everyone else hitter WAR
+                    continue
+                wt = {fr: (lines.get((sd, pid, s, fr)) or {}).get("pa" if sd == "b" else "outs", 0) for fr in range(len(FRANCHISES))}
+                wt = {fr: v for fr, v in wt.items() if v}
+                if not wt:                                # no session lines: use the team on the WAR row
+                    codes = [c for c in (row[tmi] or "").split("/") if c in fr_of]
+                    wt = {fr_of[c]: 1 for c in codes[:1]}
+                tot_w = sum(wt.values())
+                for fr, v in wt.items():
+                    e = entries.setdefault((pid, fr), {"pos": {}, "ss": set(), "side": sd, "war": 0.0})
+                    share = row[0] * v / tot_w
+                    e["war"] += share
+                    e["pos"][pos or "?"] = e["pos"].get(pos or "?", 0) + share
+                    e["ss"].add(s)
+
+    out_fr = {}
+    for gi, grp in enumerate(FRANCHISES):
+        cands = {p: [] for p in POS}
+        bats = []
+        for (pid, fr), e in entries.items():
+            if fr != gi:
+                continue
+            ppos = max(e["pos"], key=lambda k: e["pos"][k])
+            st = {}
+            if e["side"] == "b":
+                acc = {}
+                for s in e["ss"]:
+                    for k, v in (lines.get(("b", pid, s, gi)) or {}).items():
+                        acc[k] = acc.get(k, 0) + v
+                st = {k: acc[k] for k in BAT_KEYS if acc.get(k)}
+            else:
+                acc = {}
+                for s in e["ss"]:
+                    for k, v in (lines.get(("p", pid, s, gi)) or {}).items():
+                        acc[k] = acc.get(k, 0) + v
+                st = {k: acc[k] for k in PIT_KEYS if acc.get(k)}
+            name = tot.get(str(pid), {}).get("n") or str(pid)
+            row = {"id": pid, "n": name, "l": last.get(pid) or name, "pos": ppos, "war": round(e["war"], 3), "side": e["side"], "ss": sorted(e["ss"]), "st": st}
+            if e["side"] == "p":
+                cands["P"].append(row)
+            elif ppos in cands:
+                cands[ppos].append(row)
+                bats.append(row)
+            else:
+                bats.append(row)
+        placed = set()
+        for p in POS:
+            cands[p].sort(key=lambda r: -r["war"])
+            if cands[p]:
+                cands[p][0]["t"] = 1
+                placed.add(cands[p][0]["id"])
+        bats.sort(key=lambda r: -r["war"])
+        dh = [r for r in bats if r["id"] not in placed]
+        if dh:
+            dh[0]["t"] = 1
+        cands["DH"] = dh
+        out_fr[grp[-1]] = {"lists": {p: rows[:KEEP] for p, rows in cands.items()}}
+    teams = live_meta.get("teams") or {}
+    franchises = []
+    for grp in FRANCHISES:
+        cur = grp[-1]
+        t = teams.get(cur, {})
+        franchises.append({"id": cur, "name": t.get("name") or cur, "codes": grp, "logo": t.get("logo_url") or "", "p": t.get("primary_hex") or "", "s": t.get("secondary_hex") or ""})
+    franchises.sort(key=lambda f: f["name"])
+    out = {"updated": war.get("updated", ""), "franchises": franchises, "fr": out_fr}
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
+    print("all_franchise.json:", os.path.getsize(OUT), "bytes")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # keep CI green; the page shows a message if the file is missing
+        print("all_franchise_build failed:", e, file=sys.stderr)
