@@ -330,14 +330,14 @@ tr.nq td b{font-weight:600}
     $("m-note").textContent = pos === "DH" ? "The best rookie bats left after each position's 1st and 2nd Team are placed, highest WAR first. Their listed position is shown."
       : "Rookies listed at " + POS_NAME[pos].toLowerCase() + ". The top two make the 1st and 2nd Team.";
     var head = isP ? [["#", ""], ["Player", ""], ["WAR", "Wins above replacement (MLN Reference)"], ["IP", "Innings pitched"], ["ER6", "Earned runs per 6 innings"], ["WHIP", "Walks plus hits per inning"], ["K", "Strikeouts"], ["W", "Wins"], ["SV", "Saves"], ["DP", "Double plays induced"]]
-      : [["#", ""], ["Player", ""], ["WAR", "Wins above replacement (MLN Reference)"], ["POS", "Listed position"], ["PA", "Plate appearances"], ["AVG", ""], ["OBP", ""], ["SLG", ""], ["HR", ""], ["RBI", ""], ["SB", "Stolen bases"]];
+      : [["#", ""], ["Player", ""], ["WAR", "Wins above replacement (MLN Reference)"]].concat(pos === "DH" ? [["POS", "Listed position"]] : []).concat([["PA", "Plate appearances"], ["AVG", ""], ["OBP", ""], ["SLG", ""], ["HR", ""], ["RBI", ""], ["SB", "Stolen bases"]]);
     var body = rows.map(function (r, i) {
       var t = season.teams[r.tm] || {}, cells;
       if (isP) { var p = pit(r); cells = [ip(p.outs), p.era == null ? "-" : p.era.toFixed(2), p.whip == null ? "-" : p.whip.toFixed(2), p.k, p.w, p.sv, p.dp]; }
-      else { var b = bat(r); cells = [r.pos || "-", b.pa, rate3(b.avg), rate3(b.obp), rate3(b.slg), b.hr, b.rbi, b.sb]; }
+      else { var b = bat(r); cells = [b.pa, rate3(b.avg), rate3(b.obp), rate3(b.slg), b.hr, b.rbi, b.sb]; if (pos === "DH") cells.unshift(r.pos || "-"); }
       return "<tr" + (i === 0 ? ' class="win"' : i === 1 ? ' class="w2"' : "") + "><td>" + (i + 1) + "</td><td><div class=\"pl\">" + (t.l ? '<img src="../' + esc(t.l) + '" alt="" loading="lazy">' : "") + nm(r) +
         '<span class="tm">' + esc(r.tm || "") + "</span></div></td>" + '<td class="sc' + (r.war < 0 ? " neg" : "") + '">' + war(r.war) + "</td>" +
-        cells.map(function (v, j) { return '<td class="' + (v === 0 || v === "0" ? "z" : "") + '"' + (!isP && j === 0 ? ' style="text-align:center"' : "") + ">" + esc(v) + "</td>"; }).join("") + "</tr>";
+        cells.map(function (v, j) { return '<td class="' + (v === 0 || v === "0" ? "z" : "") + '"' + (pos === "DH" && j === 0 ? ' style="text-align:center"' : "") + ">" + esc(v) + "</td>"; }).join("") + "</tr>";
     }).join("");
     $("m-body").innerHTML = rows.length ? "<table><thead><tr>" + head.map(function (h) { return '<th title="' + esc(h[1]) + '">' + h[0] + "</th>"; }).join("") + "</tr></thead><tbody>" + body + "</tbody></table>"
       : '<div class="status">No rookie at this position that season.</div>';
