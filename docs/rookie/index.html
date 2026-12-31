@@ -168,6 +168,7 @@ tr.nq td b{font-weight:600}
   table.sc td:nth-child(2) .fn{display:none}
   table.sc td:nth-child(2){box-shadow:6px 0 6px -6px rgba(0,0,0,.35)}
 }
+.dhb{font:600 10px "IBM Plex Mono",ui-monospace,Consolas,monospace;color:var(--gold);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
 .note{padding:10px 16px 2px;color:var(--muted);font-size:12.5px}
 </style>
 </head>
@@ -266,9 +267,9 @@ tr.nq td b{font-weight:600}
   }
 
   function pick(season, pos) {
-    var rows = season.lists[pos] || [];
-    if (pos === "DH") return rows[state.tm - 1] || null;
-    return rows[state.tm - 1] || null;
+    var rows = season.lists[pos] || [], k = pos === "DH" ? "d" : "t";
+    for (var i = 0; i < rows.length; i++) if (rows[i][k] === state.tm) return rows[i];
+    return null;
   }
 
   function cardHtml(season, pos) {
@@ -308,7 +309,7 @@ tr.nq td b{font-weight:600}
       '<div class="mhint">Tap a player for the leaderboard.</div>' +
       '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="xMidYMid slice" aria-hidden') + "</div>" + ALL.map(function (p) { return tileHtml(season, p); }).join("") + "</div>" +
       '<div class="cards">' + ALL.map(function (p) { return cardHtml(season, p); }).join("") + "</div>" +
-      '<div class="ft"><div>Big number = WAR (MLN Reference), among the season\'s rookies at their listed position. DH = the best rookie bats left once each position\'s top two are placed."+"</div>' +
+      '<div class="ft"><div>Big number = WAR (MLN Reference), among the season\'s rookies at their listed position. DH = the best bat left after the position picks, so a position\'s runner-up can be the 1st Team DH."+"</div>' +
       "<div>ER6 = earned runs per 6 innings · WHIP = walks + hits per inning · K = strikeouts · IP = innings pitched · W = wins (starters) · SV = saves (relievers) · DP = double plays induced</div></div></div>";
     Array.prototype.forEach.call(document.querySelectorAll(".gg-card,.mt"), function (b) { b.addEventListener("click", function () { openModal(b.dataset.pos, b); }); });
   }
@@ -328,16 +329,16 @@ tr.nq td b{font-weight:600}
     state.pos = pos; lastFocus = from || lastFocus;
     var isP = pos === "P";
     $("m-title").innerHTML = POS_NAME[pos] + "<small>Season " + state.s + " · Ranked by WAR</small>";
-    $("m-note").textContent = pos === "DH" ? "The best rookie bats left after each position's 1st and 2nd Team are placed, highest WAR first. Their listed position is shown."
-      : "Rookies listed at " + POS_NAME[pos].toLowerCase() + ". The top two make the 1st and 2nd Team.";
+    $("m-note").hidden = pos !== "DH";
+    $("m-note").textContent = "The 1st Team DH is the best rookie bat not already the 1st Team pick at his position. The 2nd Team DH is the best bat left once the 2nd Team positions are filled. Bats placed at a position are not listed.";
     var head = isP ? [["#", ""], ["Player", ""], ["WAR", "Wins above replacement (MLN Reference)"], ["IP", "Innings pitched"], ["ER6", "Earned runs per 6 innings"], ["WHIP", "Walks plus hits per inning"], ["K", "Strikeouts"], ["W", "Wins"], ["SV", "Saves"], ["DP", "Double plays induced"]]
       : [["#", ""], ["Player", ""], ["WAR", "Wins above replacement (MLN Reference)"]].concat(pos === "DH" ? [["POS", "Listed position"]] : []).concat([["PA", "Plate appearances"], ["AVG", ""], ["OBP", ""], ["SLG", ""], ["HR", ""], ["RBI", ""], ["SB", "Stolen bases"]]);
     var body = rows.map(function (r, i) {
       var t = season.teams[r.tm] || {}, cells;
       if (isP) { var p = pit(r); cells = [ip(p.outs), p.era == null ? "-" : p.era.toFixed(2), p.whip == null ? "-" : p.whip.toFixed(2), p.k, p.w, p.sv, p.dp]; }
       else { var b = bat(r); cells = [b.pa, rate3(b.avg), rate3(b.obp), rate3(b.slg), b.hr, b.rbi, b.sb]; if (pos === "DH") cells.unshift(r.pos || "-"); }
-      return "<tr" + (i === 0 ? ' class="win"' : i === 1 ? ' class="w2"' : "") + "><td>" + (i + 1) + "</td><td><div class=\"pl\">" + (t.l ? '<img src="../' + esc(t.l) + '" alt="" loading="lazy">' : "") + nm(r) +
-        '<span class="tm">' + esc(r.tm || "") + "</span></div></td>" + '<td class="sc' + (r.war < 0 ? " neg" : "") + '">' + war(r.war) + "</td>" +
+      return "<tr" + (r[pos === "DH" ? "d" : "t"] === 1 ? ' class="win"' : r[pos === "DH" ? "d" : "t"] === 2 ? ' class="w2"' : "") + "><td>" + (i + 1) + "</td><td><div class=\"pl\">" + (t.l ? '<img src="../' + esc(t.l) + '" alt="" loading="lazy">' : "") + nm(r) +
+        '<span class="tm">' + esc(r.tm || "") + "</span>" + (pos !== "DH" && r.d ? '<span class="dhb">' + (r.d === 1 ? "1st" : "2nd") + " Team DH</span>" : "") + "</div></td>" + '<td class="sc' + (r.war < 0 ? " neg" : "") + '">' + war(r.war) + "</td>" +
         cells.map(function (v, j) { return '<td class="' + (v === 0 || v === "0" ? "z" : "") + '"' + (pos === "DH" && j === 0 ? ' style="text-align:center"' : "") + ">" + esc(v) + "</td>"; }).join("") + "</tr>";
     }).join("");
     $("m-body").innerHTML = rows.length ? "<table><thead><tr>" + head.map(function (h) { return '<th title="' + esc(h[1]) + '">' + h[0] + "</th>"; }).join("") + "</tr></thead><tbody>" + body + "</tbody></table>"
@@ -380,7 +381,7 @@ tr.nq td b{font-weight:600}
     $("how").innerHTML = "<summary>How the teams are picked</summary><ul>" +
       "<li>Every player in his first season in the games is a rookie (S1 was the inaugural pool, so the first class is S2).</li>" +
       "<li>Each rookie is ranked by <b>WAR</b> from MLN Reference at his listed primary position: pitchers on pitcher WAR, everyone else on hitter WAR. The best at each position is the <b>1st Team</b>, the runner-up the <b>2nd Team</b>. There is one pitcher spot per team.</li>" +
-      "<li><b>DH</b> goes to the best rookie bats left over once both teams' position players are placed, whatever position they are listed at.</li>" +
+      "<li><b>DH</b>: the 1st Team DH is the best rookie bat not already the 1st Team pick at his position, so a position's runner-up can take it. The 2nd Team positions are then filled with the best player not already picked, and the 2nd Team DH is the best bat left. Nobody is picked twice.</li>" +
       "<li>There is no playing-time minimum: WAR already counts how much a player did. A position with fewer than two rookies that season has an empty spot, and a spot can go to a player with a negative WAR when nobody better was available.</li>" +
       "<li>Positions are the ones on the roster that season; fielding data only goes back to S11, so defense is not part of the pick. The current season updates as sessions finish.</li></ul>";
   }

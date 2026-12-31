@@ -2,12 +2,13 @@
 
 For every season from S2 (the first class that followed an inaugural season) up to the live one: the rookies (the `rookie` flag
 in that season's players.json, set by rookie_tags.py) ranked by WAR (docs/data/war.json, MLN Reference) at their listed primary
-position. Hitters use their hitter WAR, pitchers (pos1 P) their pitcher WAR. First team = best at each position, second team =
-runner-up. DH = the best rookie bats left over once each position's top two are placed. No playing-time minimum: WAR already
+position. Hitters use their hitter WAR, pitchers (pos1 P) their pitcher WAR. 1st Team = best at each position, then the best bat left as DH. 2nd Team = the best not already
+placed at each position, then the best bat left as DH. Nobody is picked twice (a runner-up can become the 1st Team DH). No playing-time minimum: WAR already
 carries it. The file keeps the top rows per position so the page can show a leaderboard behind each card.
 
 Output: {"updated", "seasons": {"2": {"teams": {code: {n, l, p, s}}, "lists": {"P": [row...], "C": [...], ..., "DH": [...]}}}}
-  row = {id, n (name), l (last name), tm, pos, war, side ("b"|"p"), st ({raw season counts}), sp (1 for a starter, pitchers only)}
+  row = {id, n (name), l (last name), tm, pos, war, side ("b"|"p"), st ({raw season counts}), sp (1 for a starter, pitchers only),
+         t (1|2 = on that team at his position), d (1|2 = on that team as DH)}
 Run after war_build.py and career_build.py. A missing input just skips the build (CI stays green).
 """
 import json
@@ -74,12 +75,31 @@ def main():
                 if pos1 in lists:
                     lists[pos1].append(row)
                 bats.append(row)
-        taken = set()
+        # 1st Team: the best at each position, then the DH = the best bat left (a position's runner-up can take it).
+        # 2nd Team: the best not already placed at each position, then the DH = the best bat left. Nobody is picked twice.
         for p in POS:
             lists[p].sort(key=lambda r: -r["war"])
-            for r in lists[p][:2]:
-                taken.add(r["id"])
-        lists["DH"] = sorted([r for r in bats if r["id"] not in taken], key=lambda r: -r["war"])
+        bats.sort(key=lambda r: -r["war"])
+        placed = set()
+        for p in POS:
+            if lists[p]:
+                lists[p][0]["t"] = 1
+                placed.add(lists[p][0]["id"])
+        dh1 = next((r for r in bats if r["id"] not in placed), None)
+        if dh1:
+            dh1["d"] = 1
+            placed.add(dh1["id"])
+        for p in POS:
+            r = next((r for r in lists[p] if r["id"] not in placed), None)
+            if r:
+                r["t"] = 2
+                placed.add(r["id"])
+        dh2 = next((r for r in bats if r["id"] not in placed), None)
+        if dh2:
+            dh2["d"] = 2
+            placed.add(dh2["id"])
+        # DH leaderboard: the bats not placed at a position (the two DH picks lead it)
+        lists["DH"] = [r for r in bats if not r.get("t")]
         for p in lists:
             lists[p] = lists[p][:KEEP]
         used = {r["tm"] for rows in lists.values() for r in rows}
