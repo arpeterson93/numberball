@@ -320,7 +320,7 @@ tr.nq td b{font-weight:600}
     var season = data.seasons[state.s], rows = season.lists[pos] || [];
     state.pos = pos; lastFocus = from || lastFocus;
     var isP = pos === "P";
-    $("m-title").innerHTML = POS_NAME[pos] + "<small>Season " + state.s + " · rookies ranked by WAR</small>";
+    $("m-title").innerHTML = POS_NAME[pos] + "<small>Season " + state.s + " · Ranked by WAR</small>";
     $("m-note").textContent = pos === "DH" ? "The best rookie bats left after each position's 1st and 2nd Team are placed, highest WAR first. Their listed position is shown."
       : "Rookies listed at " + POS_NAME[pos].toLowerCase() + ". The top two make the 1st and 2nd Team.";
     var head = isP ? [["#", ""], ["Player", ""], ["WAR", "Wins above replacement (MLN Reference)"], ["IP", "Innings pitched"], ["ER6", "Earned runs per 6 innings"], ["WHIP", "Walks plus hits per inning"], ["K", "Strikeouts"], ["W", "Wins"], ["SV", "Saves"], ["DP", "Double plays induced"]]
