@@ -108,6 +108,8 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
 .mt .g{font:800 17px/1 var(--display-font);color:var(--hi,#ffd35a)}
 .mt .n{display:block;margin-top:2px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;line-height:1.15}
 .mt .t{display:block;margin-top:2px;font-size:9px;color:#aab8c8;letter-spacing:.05em;line-height:1.1}
+.mt .t.sx{display:flex;align-items:center;justify-content:center;gap:4px;font-size:10px}
+.mt .t.sx img{margin:0;width:16px;height:16px}
 .mt .t img{width:18px;height:18px;border-radius:50%;background:#fff;padding:2px;object-fit:contain;display:block;margin:0 auto}
 .mhint{display:none;text-align:center;color:#9fb0c3;font-size:11px;margin:0 0 4px}
 @media (max-width:760px){.poster.mf .mhint{display:block}}
@@ -297,7 +299,7 @@ tr.nq td b{font-weight:600}
     var fs = Math.max(8, Math.min(12, Math.floor(60 / (Math.max(r.l.length, 1) * 0.58))));
     return '<button class="mt" data-pos="' + pos + '" style="left:' + c[0] + '%;top:' + c[1] + '%;' + (state.style === "team" ? teamStyle(t) : "") + '" aria-label="' +
       esc(POS_NAME[pos] + ": " + r.n + ", " + war(r.war) + " WAR. Open leaderboard") + '"><span class="r1"><span class="pos">' + pos + '</span><span class="g">' + war(r.war) +
-      '</span></span><span class="n" style="font-size:' + fs + 'px">' + esc(r.l) + '</span><span class="t">' + (t.l ? '<img src="../' + esc(t.l) + '" alt="' + esc(r.tm || "") + '">' : esc(r.tm || "")) + (r.ss ? " S" + r.ss : "") + "</span></button>";
+      '</span></span><span class="n" style="font-size:' + fs + 'px">' + esc(r.l) + '</span><span class="t' + (r.ss ? " sx" : "") + '">' + (t.l ? '<img src="../' + esc(t.l) + '" alt="' + esc(r.tm || "") + '">' : esc(r.tm || "")) + (r.ss ? " S" + r.ss : "") + "</span></button>";
   }
 
   function render() {
