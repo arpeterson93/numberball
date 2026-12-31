@@ -295,7 +295,7 @@ tr.nq td b{font-weight:600}
       if (Math.abs(ax - c[0]) > 60 || Math.abs(ay - c[1]) > 60) lines_ += '<line x1="' + ax.toFixed(0) + '" y1="' + ay.toFixed(0) + '" x2="' + c[0] + '" y2="' + c[1] + '" stroke="#f2f0e6" stroke-width="3" opacity=".7"/>';
       dots += '<circle cx="' + ax.toFixed(0) + '" cy="' + ay.toFixed(0) + '" r="9" fill="#d9a300" stroke="#fff" stroke-width="3"/>';
     });
-    var so = String(data.live) === state.s ? " · so far" : "";
+    var so = "";
     $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="k">MLN GAMEDAY</div><div class="t">All-Rookie Team</div><div class="s">Season ' + state.s + " · " + TM_NAME[state.tm] + so + "</div></div>" +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + lines_ + dots + "</svg>" +
       '<div class="mhint">Tap a player for the leaderboard.</div>' +
