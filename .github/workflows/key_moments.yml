@@ -25,6 +25,7 @@ on:
       - 'records_watch_build.py'
       - 'war_build.py'
       - 'all_rookie_build.py'
+      - 'all_star_build.py'
       - 'fielding_build.py'
       - 'tools/war_key.py'
       - 'tools/accomplishment_frequency.py'
@@ -196,6 +197,11 @@ jobs:
       - name: Build All-Rookie teams
         continue-on-error: true
         run: python -u all_rookie_build.py
+
+      # The All-Star Team page (docs/allstar): each season's starters, reserves and replacements by league. Never fails the run.
+      - name: Build All-Star teams
+        continue-on-error: true
+        run: python -u all_star_build.py
 
       # The record watch page (docs/tools/records): which single-season records could fall before the regular season ends.
       # Reads career/totals.json, the per-player game logs and records.json, so it runs after career_build.py. Never fails the run.
