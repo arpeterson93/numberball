@@ -57,6 +57,8 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
 .hd .k{font-size:calc(var(--u)*26);letter-spacing:.32em;color:#e0b13c;font-weight:700}
 .hd .t{font:800 calc(var(--u)*86)/1 var(--display-font);letter-spacing:.04em;text-transform:uppercase;background:linear-gradient(#ffe38a,#d9a300);-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:calc(var(--u)*4)}
 .hd .s{font-size:calc(var(--u)*30);font-weight:700;color:#e8eef5;letter-spacing:.08em;margin-top:calc(var(--u)*2);text-transform:uppercase}
+.poster.lg-GL .hd .t{background:linear-gradient(#d4c2ff,#8a5cf0);-webkit-background-clip:text;background-clip:text}   /* league colors in place of the gold: Galactic purple, Liberty maroon-pink (as on the standings graphics) */
+.poster.lg-LL .hd .t{background:linear-gradient(#ffbdd6,#e04a82);-webkit-background-clip:text;background-clip:text}
 .fld{position:absolute;left:0;top:calc(100%*70/1290);width:100%;height:calc(100%*1092/1290)}
 .fld svg{width:100%;height:100%;display:block}
 .ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -321,7 +323,7 @@ tr.nq td b{font-weight:600}
     });
     var cards = ALL.filter(function (p) { return pl.slot[p]; }).map(function (p) { return cardHtml(season, pl.slot[p], p); }).join("");
     var tiles = ALL.filter(function (p) { return pl.slot[p]; }).map(function (p) { return tileHtml(season, pl.slot[p], p); }).join("");
-    $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="t">All-Star Team</div><div class="s">Season ' + state.s + " \u00b7 " + LG_NAME[state.lg] + " \u00b7 " + ROLE_NAME[state.role] + "</div></div>" +
+    $("stage").innerHTML = '<div class="poster lg-' + state.lg + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="t">All-Star Team</div><div class="s">Season ' + state.s + " \u00b7 " + LG_NAME[state.lg] + " \u00b7 " + ROLE_NAME[state.role] + "</div></div>" +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + lines_ + dots + "</svg>" +
       '<div class="mhint">Tap a player to open him.</div>' +
       '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="xMidYMid slice" aria-hidden') + "</div>" + tiles + "</div>" +
