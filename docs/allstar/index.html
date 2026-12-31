@@ -219,6 +219,7 @@ tr.nq td b{font-weight:600}
   var K = 1500 / 460, FY = 70;
   var MC = {LF: [17, 22], CF: [50, 13], RF: [83, 22], SS: [34, 42], "2B": [66, 42], "3B": [13, 62], "1B": [87, 62], P: [50, 67], C: [50, 90], DH: [86, 88]};
   var LG_NAME = {GL: "Galactic League", LL: "Liberty League"};
+  function lgName(lg, s) { return lg === "GL" && +s <= 2 ? "Gentlemen's League" : LG_NAME[lg]; }   // the Galactic League was the Gentlemen's League in S1 and S2
   var ROLE_NAME = {starter: "Starters", reserve: "Reserves", replacement: "Replacements"};
   var data = null, state = {s: "12", lg: "GL", role: "starter", style: "team", view: "list"};
 
@@ -323,7 +324,7 @@ tr.nq td b{font-weight:600}
     });
     var cards = ALL.filter(function (p) { return pl.slot[p]; }).map(function (p) { return cardHtml(season, pl.slot[p], p); }).join("");
     var tiles = ALL.filter(function (p) { return pl.slot[p]; }).map(function (p) { return tileHtml(season, pl.slot[p], p); }).join("");
-    $("stage").innerHTML = '<div class="poster lg-' + state.lg + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="t">All-Star Team</div><div class="s">Season ' + state.s + " \u00b7 " + LG_NAME[state.lg] + " \u00b7 " + ROLE_NAME[state.role] + "</div></div>" +
+    $("stage").innerHTML = '<div class="poster lg-' + state.lg + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="t">All-Star Team</div><div class="s">Season ' + state.s + " \u00b7 " + lgName(state.lg, state.s) + " \u00b7 " + ROLE_NAME[state.role] + "</div></div>" +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + lines_ + dots + "</svg>" +
       '<div class="mhint">Tap a player to open him.</div>' +
       '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="xMidYMid slice" aria-hidden') + "</div>" + tiles + "</div>" +
@@ -350,7 +351,7 @@ tr.nq td b{font-weight:600}
   function fix() { var r = roles(); if (r.indexOf(state.role) < 0) state.role = r[0] || "starter"; }
   function controls() {
     seg("seg-s", Object.keys(data.seasons).sort(function (a, b) { return a - b; }).map(function (s) { return [s, "S" + s]; }), "s");
-    seg("seg-lg", [["GL", "Galactic"], ["LL", "Liberty"]], "lg");
+    seg("seg-lg", [["GL", +state.s <= 2 ? "Gentlemen's" : "Galactic"], ["LL", "Liberty"]], "lg");
     seg("seg-role", roles().map(function (r) { return [r, ROLE_NAME[r]]; }), "role");
     seg("seg-style", [["team", "Team"], ["gold", "Gold"]], "style");
     seg("seg-view", [["list", "List"], ["field", "Field"]], "view");
