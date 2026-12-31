@@ -175,6 +175,7 @@ tr.nq td b{font-weight:600}
 .note{padding:10px 16px 2px;color:var(--muted);font-size:12.5px}
 @media (max-width:360px){.seg button{padding:7px 8px;font-size:12.5px}}
 @media (max-width:760px){.cg .clab{min-width:58px}}
+@media (max-width:760px){.hd .s .sub,.sheet h2 small .sub{display:block}.hd .s .sep,.sheet h2 small .sep{display:none}}
 .sel{font:600 13px "IBM Plex Sans",system-ui,sans-serif;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--text);max-width:100%}
 .sel:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .poster.fr .hd .t{background:linear-gradient(var(--tg1,#ffe38a),var(--tg2,#d9a300));-webkit-background-clip:text;background-clip:text}
@@ -182,7 +183,8 @@ tr.nq td b{font-weight:600}
 .pv{position:fixed;inset:0;z-index:60}
 .pv[hidden]{display:none}
 .pv iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent}
-.pv .ld{position:absolute;left:0;right:0;top:45%;text-align:center;color:#fff;font:600 14px "IBM Plex Sans",system-ui,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.pv .ld{position:absolute;left:50%;top:45%;width:34px;height:34px;margin:-17px 0 0 -17px;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:pvs .8s linear infinite}
+@keyframes pvs{to{transform:rotate(360deg)}}
 .pl a{color:inherit;text-decoration:none}.pl a:hover{text-decoration:underline}
 @media (max-width:760px){.hd .t{font-size:calc(44px*var(--ts,1))}}
 </style>
@@ -205,7 +207,7 @@ tr.nq td b{font-weight:600}
   <details class="how" id="how"></details>
 </div>
 
-<div class="pv" id="pv" hidden><div class="ld">Loading player...</div><iframe id="pv-f" title="Player" src="about:blank"></iframe></div>
+<div class="pv" id="pv" hidden><div class="ld" role="status" aria-label="Loading player"></div><iframe id="pv-f" title="Player" src="about:blank"></iframe></div>
 
 <div class="modal" id="modal" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="m-title">
@@ -334,7 +336,7 @@ tr.nq td b{font-weight:600}
     });
     var cl = colors(fr.meta), ts = Math.min(1, 15 / Math.max(fr.meta.name.length, 1));
     ts = Math.max(0.62, ts);
-    $("stage").innerHTML = '<div class="poster fr' + (state.view === "field" ? " mf" : "") + '" style="--tg1:' + hex(mixw(cl.hi, 0.4)) + ';--tg2:' + hex(cl.hi) + ';--ts:' + ts.toFixed(2) + '"><div class="hd"><div class="t">' + esc(fr.meta.name) + '</div><div class="s">' + ofF(fr, "All-Time Team", "All-Franchise Team") + (state.mode === "max" ? " \u00b7 Best Season" : "") + '</div></div>' +
+    $("stage").innerHTML = '<div class="poster fr' + (state.view === "field" ? " mf" : "") + '" style="--tg1:' + hex(mixw(cl.hi, 0.4)) + ';--tg2:' + hex(cl.hi) + ';--ts:' + ts.toFixed(2) + '"><div class="hd"><div class="t">' + esc(fr.meta.name) + '</div><div class="s">' + ofF(fr, "All-Time Team", "All-Franchise Team") + (state.mode === "max" ? '<span class="sep"> \u00b7 </span><span class="sub">Best Season</span>' : "") + '</div></div>' +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + lines_ + dots + "</svg>" +
       '<div class="mhint">Tap a player for the leaderboard.</div>' +
       '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="xMidYMid slice" aria-hidden') + "</div>" + ALL.map(function (p) { return tileHtml(fr, p); }).join("") + "</div>" +
@@ -358,7 +360,7 @@ tr.nq td b{font-weight:600}
     var fr = FR[state.f], rows = lists(fr)[pos] || [];
     state.pos = pos; lastFocus = from || lastFocus;
     var isP = pos === "P";
-    $("m-title").innerHTML = POS_NAME[pos] + "<small>" + esc(fr.meta.name) + " \u00b7 " + (state.mode === "max" ? "Best season by WAR" : "Ranked by WAR" + ofF(fr, "", " with the franchise")) + "</small>";
+    $("m-title").innerHTML = POS_NAME[pos] + "<small>" + esc(fr.meta.name) + '<span class="sep"> \u00b7 </span><span class="sub">' + (state.mode === "max" ? "Best season by WAR" : "Ranked by WAR" + ofF(fr, "", " with the franchise")) + "</span></small>";
     $("m-note").hidden = pos !== "DH";
     $("m-note").textContent = "The best bats not already the franchise's pick at a position, highest WAR first. Their position is shown.";
     var head = isP ? [["#", ""], ["Player", ""], ["WAR", state.mode === "max" ? "WAR in his best season" + ofF(fr, "", " for the franchise") : "WAR accumulated" + ofF(fr, " in MLN", " for the franchise")], [state.mode === "max" ? "Season" : "Seasons", state.mode === "max" ? "Season of his best WAR" + ofF(fr, "", " for the franchise") : "First to last season" + ofF(fr, "", " with the franchise")], ["IP", "Innings pitched"], ["ER6", "Earned runs per 6 innings"], ["WHIP", "Walks plus hits per inning"], ["K", "Strikeouts"], ["W", "Wins"], ["SV", "Saves"]]
