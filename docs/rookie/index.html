@@ -338,7 +338,7 @@ tr.nq td b{font-weight:600}
       if (isP) { var p = pit(r); cells = [ip(p.outs), p.era == null ? "-" : p.era.toFixed(2), p.whip == null ? "-" : p.whip.toFixed(2), p.k, p.w, p.sv, p.dp]; }
       else { var b = bat(r); cells = [b.pa, rate3(b.avg), rate3(b.obp), rate3(b.slg), b.hr, b.rbi, b.sb]; if (pos === "DH") cells.unshift(r.pos || "-"); }
       return "<tr" + (r[pos === "DH" ? "d" : "t"] === 1 ? ' class="win"' : r[pos === "DH" ? "d" : "t"] === 2 ? ' class="w2"' : "") + "><td>" + (i + 1) + "</td><td><div class=\"pl\">" + (t.l ? '<img src="../' + esc(t.l) + '" alt="" loading="lazy">' : "") + nm(r) +
-        '<span class="tm">' + esc(r.tm || "") + "</span>" + (pos !== "DH" && r.d ? '<span class="dhb">' + (r.d === 1 ? "1st" : "2nd") + " Team DH</span>" : "") + "</div></td>" + '<td class="sc' + (r.war < 0 ? " neg" : "") + '">' + war(r.war) + "</td>" +
+        '<span class="tm">' + esc(r.tm || "") + "</span>" + (pos !== "DH" && r.d ? '<span class="dhb">' + (r.d === 1 ? "1st" : "2nd") + " DH</span>" : "") + "</div></td>" + '<td class="sc' + (r.war < 0 ? " neg" : "") + '">' + war(r.war) + "</td>" +
         cells.map(function (v, j) { return '<td class="' + (v === 0 || v === "0" ? "z" : "") + '"' + (pos === "DH" && j === 0 ? ' style="text-align:center"' : "") + ">" + esc(v) + "</td>"; }).join("") + "</tr>";
     }).join("");
     $("m-body").innerHTML = rows.length ? "<table><thead><tr>" + head.map(function (h) { return '<th title="' + esc(h[1]) + '">' + h[0] + "</th>"; }).join("") + "</tr></thead><tbody>" + body + "</tbody></table>"
