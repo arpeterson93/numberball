@@ -755,6 +755,7 @@
       if (under && fromPop !== true) { openPlayer(under.id, under.name, under.opts); return; }
     }
     m.hidden = true;
+    if (document.documentElement.classList.contains("embed")) { try { window.parent.postMessage({mlnEmbed: "close"}, location.origin); } catch (e) { /* ignore */ } return; }
     if (fromPop === true) { pushed = false; return; }
     if (pushed) { pushed = false; try { window.history.back(); } catch (e) { /* ignore */ } return; }
     var u = new URL(location.href);

@@ -12,6 +12,10 @@
  * localStorage only, same as favorites' km_* keys - deliberately not synced to
  * the Apps Script backend; see dark-mode-plan.md.
  */
+/* ?embed=1: the page is loaded inside an overlay on another MLN Gameday page (the All-Star / All-Rookie graphics open a player this way).
+   Only the player panel shows; style.css hides the rest under html.embed, and career.js tells the parent when the panel closes. */
+if (/[?&]embed=1(&|$)/.test(location.search)) document.documentElement.classList.add("embed");
+
 (function () {
   "use strict";
 

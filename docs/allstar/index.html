@@ -176,6 +176,11 @@ tr.nq td b{font-weight:600}
 .bench h2{font:700 20px/1 var(--display-font);letter-spacing:.22em;color:#e0b13c;text-transform:uppercase;margin:2px 0 12px}
 .bench .bg{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin:0 0 14px}
 .bench .gg-card{position:relative;left:auto;top:auto;width:100%;max-width:360px;height:150px}
+/* a player opens in the site's own player panel, laid over the graphic (the home page loaded with ?embed=1 inside this frame) */
+.pv{position:fixed;inset:0;z-index:60}
+.pv[hidden]{display:none}
+.pv iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent}
+.pv .ld{position:absolute;left:0;right:0;top:45%;text-align:center;color:#fff;font:600 14px "IBM Plex Sans",system-ui,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 .dhb{font:600 10px "IBM Plex Mono",ui-monospace,Consolas,monospace;color:var(--gold);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
 .note{padding:10px 16px 2px;color:var(--muted);font-size:12.5px}
 </style>
@@ -184,7 +189,7 @@ tr.nq td b{font-weight:600}
 <div class="wrap">
   <a class="back" href="../">&larr; MLN Gameday</a>
   <h1>All-Star Team</h1>
-  <p class="lede">Every season's All-Stars by league: starters, reserves and championship-game replacements. Click a card for the player.</p>
+  <p class="lede">Every season's All-Stars by league: starters, reserves and championship-game replacements. Click a card to open the player.</p>
 
   <div class="controls">
     <span class="cg"><span class="clab">Season</span><div class="seg" id="seg-s" role="group" aria-label="Season"></div></span>
@@ -198,6 +203,8 @@ tr.nq td b{font-weight:600}
 
   <details class="how" id="how"></details>
 </div>
+
+<div class="pv" id="pv" hidden><div class="ld">Loading player...</div><iframe id="pv-f" title="Player" src="about:blank"></iframe></div>
 
 <script>
 (function () {
@@ -315,7 +322,7 @@ tr.nq td b{font-weight:600}
     var tiles = ALL.filter(function (p) { return pl.slot[p]; }).map(function (p) { return tileHtml(season, pl.slot[p], p); }).join("");
     $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="t">All-Star Team</div><div class="s">Season ' + state.s + " \u00b7 " + LG_NAME[state.lg] + " \u00b7 " + ROLE_NAME[state.role] + "</div></div>" +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + lines_ + dots + "</svg>" +
-      '<div class="mhint">Tap a player for his page.</div>' +
+      '<div class="mhint">Tap a player to open him.</div>' +
       '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="xMidYMid slice" aria-hidden') + "</div>" + tiles + "</div>" +
       '<div class="cards">' + cards + "</div>" +
       '<div class="ft"><div>Big number = WAR for the full season (MLN Reference). The pitcher on the mound is the best starting pitcher picked; the rest of the staff is in the panel below.</div>' +
@@ -355,8 +362,27 @@ tr.nq td b{font-weight:600}
       "<li>The picks come from the league's All-Star selections: <b>starters</b>, <b>reserves</b>, and the <b>replacements</b> who joined the championship-game roster (only some seasons have them).</li>" +
       "<li>Each player stands at his listed All-Star position. Early seasons list outfielders as just OF, so they fill the open outfield spots; later seasons name left, center and right. From S7 there is a DH spot.</li>" +
       "<li>The best starting pitcher picked is on the mound. Other pitchers (more starters, relievers) and anyone who would share a spot are in the panels below the field.</li>" +
-      "<li>The big number is the player's WAR for the full season from MLN Reference, with his season stat line. Cards link to the player's page.</li></ul>";
+      "<li>The big number is the player's WAR for the full season from MLN Reference, with his season stat line. Clicking a card opens the player's panel.</li></ul>";
   }
+
+  // ---- player panel over the graphic ----
+  var pvFrom = null;
+  function openPv(h) {
+    $("pv-f").src = h + (h.indexOf("?") < 0 ? "?" : "&") + "embed=1";
+    $("pv").hidden = false;
+  }
+  function closePv() {
+    if ($("pv").hidden) return;
+    $("pv").hidden = true; $("pv-f").src = "about:blank";
+    if (pvFrom && pvFrom.focus) pvFrom.focus();
+  }
+  window.addEventListener("message", function (e) { if (e.origin === location.origin && e.data && e.data.mlnEmbed === "close") closePv(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePv(); });
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a.gg-card, a.mt");
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); pvFrom = a; openPv(a.getAttribute("href"));
+  });
 
   fetch("../data/all_star.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
     data = d;
