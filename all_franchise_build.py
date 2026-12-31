@@ -9,6 +9,7 @@ Position: the roster's primary position (pos1) in each season, the one with the 
 carry pitcher WAR, everyone else hitter WAR. One slot per position (P, C, 1B, 2B, 3B, SS, LF, CF, RF) and a DH: the best
 bat left once the position players are placed. Career stat lines are the regular-season lines with that franchise only.
 
+An extra "MLN" entry is the same view without regard to franchise.
 Output: {"updated", "franchises": [{id, name, codes, logo, p, s}], "fr": {id: {"lists": {pos: [row...]}, "max": {pos: [row...]}}}}
   lists = career WAR with the franchise; max = each player's best single season for it (ss is that one season, st its line)
   row = {id, n, l, pos, war, side ("b"|"p"), ss ([seasons]), st ({raw counts}), t (1 = the pick at that position / DH)}
@@ -114,10 +115,16 @@ def main():
         cands["DH"] = dh
         return {p: rows[:KEEP] for p, rows in cands.items()}
 
+    all_lines = {}   # (side, pid, season) -> counts across every franchise, for the All MLN team
+    for (sd_, pid_, s_, _fr), a_ in lines.items():
+        b_ = all_lines.setdefault((sd_, pid_, s_), {})
+        for k_, v_ in a_.items():
+            b_[k_] = b_.get(k_, 0) + v_
+
     def stat_line(sd, pid, gi, seasons):
         acc = {}
         for s_ in seasons:
-            for k, v in (lines.get((sd, pid, s_, gi)) or {}).items():
+            for k, v in ((all_lines.get((sd, pid, s_)) if gi is None else lines.get((sd, pid, s_, gi))) or {}).items():
                 acc[k] = acc.get(k, 0) + v
         return {k: acc[k] for k in (BAT_KEYS if sd == "b" else PIT_KEYS) if acc.get(k)}
 
@@ -138,13 +145,34 @@ def main():
             best.append(({"id": pid, "n": name, "l": ln, "pos": bpos, "war": round(bw, 3), "side": bsd, "ss": [bs],
                           "st": stat_line(bsd, pid, gi, [bs])}, bsd, bpos))
         out_fr[grp[-1]] = {"lists": pick(career), "max": pick(best)}
+    # All MLN: the same picks without regard to franchise (career = every season in MLN, max = best single season anywhere)
+    agg = {}   # (pid, side) -> {season: [WAR across franchises, position]}
+    for (pid, _fr), d in seas.items():
+        for s_, (share, pos, sd) in d.items():
+            a = agg.setdefault((pid, sd), {}).setdefault(s_, [0.0, pos])
+            a[0] += share
+    m_career, m_best = [], []
+    for (pid, sd), d in agg.items():
+        name = tot.get(str(pid), {}).get("n") or str(pid)
+        ln = last.get(pid) or name
+        pw = {}
+        for s_, (w_, pos) in d.items():
+            pw[pos] = pw.get(pos, 0) + w_
+        ppos = max(pw, key=lambda k: pw[k])
+        ss = sorted(d)
+        m_career.append(({"id": pid, "n": name, "l": ln, "pos": ppos, "war": round(sum(v[0] for v in d.values()), 3), "side": sd, "ss": ss,
+                          "st": stat_line(sd, pid, None, ss)}, sd, ppos))
+        bs = max(d, key=lambda k: d[k][0])
+        m_best.append(({"id": pid, "n": name, "l": ln, "pos": d[bs][1], "war": round(d[bs][0], 3), "side": sd, "ss": [bs],
+                        "st": stat_line(sd, pid, None, [bs])}, sd, d[bs][1]))
+    out_fr["MLN"] = {"lists": pick(m_career), "max": pick(m_best)}
     teams = live_meta.get("teams") or {}
-    franchises = []
+    franchises = [{"id": "MLN", "name": "All MLN", "codes": [], "logo": "", "p": "", "s": ""}]
     for grp in FRANCHISES:
         cur = grp[-1]
         t = teams.get(cur, {})
         franchises.append({"id": cur, "name": t.get("name") or cur, "codes": grp, "logo": t.get("logo_url") or "", "p": t.get("primary_hex") or "", "s": t.get("secondary_hex") or ""})
-    franchises.sort(key=lambda f: f["name"])
+    franchises.sort(key=lambda f: (f["id"] != "MLN", f["name"]))
     out = {"updated": war.get("updated", ""), "franchises": franchises, "fr": out_fr}
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
