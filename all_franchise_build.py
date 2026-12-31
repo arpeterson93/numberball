@@ -167,7 +167,7 @@ def main():
                         "st": stat_line(sd, pid, None, [bs])}, sd, d[bs][1]))
     out_fr["MLN"] = {"lists": pick(m_career), "max": pick(m_best)}
     teams = live_meta.get("teams") or {}
-    franchises = [{"id": "MLN", "name": "All MLN", "codes": [], "logo": "", "p": "", "s": ""}]
+    franchises = [{"id": "MLN", "name": "All-MLN", "codes": [], "logo": "", "p": "", "s": ""}]
     for grp in FRANCHISES:
         cur = grp[-1]
         t = teams.get(cur, {})
