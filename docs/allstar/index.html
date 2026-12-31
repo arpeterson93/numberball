@@ -43,9 +43,8 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 /* phones: twelve season buttons don't fit on one line, so they wrap into a grid (the other toggles stay as they are) */
 @media (max-width:760px){
-  .controls .cg:first-child{display:block;width:100%}
-  .controls .cg:first-child .clab{display:block;margin-bottom:6px}
-  #seg-s{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--border);width:100%;max-width:420px}
+  .controls .cg:first-child{display:flex;width:100%}
+  #seg-s{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--border);flex:1;min-width:0;max-width:340px}
   #seg-s button{border-right:0;text-align:center;padding:8px 0}
   #seg-s button:not([aria-pressed="true"]){background:var(--card)}
 }
@@ -174,7 +173,7 @@ tr.nq td b{font-weight:600}
 }
 .bench{--u:1px;margin:14px 0 0;border-radius:14px;padding:14px 14px 4px;background:radial-gradient(circle at 50% 0,#1c3553,#0d1b2a 70%);border:1px solid #1d2c3c;color:#fff}
 .bench h2{font:700 20px/1 var(--display-font);letter-spacing:.22em;color:#e0b13c;text-transform:uppercase;margin:2px 0 12px}
-.bench .bg{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin:0 0 14px}
+.bench .bg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:10px;margin:0 0 14px}
 .bench .gg-card{position:relative;left:auto;top:auto;width:100%;max-width:360px;height:150px}
 /* a player opens in the site's own player panel, laid over the graphic (the home page loaded with ?embed=1 inside this frame) */
 .pv{position:fixed;inset:0;z-index:60}
@@ -183,6 +182,8 @@ tr.nq td b{font-weight:600}
 .pv .ld{position:absolute;left:0;right:0;top:45%;text-align:center;color:#fff;font:600 14px "IBM Plex Sans",system-ui,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 .dhb{font:600 10px "IBM Plex Mono",ui-monospace,Consolas,monospace;color:var(--gold);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
 .note{padding:10px 16px 2px;color:var(--muted);font-size:12.5px}
+@media (max-width:360px){.seg button{padding:7px 8px;font-size:12.5px}}
+@media (max-width:760px){.cg .clab{min-width:62px}}
 </style>
 </head>
 <body>

@@ -34,6 +34,8 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
 @media (max-width:760px){h1{font-size:32px}}
 
 .controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 14px}
+.cg{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
+.cg .clab{margin-right:0}
 .seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--card)}
 .seg button{all:unset;cursor:pointer;padding:7px 13px;font:600 13px "IBM Plex Sans",system-ui,sans-serif;color:var(--muted);border-right:1px solid var(--border)}
 .seg button:last-child{border-right:0}
@@ -41,7 +43,8 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 /* phones: twelve season buttons don't fit on one line, so they wrap into a grid (the other toggles stay as they are) */
 @media (max-width:760px){
-  #seg-s{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--border);width:100%;max-width:420px}
+  .controls .cg:first-child{display:flex;width:100%}
+  #seg-s{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--border);flex:1;min-width:0;max-width:340px}
   #seg-s button{border-right:0;text-align:center;padding:8px 0}
   #seg-s button:not([aria-pressed="true"]){background:var(--card)}
 }
@@ -170,6 +173,8 @@ tr.nq td b{font-weight:600}
 }
 .dhb{font:600 10px "IBM Plex Mono",ui-monospace,Consolas,monospace;color:var(--gold);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
 .note{padding:10px 16px 2px;color:var(--muted);font-size:12.5px}
+@media (max-width:360px){.seg button{padding:7px 8px;font-size:12.5px}}
+@media (max-width:760px){.cg .clab{min-width:62px}}
 </style>
 </head>
 <body>
@@ -179,10 +184,10 @@ tr.nq td b{font-weight:600}
   <p class="lede">The best rookie at every position each season, ranked by WAR. Click a card for that position's rookie leaderboard.</p>
 
   <div class="controls">
-    <span class="clab">Season</span><div class="seg" id="seg-s" role="group" aria-label="Season"></div>
-    <span class="clab">Team</span><div class="seg" id="seg-tm" role="group" aria-label="Team"></div>
-    <span class="clab">Colors</span><div class="seg" id="seg-style" role="group" aria-label="Card colors"></div>
-    <span class="clab vctl">View</span><div class="seg vctl" id="seg-view" role="group" aria-label="View"></div>
+    <span class="cg"><span class="clab">Season</span><div class="seg" id="seg-s" role="group" aria-label="Season"></div></span>
+    <span class="cg"><span class="clab">Team</span><div class="seg" id="seg-tm" role="group" aria-label="Team"></div></span>
+    <span class="cg"><span class="clab">Colors</span><div class="seg" id="seg-style" role="group" aria-label="Card colors"></div></span>
+    <span class="cg vctl"><span class="clab vctl">View</span><div class="seg vctl" id="seg-view" role="group" aria-label="View"></div></span>
   </div>
 
   <div id="stage"><div class="status">Loading...</div></div>
