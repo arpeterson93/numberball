@@ -45,6 +45,7 @@ h1{font:700 40px/1 var(--display-font);letter-spacing:.01em;text-transform:upper
 @media (max-width:760px){
   .controls .cg:first-child{display:flex;width:100%}
   #seg-s{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--border);flex:1;min-width:0;max-width:340px}
+  #seg-s button[data-v="all"]{grid-column:1/-1}
   #seg-s button{border-right:0;text-align:center;padding:8px 0}
   #seg-s button:not([aria-pressed="true"]){background:var(--card)}
 }
@@ -271,6 +272,8 @@ tr.nq td b{font-weight:600}
     return [t.slice(0, best).join(J), t.slice(best).join(J)];
   }
 
+  function tmOf(season, r) { return ((r.ss && data.seasons[r.ss]) || season).teams[r.tm] || {}; }   // All Seasons rows carry their own season
+  function tmLab(r) { return (r.ss ? "S" + r.ss + " " : "") + (r.tm || ""); }
   function pick(season, pos) {
     var rows = season.lists[pos] || [], k = pos === "DH" ? "d" : "t";
     for (var i = 0; i < rows.length; i++) if (rows[i][k] === state.tm) return rows[i];
@@ -279,23 +282,23 @@ tr.nq td b{font-weight:600}
 
   function cardHtml(season, pos) {
     var r = pick(season, pos); if (!r) return "";
-    var t = season.teams[r.tm] || {}, c = CARD[pos], ls = lines(tokens(r));
+    var t = tmOf(season, r), c = CARD[pos], ls = lines(tokens(r));
     var fs = Math.min(34, Math.floor(216 / (Math.max(r.l.length, 1) * 0.6)));
     var st = "left:" + ((c[0] - 160) / 15) + "%;top:" + ((c[1] - 75) / 12.9) + "%;" + (state.style === "team" ? teamStyle(t) : "");
     return '<button class="gg-card" data-pos="' + pos + '" style="' + st + '" aria-label="' + esc(POS_NAME[pos] + ": " + r.n + ", " + war(r.war) + " WAR. Open leaderboard") + '">' +
       (t.l ? '<div class="lg"><img src="../' + esc(t.l) + '" alt="" loading="lazy"></div>' : "") +
-      '<div class="top"><span class="pos">' + pos + '</span><span class="tm">' + esc(r.tm || "") + '</span><span class="sc">' + war(r.war) + "</span></div>" +
+      '<div class="top"><span class="pos">' + pos + '</span><span class="tm">' + esc(tmLab(r)) + '</span><span class="sc">' + war(r.war) + "</span></div>" +
       '<div class="tx"><div class="nm" style="font-size:calc(var(--u)*' + fs + ')">' + esc(r.l) + "</div>" +
       ls.map(function (x) { return '<div class="ln">' + esc(x) + "</div>"; }).join("") + "</div></button>";
   }
 
   function tileHtml(season, pos) {
     var r = pick(season, pos); if (!r) return "";
-    var t = season.teams[r.tm] || {}, c = MC[pos];
+    var t = tmOf(season, r), c = MC[pos];
     var fs = Math.max(8, Math.min(12, Math.floor(60 / (Math.max(r.l.length, 1) * 0.58))));
     return '<button class="mt" data-pos="' + pos + '" style="left:' + c[0] + '%;top:' + c[1] + '%;' + (state.style === "team" ? teamStyle(t) : "") + '" aria-label="' +
       esc(POS_NAME[pos] + ": " + r.n + ", " + war(r.war) + " WAR. Open leaderboard") + '"><span class="r1"><span class="pos">' + pos + '</span><span class="g">' + war(r.war) +
-      '</span></span><span class="n" style="font-size:' + fs + 'px">' + esc(r.l) + '</span><span class="t">' + (t.l ? '<img src="../' + esc(t.l) + '" alt="' + esc(r.tm || "") + '">' : esc(r.tm || "")) + "</span></button>";
+      '</span></span><span class="n" style="font-size:' + fs + 'px">' + esc(r.l) + '</span><span class="t">' + (t.l ? '<img src="../' + esc(t.l) + '" alt="' + esc(r.tm || "") + '">' : esc(r.tm || "")) + (r.ss ? " S" + r.ss : "") + "</span></button>";
   }
 
   function render() {
@@ -309,12 +312,12 @@ tr.nq td b{font-weight:600}
       dots += '<circle cx="' + ax.toFixed(0) + '" cy="' + ay.toFixed(0) + '" r="9" fill="#d9a300" stroke="#fff" stroke-width="3"/>';
     });
     var so = "";
-    $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="t">All-Rookie Team</div><div class="s">Season ' + state.s + " · " + TM_NAME[state.tm] + so + "</div></div>" +
+    $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="t">All-Rookie Team</div><div class="s">' + (state.s === "all" ? "All Seasons" : "Season " + state.s) + " · " + TM_NAME[state.tm] + so + "</div></div>" +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + lines_ + dots + "</svg>" +
       '<div class="mhint">Tap a player for the leaderboard.</div>' +
       '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="xMidYMid slice" aria-hidden') + "</div>" + ALL.map(function (p) { return tileHtml(season, p); }).join("") + "</div>" +
       '<div class="cards">' + ALL.map(function (p) { return cardHtml(season, p); }).join("") + "</div>" +
-      '<div class="ft"><div>Big number = WAR (MLN Reference), among the season\'s rookies at their listed position. DH = the best bat left after the position picks, so a position\'s runner-up can be the 1st Team DH."+"</div>' +
+      '<div class="ft"><div>Big number = WAR (MLN Reference) in the rookie season, among ' + (state.s === "all" ? "every rookie class" : "the season\'s rookies") + ' at their listed position. DH = the best bat left after the position picks, so a position\'s runner-up can be the 1st Team DH.</div>' +
       "<div>ER6 = earned runs per 6 innings · WHIP = walks + hits per inning · K = strikeouts · IP = innings pitched · W = wins (starters) · SV = saves (relievers) · DP = double plays induced</div></div></div>";
     Array.prototype.forEach.call(document.querySelectorAll(".gg-card,.mt"), function (b) { b.addEventListener("click", function () { openModal(b.dataset.pos, b); }); });
   }
@@ -333,17 +336,17 @@ tr.nq td b{font-weight:600}
     var season = data.seasons[state.s], rows = season.lists[pos] || [];
     state.pos = pos; lastFocus = from || lastFocus;
     var isP = pos === "P";
-    $("m-title").innerHTML = POS_NAME[pos] + "<small>Season " + state.s + " · Ranked by WAR</small>";
+    $("m-title").innerHTML = POS_NAME[pos] + "<small>" + (state.s === "all" ? "All Seasons" : "Season " + state.s) + " · Ranked by WAR</small>";
     $("m-note").hidden = pos !== "DH";
     $("m-note").textContent = "The 1st Team DH is the best rookie bat not already the 1st Team pick at his position. The 2nd Team DH is the best bat left once the 2nd Team positions are filled. Bats placed at a position are not listed.";
     var head = isP ? [["#", ""], ["Player", ""], ["WAR", "Wins above replacement (MLN Reference)"], ["IP", "Innings pitched"], ["ER6", "Earned runs per 6 innings"], ["WHIP", "Walks plus hits per inning"], ["K", "Strikeouts"], ["W", "Wins"], ["SV", "Saves"], ["DP", "Double plays induced"]]
       : [["#", ""], ["Player", ""], ["WAR", "Wins above replacement (MLN Reference)"]].concat(pos === "DH" ? [["POS", "Listed position"]] : []).concat([["PA", "Plate appearances"], ["AVG", ""], ["OBP", ""], ["SLG", ""], ["HR", ""], ["RBI", ""], ["SB", "Stolen bases"]]);
     var body = rows.map(function (r, i) {
-      var t = season.teams[r.tm] || {}, cells;
+      var t = tmOf(season, r), cells;
       if (isP) { var p = pit(r); cells = [ip(p.outs), p.era == null ? "-" : p.era.toFixed(2), p.whip == null ? "-" : p.whip.toFixed(2), p.k, p.w, p.sv, p.dp]; }
       else { var b = bat(r); cells = [b.pa, rate3(b.avg), rate3(b.obp), rate3(b.slg), b.hr, b.rbi, b.sb]; if (pos === "DH") cells.unshift(r.pos || "-"); }
       return "<tr" + (r[pos === "DH" ? "d" : "t"] === 1 ? ' class="win"' : r[pos === "DH" ? "d" : "t"] === 2 ? ' class="w2"' : "") + "><td>" + (i + 1) + "</td><td><div class=\"pl\">" + (t.l ? '<img src="../' + esc(t.l) + '" alt="" loading="lazy">' : "") + nm(r) +
-        '<span class="tm">' + esc(r.tm || "") + "</span>" + (pos !== "DH" && r.d ? '<span class="dhb">' + (r.d === 1 ? "1st" : "2nd") + " DH</span>" : "") + "</div></td>" + '<td class="sc' + (r.war < 0 ? " neg" : "") + '">' + war(r.war) + "</td>" +
+        '<span class="tm">' + esc(tmLab(r)) + "</span>" + (pos !== "DH" && r.d ? '<span class="dhb">' + (r.d === 1 ? "1st" : "2nd") + " DH</span>" : "") + "</div></td>" + '<td class="sc' + (r.war < 0 ? " neg" : "") + '">' + war(r.war) + "</td>" +
         cells.map(function (v, j) { return '<td class="' + (v === 0 || v === "0" ? "z" : "") + '"' + (pos === "DH" && j === 0 ? ' style="text-align:center"' : "") + ">" + esc(v) + "</td>"; }).join("") + "</tr>";
     }).join("");
     $("m-body").innerHTML = rows.length ? "<table><thead><tr>" + head.map(function (h) { return '<th title="' + esc(h[1]) + '">' + h[0] + "</th>"; }).join("") + "</tr></thead><tbody>" + body + "</tbody></table>"
@@ -372,7 +375,7 @@ tr.nq td b{font-weight:600}
     });
   }
   function controls() {
-    seg("seg-s", Object.keys(data.seasons).sort(function (a, b) { return a - b; }).map(function (s) { return [s, "S" + s]; }), "s");
+    seg("seg-s", [["all", "All"]].concat(Object.keys(data.seasons).filter(function (s) { return s !== "all"; }).sort(function (a, b) { return a - b; }).map(function (s) { return [s, "S" + s]; })), "s");
     seg("seg-tm", [[1, "1st Team"], [2, "2nd Team"]], "tm");
     seg("seg-style", [["team", "Team"], ["gold", "Gold"]], "style");
     seg("seg-view", [["list", "List"], ["field", "Field"]], "view");
@@ -388,12 +391,13 @@ tr.nq td b{font-weight:600}
       "<li>Each rookie is ranked by <b>WAR</b> from MLN Reference at his listed primary position: pitchers on pitcher WAR, everyone else on hitter WAR. The best at each position is the <b>1st Team</b>, the runner-up the <b>2nd Team</b>. There is one pitcher spot per team.</li>" +
       "<li><b>DH</b>: the 1st Team DH is the best rookie bat not already the 1st Team pick at his position, so a position's runner-up can take it. The 2nd Team positions are then filled with the best player not already picked, and the 2nd Team DH is the best bat left. Nobody is picked twice.</li>" +
       "<li>There is no playing-time minimum: WAR already counts how much a player did. A position with fewer than two rookies that season has an empty spot, and a spot can go to a player with a negative WAR when nobody better was available.</li>" +
+      "<li><b>All</b> runs the same picks over every rookie class from S2 on, so each card is a player's rookie season (shown with its season and team).</li>" +
       "<li>Positions are the ones on the roster that season; fielding data only goes back to S11, so defense is not part of the pick. The current season updates as sessions finish.</li></ul>";
   }
 
   fetch("../data/all_rookie.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
     data = d;
-    var seasons = Object.keys(d.seasons).sort(function (a, b) { return a - b; });
+    var seasons = Object.keys(d.seasons).filter(function (s) { return s !== "all"; }).sort(function (a, b) { return a - b; });
     state.s = qs.get("s") && d.seasons[qs.get("s")] ? qs.get("s") : seasons[seasons.length - 1];
     state.tm = qs.get("team") === "2" ? 2 : 1;
     state.style = qs.get("style") === "gold" ? "gold" : "team";
