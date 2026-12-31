@@ -24,6 +24,7 @@ on:
       - 'accomplishments_build.py'
       - 'records_watch_build.py'
       - 'war_build.py'
+      - 'all_rookie_build.py'
       - 'fielding_build.py'
       - 'tools/war_key.py'
       - 'tools/accomplishment_frequency.py'
@@ -190,6 +191,11 @@ jobs:
         if: steps.warcache.outputs.cache-hit != 'true'
         continue-on-error: true      # mln-reference.com being down must not stop the deploy; the next run just tries again
         run: python -u war_build.py
+
+      # The All-Rookie Team page (docs/rookie): rookies ranked by WAR at their listed position, season by season. Never fails the run.
+      - name: Build All-Rookie teams
+        continue-on-error: true
+        run: python -u all_rookie_build.py
 
       # The record watch page (docs/tools/records): which single-season records could fall before the regular season ends.
       # Reads career/totals.json, the per-player game logs and records.json, so it runs after career_build.py. Never fails the run.
