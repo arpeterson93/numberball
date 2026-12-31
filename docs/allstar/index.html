@@ -313,7 +313,7 @@ tr.nq td b{font-weight:600}
     });
     var cards = ALL.filter(function (p) { return pl.slot[p]; }).map(function (p) { return cardHtml(season, pl.slot[p], p); }).join("");
     var tiles = ALL.filter(function (p) { return pl.slot[p]; }).map(function (p) { return tileHtml(season, pl.slot[p], p); }).join("");
-    $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="k">MLN GAMEDAY</div><div class="t">All-Star Team</div><div class="s">Season ' + state.s + " \u00b7 " + LG_NAME[state.lg] + " \u00b7 " + ROLE_NAME[state.role] + "</div></div>" +
+    $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="t">All-Star Team</div><div class="s">Season ' + state.s + " \u00b7 " + LG_NAME[state.lg] + " \u00b7 " + ROLE_NAME[state.role] + "</div></div>" +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + lines_ + dots + "</svg>" +
       '<div class="mhint">Tap a player for his page.</div>' +
       '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="xMidYMid slice" aria-hidden') + "</div>" + tiles + "</div>" +

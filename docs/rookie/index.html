@@ -304,7 +304,7 @@ tr.nq td b{font-weight:600}
       dots += '<circle cx="' + ax.toFixed(0) + '" cy="' + ay.toFixed(0) + '" r="9" fill="#d9a300" stroke="#fff" stroke-width="3"/>';
     });
     var so = "";
-    $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="k">MLN GAMEDAY</div><div class="t">All-Rookie Team</div><div class="s">Season ' + state.s + " · " + TM_NAME[state.tm] + so + "</div></div>" +
+    $("stage").innerHTML = '<div class="poster' + (state.view === "field" ? " mf" : "") + '"><div class="hd"><div class="t">All-Rookie Team</div><div class="s">Season ' + state.s + " · " + TM_NAME[state.tm] + so + "</div></div>" +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + lines_ + dots + "</svg>" +
       '<div class="mhint">Tap a player for the leaderboard.</div>' +
       '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="xMidYMid slice" aria-hidden') + "</div>" + ALL.map(function (p) { return tileHtml(season, p); }).join("") + "</div>" +
