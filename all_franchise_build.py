@@ -147,24 +147,27 @@ def main():
         out_fr[grp[-1]] = {"lists": pick(career), "max": pick(best)}
     # All MLN: the same picks without regard to franchise (career = every season in MLN, max = best single season anywhere)
     agg = {}   # (pid, side) -> {season: [WAR across franchises, position]}
-    for (pid, _fr), d in seas.items():
+    for (pid, fr_), d in seas.items():
         for s_, (share, pos, sd) in d.items():
-            a = agg.setdefault((pid, sd), {}).setdefault(s_, [0.0, pos])
+            a = agg.setdefault((pid, sd), {}).setdefault(s_, [0.0, pos, {}])
             a[0] += share
+            a[2][fr_] = a[2].get(fr_, 0) + share
     m_career, m_best = [], []
     for (pid, sd), d in agg.items():
         name = tot.get(str(pid), {}).get("n") or str(pid)
         ln = last.get(pid) or name
-        pw = {}
-        for s_, (w_, pos) in d.items():
+        pw, fw = {}, {}
+        for s_, (w_, pos, fs_) in d.items():
             pw[pos] = pw.get(pos, 0) + w_
+            for f_, v_ in fs_.items():
+                fw[f_] = fw.get(f_, 0) + v_
         ppos = max(pw, key=lambda k: pw[k])
         ss = sorted(d)
         m_career.append(({"id": pid, "n": name, "l": ln, "pos": ppos, "war": round(sum(v[0] for v in d.values()), 3), "side": sd, "ss": ss,
-                          "st": stat_line(sd, pid, None, ss)}, sd, ppos))
+                          "fr": FRANCHISES[max(fw, key=lambda k: fw[k])][-1], "st": stat_line(sd, pid, None, ss)}, sd, ppos))
         bs = max(d, key=lambda k: d[k][0])
         m_best.append(({"id": pid, "n": name, "l": ln, "pos": d[bs][1], "war": round(d[bs][0], 3), "side": sd, "ss": [bs],
-                        "st": stat_line(sd, pid, None, [bs])}, sd, d[bs][1]))
+                        "fr": FRANCHISES[max(d[bs][2], key=lambda k: d[bs][2][k])][-1], "st": stat_line(sd, pid, None, [bs])}, sd, d[bs][1]))
     out_fr["MLN"] = {"lists": pick(m_career), "max": pick(m_best)}
     teams = live_meta.get("teams") or {}
     franchises = [{"id": "MLN", "name": "All-MLN", "codes": [], "logo": "", "p": "", "s": ""}]

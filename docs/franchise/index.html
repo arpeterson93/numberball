@@ -301,13 +301,15 @@ tr.nq td b{font-weight:600}
     return null;
   }
 
+  function tmeta(fr, r) { return isAll(fr) && r.fr && FR[r.fr] ? FR[r.fr].meta : fr.meta; }   // All-MLN: each card wears its player's franchise
   function cardHtml(fr, pos) {
     var r = pick(fr, pos); if (!r) return "";
+    var tm = tmeta(fr, r);
     var c = CARD[pos], ls = lines(tokens(r));
     var fs = Math.min(34, Math.floor(216 / (Math.max(r.l.length, 1) * 0.6)));
-    var st = "left:" + ((c[0] - 160) / 15) + "%;top:" + ((c[1] - 75) / 12.9) + "%;" + (state.style === "team" ? teamStyle(fr.meta) : "");
+    var st = "left:" + ((c[0] - 160) / 15) + "%;top:" + ((c[1] - 75) / 12.9) + "%;" + (state.style === "team" ? teamStyle(tm) : "");
     return '<button class="gg-card" data-pos="' + pos + '" style="' + st + '" aria-label="' + esc(POS_NAME[pos] + ": " + r.n + ", " + war(r.war) + (state.mode === "max" ? " WAR in his best season" + ofF(fr, "", " for the franchise") : " WAR" + ofF(fr, " in MLN", " for the franchise")) + ". Open leaderboard") + '">' +
-      (fr.meta.logo ? '<div class="lg"><img src="../' + esc(fr.meta.logo) + '" alt="" loading="lazy"></div>' : "") +
+      (tm.logo ? '<div class="lg"><img src="../' + esc(tm.logo) + '" alt="" loading="lazy"></div>' : "") +
       '<div class="top"><span class="pos">' + pos + '</span><span class="tm">' + esc(span(r.ss)) + '</span><span class="sc">' + war(r.war) + "</span></div>" +
       '<div class="tx"><div class="nm" style="font-size:calc(var(--u)*' + fs + ')">' + esc(r.l) + "</div>" +
       ls.map(function (x) { return '<div class="ln">' + esc(x) + "</div>"; }).join("") + "</div></button>";
@@ -315,7 +317,7 @@ tr.nq td b{font-weight:600}
   function tileHtml(fr, pos) {
     var r = pick(fr, pos); if (!r) return "";
     var c = MC[pos], fs = Math.max(8, Math.min(12, Math.floor(60 / (Math.max(r.l.length, 1) * 0.58))));
-    return '<button class="mt" data-pos="' + pos + '" style="left:' + c[0] + '%;top:' + c[1] + '%;' + (state.style === "team" ? teamStyle(fr.meta) : "") + '" aria-label="' +
+    return '<button class="mt" data-pos="' + pos + '" style="left:' + c[0] + '%;top:' + c[1] + '%;' + (state.style === "team" ? teamStyle(tmeta(fr, r)) : "") + '" aria-label="' +
       esc(POS_NAME[pos] + ": " + r.n + ", " + war(r.war) + " WAR. Open leaderboard") + '"><span class="r1"><span class="pos">' + pos + '</span><span class="g">' + war(r.war) +
       '</span></span><span class="n" style="font-size:' + fs + 'px">' + esc(r.l) + '</span><span class="t">' + esc(span(r.ss)) + "</span></button>";
   }
