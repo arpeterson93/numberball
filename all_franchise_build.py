@@ -21,7 +21,7 @@ import sys
 D = os.path.join("docs", "data")
 OUT = os.path.join(D, "all_franchise.json")
 FRANCHISES = [
-    ["ACP"], ["GHG"], ["MAL", "OGO", "RLY"], ["POR"], ["CIN", "ASS"], ["HMH"], ["REK", "OO"], ["SMD"],
+    ["ACP"], ["GHG"], ["MAL", "OGO", "RLY"], ["POR"], ["CIN", "ASS"], ["HMH"], ["OO", "REK"], ["SMD"],
     ["LPJ", "BBG", "BBEG"], ["VAN", "HFX"], ["SUN"], ["GRZ"], ["KYM", "CAR"], ["OAK", "SHH", "BUF", "KC"],
     ["BFB", "MIA"], ["NO", "RC"],
 ]
