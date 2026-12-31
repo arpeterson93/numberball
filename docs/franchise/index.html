@@ -191,10 +191,11 @@ tr.nq td b{font-weight:600}
 <div class="wrap">
   <a class="back" href="../">&larr; MLN Gameday</a>
   <h1>All-Franchise Team</h1>
-  <p class="lede">Each franchise's best player at every position by WAR accumulated for that franchise. Click a card for that position's franchise leaderboard.</p>
+  <p class="lede">Each franchise's best player at every position by WAR for that franchise, career or best season. Click a card for that position's franchise leaderboard.</p>
 
   <div class="controls">
     <span class="cg"><span class="clab">Franchise</span><select class="sel" id="sel-f" aria-label="Franchise"></select></span>
+    <span class="cg"><span class="clab">Show</span><div class="seg" id="seg-mode" role="group" aria-label="Career or best season"></div></span>
     <span class="cg"><span class="clab">Colors</span><div class="seg" id="seg-style" role="group" aria-label="Card colors"></div></span>
     <span class="cg vctl"><span class="clab vctl">View</span><div class="seg vctl" id="seg-view" role="group" aria-label="View"></div></span>
   </div>
@@ -229,7 +230,8 @@ tr.nq td b{font-weight:600}
   var ANCH = {"C": [230, 293.11], "3B": [161.8, 191.03], "SS": [202.27, 160.16], "P": [230, 222.31], "2B": [258.41, 157.15], "1B": [294.99, 195.31], "LF": [130.62, 99.84], "CF": [230, 86.94], "RF": [329.38, 99.84]};
   var K = 1500 / 460, FY = 70;
   var MC = {LF: [17, 22], CF: [50, 13], RF: [83, 22], SS: [34, 42], "2B": [66, 42], "3B": [13, 62], "1B": [87, 62], P: [50, 67], C: [50, 90], DH: [86, 88]};
-  var data = null, FR = {}, state = {f: "ACP", style: "team", view: "list", pos: null};
+  var data = null, FR = {}, state = {f: "ACP", mode: "career", style: "team", view: "list", pos: null};
+  function lists(fr) { return state.mode === "max" ? fr.max : fr.lists; }
 
   var qs = new URLSearchParams(location.search);
   function $(id) { return document.getElementById(id); }
@@ -292,7 +294,7 @@ tr.nq td b{font-weight:600}
   }
 
   function pick(fr, pos) {
-    var rows = fr.lists[pos] || [];
+    var rows = lists(fr)[pos] || [];
     for (var i = 0; i < rows.length; i++) if (rows[i].t === 1) return rows[i];
     return null;
   }
@@ -302,7 +304,7 @@ tr.nq td b{font-weight:600}
     var c = CARD[pos], ls = lines(tokens(r));
     var fs = Math.min(34, Math.floor(216 / (Math.max(r.l.length, 1) * 0.6)));
     var st = "left:" + ((c[0] - 160) / 15) + "%;top:" + ((c[1] - 75) / 12.9) + "%;" + (state.style === "team" ? teamStyle(fr.meta) : "");
-    return '<button class="gg-card" data-pos="' + pos + '" style="' + st + '" aria-label="' + esc(POS_NAME[pos] + ": " + r.n + ", " + war(r.war) + " WAR for the franchise. Open leaderboard") + '">' +
+    return '<button class="gg-card" data-pos="' + pos + '" style="' + st + '" aria-label="' + esc(POS_NAME[pos] + ": " + r.n + ", " + war(r.war) + (state.mode === "max" ? " WAR in his best season for the franchise" : " WAR for the franchise") + ". Open leaderboard") + '">' +
       (fr.meta.logo ? '<div class="lg"><img src="../' + esc(fr.meta.logo) + '" alt="" loading="lazy"></div>' : "") +
       '<div class="top"><span class="pos">' + pos + '</span><span class="tm">' + esc(span(r.ss)) + '</span><span class="sc">' + war(r.war) + "</span></div>" +
       '<div class="tx"><div class="nm" style="font-size:calc(var(--u)*' + fs + ')">' + esc(r.l) + "</div>" +
@@ -312,7 +314,7 @@ tr.nq td b{font-weight:600}
     var r = pick(fr, pos); if (!r) return "";
     var c = MC[pos], fs = Math.max(8, Math.min(12, Math.floor(60 / (Math.max(r.l.length, 1) * 0.58))));
     return '<button class="mt" data-pos="' + pos + '" style="left:' + c[0] + '%;top:' + c[1] + '%;' + (state.style === "team" ? teamStyle(fr.meta) : "") + '" aria-label="' +
-      esc(POS_NAME[pos] + ": " + r.n + ", " + war(r.war) + " WAR for the franchise. Open leaderboard") + '"><span class="r1"><span class="pos">' + pos + '</span><span class="g">' + war(r.war) +
+      esc(POS_NAME[pos] + ": " + r.n + ", " + war(r.war) + " WAR. Open leaderboard") + '"><span class="r1"><span class="pos">' + pos + '</span><span class="g">' + war(r.war) +
       '</span></span><span class="n" style="font-size:' + fs + 'px">' + esc(r.l) + '</span><span class="t">' + esc(span(r.ss)) + "</span></button>";
   }
 
@@ -328,12 +330,12 @@ tr.nq td b{font-weight:600}
     });
     var cl = colors(fr.meta), ts = Math.min(1, 15 / Math.max(fr.meta.name.length, 1));
     ts = Math.max(0.62, ts);
-    $("stage").innerHTML = '<div class="poster fr' + (state.view === "field" ? " mf" : "") + '" style="--tg1:' + hex(mixw(cl.hi, 0.4)) + ';--tg2:' + hex(cl.hi) + ';--ts:' + ts.toFixed(2) + '"><div class="hd"><div class="t">' + esc(fr.meta.name) + '</div><div class="s">All-Franchise Team</div></div>' +
+    $("stage").innerHTML = '<div class="poster fr' + (state.view === "field" ? " mf" : "") + '" style="--tg1:' + hex(mixw(cl.hi, 0.4)) + ';--tg2:' + hex(cl.hi) + ';--ts:' + ts.toFixed(2) + '"><div class="hd"><div class="t">' + esc(fr.meta.name) + '</div><div class="s">All-Franchise Team' + (state.mode === "max" ? " \u00b7 Best Season" : "") + '</div></div>' +
       '<div class="fld">' + FIELD + '</div><svg class="ov" viewBox="0 0 1500 1290" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + lines_ + dots + "</svg>" +
       '<div class="mhint">Tap a player for the leaderboard.</div>' +
       '<div class="mfield"><div class="mbg">' + FIELD.replace("aria-hidden", 'preserveAspectRatio="xMidYMid slice" aria-hidden') + "</div>" + ALL.map(function (p) { return tileHtml(fr, p); }).join("") + "</div>" +
       '<div class="cards">' + ALL.map(function (p) { return cardHtml(fr, p); }).join("") + "</div>" +
-      '<div class="ft"><div>Big number = WAR accumulated for the franchise. Seasons shown are the first and last with the franchise. Stats are regular-season career lines with the franchise only. DH = the best bat left after the position picks.</div>' +
+      '<div class="ft"><div>' + (state.mode === "max" ? "Big number = WAR in the player\'s best single season for the franchise, with that season\'s stat line. " : "Big number = WAR accumulated for the franchise. Seasons shown are the first and last with the franchise. Stats are regular-season career lines with the franchise only. ") + 'DH = the best bat left after the position picks.</div>' +
       "<div>ER6 = earned runs per 6 innings \u00b7 WHIP = walks + hits per inning \u00b7 K = strikeouts \u00b7 IP = innings pitched \u00b7 W = wins \u00b7 SV = saves</div></div></div>";
     Array.prototype.forEach.call(document.querySelectorAll(".gg-card,.mt"), function (b) { b.addEventListener("click", function () { openModal(b.dataset.pos, b); }); });
   }
@@ -349,14 +351,14 @@ tr.nq td b{font-weight:600}
     b.onscroll = function () { var tb = b.querySelector("table"); if (tb) tb.classList.toggle("sc", b.scrollLeft > 8); };
   }
   function openModal(pos, from) {
-    var fr = FR[state.f], rows = fr.lists[pos] || [];
+    var fr = FR[state.f], rows = lists(fr)[pos] || [];
     state.pos = pos; lastFocus = from || lastFocus;
     var isP = pos === "P";
-    $("m-title").innerHTML = POS_NAME[pos] + "<small>" + esc(fr.meta.name) + " \u00b7 Ranked by WAR with the franchise</small>";
+    $("m-title").innerHTML = POS_NAME[pos] + "<small>" + esc(fr.meta.name) + " \u00b7 " + (state.mode === "max" ? "Best season by WAR" : "Ranked by WAR with the franchise") + "</small>";
     $("m-note").hidden = pos !== "DH";
     $("m-note").textContent = "The best bats not already the franchise's pick at a position, highest WAR first. Their position is shown.";
-    var head = isP ? [["#", ""], ["Player", ""], ["WAR", "WAR accumulated for the franchise"], ["Seasons", "First to last season with the franchise"], ["IP", "Innings pitched"], ["ER6", "Earned runs per 6 innings"], ["WHIP", "Walks plus hits per inning"], ["K", "Strikeouts"], ["W", "Wins"], ["SV", "Saves"]]
-      : [["#", ""], ["Player", ""], ["WAR", "WAR accumulated for the franchise"], ["Seasons", "First to last season with the franchise"]].concat(pos === "DH" ? [["POS", "Primary position"]] : []).concat([["PA", "Plate appearances"], ["AVG", ""], ["OBP", ""], ["SLG", ""], ["HR", ""], ["RBI", ""], ["SB", "Stolen bases"]]);
+    var head = isP ? [["#", ""], ["Player", ""], ["WAR", state.mode === "max" ? "WAR in his best season for the franchise" : "WAR accumulated for the franchise"], [state.mode === "max" ? "Season" : "Seasons", state.mode === "max" ? "Season of his best WAR for the franchise" : "First to last season with the franchise"], ["IP", "Innings pitched"], ["ER6", "Earned runs per 6 innings"], ["WHIP", "Walks plus hits per inning"], ["K", "Strikeouts"], ["W", "Wins"], ["SV", "Saves"]]
+      : [["#", ""], ["Player", ""], ["WAR", state.mode === "max" ? "WAR in his best season for the franchise" : "WAR accumulated for the franchise"], [state.mode === "max" ? "Season" : "Seasons", state.mode === "max" ? "Season of his best WAR for the franchise" : "First to last season with the franchise"]].concat(pos === "DH" ? [["POS", "Primary position"]] : []).concat([["PA", "Plate appearances"], ["AVG", ""], ["OBP", ""], ["SLG", ""], ["HR", ""], ["RBI", ""], ["SB", "Stolen bases"]]);
     var body = rows.map(function (r, i) {
       var cells;
       if (isP) { var p = pit(r); cells = [ip(p.outs), p.era == null ? "-" : p.era.toFixed(2), p.whip == null ? "-" : p.whip.toFixed(2), p.k, p.w, p.sv]; }
@@ -399,12 +401,13 @@ tr.nq td b{font-weight:600}
     });
   }
   function controls() {
+    seg("seg-mode", [["career", "Career"], ["max", "Max"]], "mode");
     seg("seg-style", [["team", "Team"], ["gold", "Gold"]], "style");
     seg("seg-view", [["list", "List"], ["field", "Field"]], "view");
   }
   function sync() {
     var p = new URLSearchParams();
-    p.set("f", state.f); if (state.style !== "team") p.set("style", state.style); if (state.view === "field") p.set("view", "field"); if (state.pos) p.set("pos", state.pos);
+    p.set("f", state.f); if (state.mode === "max") p.set("mode", "max"); if (state.style !== "team") p.set("style", state.style); if (state.view === "field") p.set("view", "field"); if (state.pos) p.set("pos", state.pos);
     history.replaceState(null, "", "?" + p.toString());
   }
   function how() {
@@ -412,7 +415,7 @@ tr.nq td b{font-weight:600}
       "<li>Each player's WAR (MLN Reference, regular season) is counted for the franchise he earned it with. A franchise keeps its history through rebrands and moves, so Miami includes the BFB years. A season split between two teams is divided by plate appearances (hitters) or outs (pitchers).</li>" +
       "<li>A player goes to the position he was listed at most for the franchise, weighted by WAR. Pitchers count pitcher WAR, everyone else hitter WAR. The best at each position is the pick; there is one pitcher spot.</li>" +
       "<li><b>DH</b> is the best bat left after the position picks.</li>" +
-      "<li>Stats on the cards are regular-season career lines with this franchise only. The current season counts as it goes.</li></ul>";
+      "<li><b>Career</b> ranks by WAR accumulated for the franchise and shows career stats with it. <b>Max</b> ranks each player's best single season for the franchise (at the position he was listed that season) and shows that season's stats. The current season counts as it goes.</li></ul>";
   }
 
   fetch("../data/all_franchise.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
@@ -422,6 +425,7 @@ tr.nq td b{font-weight:600}
     $("sel-f").addEventListener("change", function () { state.f = $("sel-f").value; state.pos = null; $("modal").hidden = true; render(); sync(); });
     state.f = qs.get("f") && FR[qs.get("f")] ? qs.get("f") : d.franchises[0].id;
     $("sel-f").value = state.f;
+    state.mode = qs.get("mode") === "max" ? "max" : "career";
     state.style = qs.get("style") === "gold" ? "gold" : "team";
     state.view = qs.get("view") === "field" ? "field" : "list";
     controls(); how(); render();

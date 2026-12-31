@@ -9,7 +9,8 @@ Position: the roster's primary position (pos1) in each season, the one with the 
 carry pitcher WAR, everyone else hitter WAR. One slot per position (P, C, 1B, 2B, 3B, SS, LF, CF, RF) and a DH: the best
 bat left once the position players are placed. Career stat lines are the regular-season lines with that franchise only.
 
-Output: {"updated", "franchises": [{id, name, codes, logo, p, s}], "fr": {id: {"lists": {pos: [row...]}}}}
+Output: {"updated", "franchises": [{id, name, codes, logo, p, s}], "fr": {id: {"lists": {pos: [row...]}, "max": {pos: [row...]}}}}
+  lists = career WAR with the franchise; max = each player's best single season for it (ss is that one season, st its line)
   row = {id, n, l, pos, war, side ("b"|"p"), ss ([seasons]), st ({raw counts}), t (1 = the pick at that position / DH)}
 The lists keep the top rows per position (leaderboard behind each card). Run after war_build.py and career_build.py.
 """
@@ -65,6 +66,7 @@ def main():
 
     # WAR per (pid, franchise, season, side) with the season's WAR split by weight across the franchises he played for
     entries = {}   # (pid, fr) -> {"war": by position, "seasons": set, "side": side}
+    seas = {}      # (pid, fr) -> {season: (WAR for that franchise, listed position, side)}
     for sn, w in war["seasons"].items():
         s = int(sn)
         for sd, rows, tmi in (("b", w["h"], 2), ("p", w["p"], 3)):
@@ -85,31 +87,14 @@ def main():
                     e["war"] += share
                     e["pos"][pos or "?"] = e["pos"].get(pos or "?", 0) + share
                     e["ss"].add(s)
+                    seas.setdefault((pid, fr), {})[s] = (share, pos or "?", sd)
 
-    out_fr = {}
-    for gi, grp in enumerate(FRANCHISES):
+    def pick(rows):
+        """rows: [(row, side, position)] -> {pos: [row...]} ranked by WAR, with t = 1 on each position's pick and on the DH."""
         cands = {p: [] for p in POS}
         bats = []
-        for (pid, fr), e in entries.items():
-            if fr != gi:
-                continue
-            ppos = max(e["pos"], key=lambda k: e["pos"][k])
-            st = {}
-            if e["side"] == "b":
-                acc = {}
-                for s in e["ss"]:
-                    for k, v in (lines.get(("b", pid, s, gi)) or {}).items():
-                        acc[k] = acc.get(k, 0) + v
-                st = {k: acc[k] for k in BAT_KEYS if acc.get(k)}
-            else:
-                acc = {}
-                for s in e["ss"]:
-                    for k, v in (lines.get(("p", pid, s, gi)) or {}).items():
-                        acc[k] = acc.get(k, 0) + v
-                st = {k: acc[k] for k in PIT_KEYS if acc.get(k)}
-            name = tot.get(str(pid), {}).get("n") or str(pid)
-            row = {"id": pid, "n": name, "l": last.get(pid) or name, "pos": ppos, "war": round(e["war"], 3), "side": e["side"], "ss": sorted(e["ss"]), "st": st}
-            if e["side"] == "p":
+        for row, sd, ppos in rows:
+            if sd == "p":
                 cands["P"].append(row)
             elif ppos in cands:
                 cands[ppos].append(row)
@@ -127,7 +112,32 @@ def main():
         if dh:
             dh[0]["t"] = 1
         cands["DH"] = dh
-        out_fr[grp[-1]] = {"lists": {p: rows[:KEEP] for p, rows in cands.items()}}
+        return {p: rows[:KEEP] for p, rows in cands.items()}
+
+    def stat_line(sd, pid, gi, seasons):
+        acc = {}
+        for s_ in seasons:
+            for k, v in (lines.get((sd, pid, s_, gi)) or {}).items():
+                acc[k] = acc.get(k, 0) + v
+        return {k: acc[k] for k in (BAT_KEYS if sd == "b" else PIT_KEYS) if acc.get(k)}
+
+    out_fr = {}
+    for gi, grp in enumerate(FRANCHISES):
+        career, best = [], []
+        for (pid, fr), e in entries.items():
+            if fr != gi:
+                continue
+            name = tot.get(str(pid), {}).get("n") or str(pid)
+            ln = last.get(pid) or name
+            ppos = max(e["pos"], key=lambda k: e["pos"][k])
+            career.append(({"id": pid, "n": name, "l": ln, "pos": ppos, "war": round(e["war"], 3), "side": e["side"], "ss": sorted(e["ss"]),
+                            "st": stat_line(e["side"], pid, gi, e["ss"])}, e["side"], ppos))
+            # Max: the player's best single season for the franchise, at the position he was listed that season
+            bs = max(seas[(pid, fr)], key=lambda k: seas[(pid, fr)][k][0])
+            bw, bpos, bsd = seas[(pid, fr)][bs]
+            best.append(({"id": pid, "n": name, "l": ln, "pos": bpos, "war": round(bw, 3), "side": bsd, "ss": [bs],
+                          "st": stat_line(bsd, pid, gi, [bs])}, bsd, bpos))
+        out_fr[grp[-1]] = {"lists": pick(career), "max": pick(best)}
     teams = live_meta.get("teams") or {}
     franchises = []
     for grp in FRANCHISES:
